@@ -109,7 +109,9 @@ def link_attempt(documents, planned_id, activity):
 
 
 def decide(root: Path, *, planned_id: str, decision: str, version: str,
-           activity_id: str | None = None, confirmed: bool = False) -> dict:
+           activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
+    if basis is not None and decision != "link":
+        raise ValueError
     if decision == "substitute" and confirmed is not True:
         return {"error": "unconfirmed"}
     documents = record.weeks(root)
@@ -123,6 +125,8 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
         if "planned_id" in activity:
             raise ValueError
         if decision == "link":
+            if basis is not None:
+                activity["basis"] = basis
             link_attempt(documents, planned_id, activity)
             document = source
         elif decision == "decline":
@@ -145,6 +149,8 @@ def _attempt_outcome(plan, activity):
     if fallback and activity["type"] == fallback["type"] and activity.get("basis") == fallback["condition"]:
         required = fallback["minutes"]
     elif activity["type"] == plan["type"]:
+        if "intensity" in activity and activity["intensity"].casefold() != plan["intensity"].casefold():
+            return "partial"
         required = plan["minutes"]
     elif fallback and activity["type"] == fallback["type"]:
         return "partial"

@@ -53,6 +53,24 @@ def test_reported_basis(record, call, kind, basis, minutes, status):
     assert call("outcomes", week=WEEK)["by_id"][planned] == status
 
 
+def test_clarified_fallback_retains_condition(record, call):
+    monday = call("plan", **PLAN)["ids"][0]
+    done = call("log", date="2026-12-14", type="indoor walk", minutes=10, intensity="light")
+    link = call("decide", decision="link", planned_id=monday, activity_id=done["id"],
+                basis="rain", version=done["version"])
+    assert link["id"] == monday
+    assert call("read", path=PATH)["entries"][-1]["basis"] == "rain"
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "fulfilled"
+
+
+def test_correct_reported_intensity(record, call):
+    monday = call("plan", **PLAN)["ids"][0]
+    walk = call("log", date="2026-12-14", type="walk", minutes=30, intensity="light", planned_id=monday)
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "partial"
+    call("correct", id=walk["id"], fields={"intensity": "Moderate"}, version=walk["version"])
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "fulfilled"
+
+
 def test_clarify_skip_and_correct(record, call):
     monday, wednesday, friday = call("plan", **PLAN)["ids"]
     done = call("log", date="2026-12-14", type="walk", minutes=20)

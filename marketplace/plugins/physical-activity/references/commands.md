@@ -87,9 +87,9 @@ Save the activity right away. For a clear attempt, include `planned_id` and
 optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
 fallback condition, such as `rain`, only when the person reports it applied.
 If the link is uncertain or the activity differs, log it separately. Use
-`decide` with `link` after clarifying an ordinary attempt, including an
-imported one. Supply the completed activity file's current version from `read`
-for `link`.
+`decide` with `link` after clarifying an attempt, including an imported one.
+Supply the completed activity file's current version from `read`. Include
+the optional `basis` here too if the person confirms the fallback condition.
 
 For `skip`, `decline` and `substitute`, use `week.versions` at the planned
 activity's original `path`. Record a skip only on an explicit report. Check

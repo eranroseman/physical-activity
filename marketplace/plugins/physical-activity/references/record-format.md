@@ -94,7 +94,9 @@ the day after a move keeps the walk in the week it moved to.
 A completed activity can have a `planned_id` line with the planned activity's
 identifier. Its `basis` is `attempt` by default or the reported fallback
 condition, such as `rain`. The script compares the corrected activity with
-the current plan each time it reports outcomes.
+the current plan each time it reports outcomes. An ordinary attempt with a
+different reported intensity counts as partial. Capitalization and missing
+intensity have no effect. A fallback uses its own condition, type and duration.
 
 The original planned entry holds these optional decisions.
 
