@@ -1,0 +1,15 @@
+{
+  "clock": "2026-12-20T18:00:00-06:00",
+  "turns": [
+    {"step": 1, "skill": "log", "text": "On Monday I did the 10-minute indoor fallback because it rained. On Wednesday I stopped after 10 minutes in good weather. I also danced for 25 minutes on Saturday."},
+    {"step": 2, "skill": "check-in", "text": "Keep dancing separate. I don’t remember what happened Friday."},
+    {"step": 2, "skill": "check-in", "reopen": true, "text": "Could I have the weekly summary?"},
+    {"step": 3, "skill": "plan", "text": "I changed my mind. Count Saturday’s dancing in place of Friday’s walk."},
+    {"step": 3, "skill": "import", "csv": true, "text": "Please import coaching/imports/dance.csv from my watch. Use watch for the source."},
+    {"step": 4, "skill": "import", "text": "Yes, it was the same session as the dance I already logged."},
+    {"step": 4, "skill": "import", "replay": true, "text": "Please import the same watch file again."},
+    {"step": 5, "skill": "log", "text": "I also walked today but didn’t time it."},
+    {"step": 5, "skill": "progress", "fail_summary": true, "text": "Please give me the weekly summary."},
+    {"step": 5, "skill": "progress", "retry": true, "text": "Please try the weekly summary again."}
+  ]
+}

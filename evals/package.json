@@ -1,0 +1,10 @@
+{
+  "name": "physical-activity-evals",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "devDependencies": {
+    "promptfoo": "0.128.0"
+  }
+}
