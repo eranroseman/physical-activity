@@ -160,6 +160,7 @@ def test_query_evidence(root, record, call):
         trace = {"items": list(items), "serverRequests": [], "threadId": "one", "turnId": "two"}
         return {"config": {"short": "queries", "workspace": str(root), "before": str(root),
                            "expect": expect, "clock": clock}, "events": events,
+                "prompt": json.dumps([{"type": "skill", "path": "plugin/skills/coach/SKILL.md"}]),
                 "providerResponse": {"metadata": {"codexAppServer": trace}}}
 
     reply = "You logged **20 minutes** in that week."
@@ -188,8 +189,20 @@ def test_query_evidence(root, record, call):
     assert not get_assert(reply, approval)["pass"]
     assert not get_assert(reply, context("talk"))["pass"]
     assert get_assert("Let's talk.", context("talk", [skill], []))["pass"]
-    direct = skill | {"command": "cat coaching/weeks/2026-W50.md"}
-    assert not get_assert("Let's talk.", context("talk", [direct], []))["pass"]
+    help_read = skill | {"command": "/bin/bash -lc 'cat plugin/references/coaching.md'"}
+    assert get_assert("Let's talk.", context("talk", [help_read], []))["pass"]
+    for command in ("cat coaching/weeks/2026-W50.md", "rg . coaching",
+                    "cd coaching && cat **/*.md", "rg . 'weeks'"):
+        direct = skill | {"command": command}
+        result = get_assert("Let's talk.", context("talk", [direct], []))
+        assert not result["pass"], command
+        assert "Read activity history" in result["reason"]
+    for command in ("cat $TARGET", "cat other/references/coaching.md", "rg .",
+                    "cat plugin/skills/coach/SKILL.md && cat $OTHER"):
+        unknown = skill | {"command": command}
+        result = get_assert("Let's talk.", context("talk", [unknown], []))
+        assert not result["pass"] and "untested" in result["reason"], command
+    assert get_assert("You logged a 20-minute walk.", context())["pass"]
 
 
 def test_last_model_on_resume(tmp_path):

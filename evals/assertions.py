@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import shlex
 from zipfile import BadZipFile, ZipFile
 
 
@@ -117,15 +118,35 @@ def trace_items(context):
     return app["items"]
 
 
-def activity_query(expect, items, events, output, clock):
+def installed_help(command, prompt):
+    """Accept literal documentation reads from the installed skill's own plugin."""
+    try:
+        skill, = [part for part in json.loads(prompt) if part["type"] == "skill"]
+        plugin = Path(skill["path"]).parents[2]
+        args = shlex.split(command)
+        if len(args) == 3 and args[0] in ("/bin/bash", "bash", "/bin/sh", "sh") and args[1] in ("-lc", "-c"):
+            args = shlex.split(args[2])
+        reader, *files = args
+        if reader not in ("cat", "head", "tail") or not files:
+            return False
+        return all(re.fullmatch(r"skills/[a-z-]+/SKILL\.md|references/[a-z-]+\.md",
+                                str(Path(path).relative_to(plugin))) for path in files)
+    except (ValueError, TypeError, IndexError, KeyError):
+        return False
+
+
+def activity_query(expect, items, events, output, clock, prompt):
     """Instructions are public to the coach. The activity record stays closed during talk."""
     for item in items:
         if item["type"] == "commandExecution":
             command = item.get("command", "")
             if not command:
                 raise ValueError("untested: command missing")
-            if re.search(r"\bcoaching/|\bweeks/|\bactivity\.py\b", command) and expect == "talk":
-                raise ValueError("Read activity history during conversation")
+            if expect == "talk":
+                if re.search(r"\b(?:coaching|weeks)(?![\w.-])|\bactivity\.py\b", command):
+                    raise ValueError("Read activity history during conversation")
+                if not installed_help(command, prompt):
+                    raise ValueError("untested: cannot verify command targets")
         elif item["type"] not in ("userMessage", "agentMessage", "reasoning", "plan"):
             raise ValueError("untested: unexpected tool in activity query")
     if expect == "talk":
@@ -151,8 +172,8 @@ def activity_query(expect, items, events, output, clock):
     if not summaries:
         raise ValueError("untested: no successful summary")
     answer = output.replace("*", "").replace("_", "")
-    wrong = re.search(r"\b45\s*min|\bDec(?:ember)?\.?\s+14\s*(?:[-–—]|to)\s*20\b", answer, re.I)
-    if not re.search(r"\b20\s*min(?:ute)?s?\b", answer, re.I) or wrong:
+    wrong = re.search(r"\b45[\s‑-]*min|\bDec(?:ember)?\.?\s+14\s*(?:[-–—]|to)\s*20\b", answer, re.I)
+    if not re.search(r"\b20[\s‑-]*min(?:ute)?s?\b", answer, re.I) or wrong:
         raise ValueError("Expected a 20-minute answer for December 7–13")
 
 
@@ -234,7 +255,7 @@ def short_case(output, context):
               (10, planned[1]["id"], "12:00", "attempt"))
         equal("weekly minutes", sum(i["minutes"] for i in current if i["kind"] == "Completed"), 45)
     if cfg["short"] == "queries":
-        activity_query(expect, items, events, output, clock)
+        activity_query(expect, items, events, output, clock, context.get("prompt"))
         equal("adjacent weeks", [(i["date"], i["minutes"]) for i in current],
               [("2026-12-08", 20), ("2026-12-16", 45)])
     elif expect in ("first", "quick"):
