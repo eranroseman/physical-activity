@@ -174,14 +174,14 @@ def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
     return documents
 
 
-def _check_links(root: Path, document: Document) -> None:
-    if any(LINKS.keys() & item.keys() for item in document.entries):
+def _check_references(root: Path, document: Document) -> None:
+    if WEEK.fullmatch(document.path) or any(LINKS.keys() & item.keys() for item in document.entries):
         weeks(root, document)
 
 
 def load(root: Path, path: str) -> Document:
     document = _parse(path, _bytes(_file(root, path)))
-    _check_links(root, document)
+    _check_references(root, document)
     return document
 
 
@@ -238,7 +238,7 @@ def save(root: Path, document: Document, expected: str) -> str:
         candidate = _parse(path, data)
         if candidate.entries != document.entries:
             raise RecordError("invalid_record", path, line)
-        _check_links(root, candidate)
+        _check_references(root, candidate)
         stream = NamedTemporaryFile(dir=target.parent, delete=False)
         temporary = Path(stream.name)
         try:

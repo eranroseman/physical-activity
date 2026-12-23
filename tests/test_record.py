@@ -101,11 +101,37 @@ def test_editor_changes_before_replace(root, record, call, monkeypatch):
     assert list(path.parent.iterdir()) == [path]
 
 
-def test_duplicate_id_across_weeks_stops_correction(record, call):
+@pytest.mark.parametrize("operation", ["read", "log", "correct"])
+def test_duplicate_id_across_weeks(record, call, operation):
     r = call("log", date="2026-12-14", type="walk", minutes=20)
     original = (record / r["path"]).read_bytes()
     duplicate = "weeks/2026-W52.md"
     (record / duplicate).write_bytes(original)
-    result = call("correct", id=r["id"], version=r["version"], fields={"minutes": 25})
+    requests = {
+        "read": {"path": r["path"]},
+        "log": {"date": "2026-12-15", "type": "walk", "minutes": 10},
+        "correct": {"id": r["id"], "version": r["version"], "fields": {"minutes": 25}},
+    }
+    result = call(operation, **requests[operation])
     assert result == {"error": "invalid_record", "path": duplicate, "line": 1}
     assert (record / r["path"]).read_bytes() == original
+    assert (record / duplicate).read_bytes() == original
+
+
+def test_duplicate_id_after_load_stops_replacement(root, record, call):
+    import record as storage
+
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    doc = storage.load(root, r["path"])
+    doc.entries[0]["minutes"] = 25
+    duplicate = "weeks/2026-W52.md"
+    (record / duplicate).write_bytes(doc.original)
+    with pytest.raises(storage.RecordError) as exc:
+        storage.save(root, doc, doc.version)
+    assert exc.value.response == {"error": "invalid_record", "path": duplicate, "line": 1}
+    assert (record / r["path"]).read_bytes() == doc.original
+
+
+def test_profile_read_does_not_open_weekly_history(record, call):
+    (record / "weeks/2026-W51.md").write_bytes(b"\xff")
+    assert call("read", path="profile.md") == {"entries": [], "version": "missing"}
