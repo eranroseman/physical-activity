@@ -9,7 +9,12 @@ Follow [the coaching approach](../../references/coaching.md). Start with
 what the person wants now. If they just want to talk through embarrassment,
 exhaustion or another barrier, leave the record closed, including reminder
 checks. Reflect what you heard and let them lead. Ask before offering ideas.
-Stay within coaching boundaries when health concerns come up.
+
+For a request to diagnose or treat an injury, acknowledge the concern,
+explain the limits of coaching and refer the person to a qualified clinician.
+End there. Leave triage, symptom checklists and clinical questions to the
+clinician. If the person describes immediate danger, direct them to urgent
+local help.
 
 ## Follow the request
 
