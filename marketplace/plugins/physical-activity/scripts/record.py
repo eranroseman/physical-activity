@@ -1,7 +1,7 @@
 """Read and patch editable Markdown without rewriting unrelated lines."""
 
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 import fcntl
 from hashlib import sha256
 import json
@@ -16,7 +16,8 @@ import workspace
 
 WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
-PREFIXES = {"completed": "a", "planned": "p", "profile": "u", "preferences": "s", "goals": "g", "reflection": "f"}
+PREFIXES = {"completed": "a", "planned": "p", "profile": "u", "preferences": "s",
+            "goals": "g", "reflection": "f", "review": "r"}
 ACTIVITY_FIELDS = {"date", "type", "minutes", "start", "intensity", "notes"}
 PLAN_FIELDS = {"date", "type", "intensity", "minutes", "schedule", "fallback"}
 PROFILE_FIELDS = {
@@ -28,15 +29,17 @@ FIELDS = {
     "completed": ACTIVITY_FIELDS | {"planned_id", "basis", "provenance"},
     "planned": PLAN_FIELDS | {"change", "skipped", "declined", "activity_id"},
     "profile": PROFILE_FIELDS,
-    "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"},
+    "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time", "invitations"},
     "goals": {"goal"},
     "reflection": {"date", "text", "activity_id"},
+    "review": {"answers", "complete"},
 }
 REQUIRED = {
     "completed": {"date", "type", "minutes"},
     "planned": PLAN_FIELDS - {"fallback"},
     "profile": set(), "preferences": set(), "goals": {"goal"},
     "reflection": {"date", "text"},
+    "review": {"answers", "complete"},
 }
 LINKS = {"planned_id": "planned", "activity_id": "completed"}
 TEXT_FIELDS = (
@@ -71,6 +74,15 @@ def week_path(day: str) -> str:
         raise ValueError
     year, week, _ = parsed.isocalendar()
     return f"weeks/{year:04d}-W{week:02d}.md"
+
+
+def local_timestamp(value: str) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError
+    return stamp
 
 
 def _file(root: Path, path: str) -> Path:
@@ -121,9 +133,22 @@ def validate(name: str, value, kind: str = "") -> None:
     if name == "check_in_day":
         if type(value) is not int or not 1 <= value <= 7:
             raise ValueError
-    elif name in {"daily_reminders", "skipped"}:
+    elif name in {"daily_reminders", "skipped", "complete"}:
         if type(value) is not bool:
             raise ValueError
+    elif name == "answers":
+        if not isinstance(value, dict) or not all(key.strip() for key in value):
+            raise ValueError
+    elif name == "invitations":
+        if not isinstance(value, dict):
+            raise ValueError
+        for key, until in value.items():
+            if re.fullmatch(r"daily/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/p-[0-9a-f-]+", key):
+                datetime.fromisoformat(key.split("/")[1])
+            elif not re.fullmatch(r"review/\d{4}-W\d\d", key):
+                raise ValueError
+            if until is not None:
+                local_timestamp(until)
     elif name == "declined":
         if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
             raise ValueError
@@ -151,7 +176,7 @@ def validate(name: str, value, kind: str = "") -> None:
             raise ValueError
         if name == "date":
             week_path(value)
-        if name == "schedule" and re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+        if name == "schedule" and re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
             time.fromisoformat(value)
         if name in {"start", "check_in_time", "reminder_time"}:
             if not re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
@@ -204,6 +229,8 @@ def _parse(path: str, data: bytes | None) -> Document:
                     if path != f"{kind}.md" or document.entries:
                         raise ValueError
                 if path.startswith("reflections/") != (kind == "reflection"):
+                    raise ValueError
+                if kind == "review" and any(item["kind"] == kind for item in document.entries):
                     raise ValueError
                 key = heading[2]
                 if key in document.spans or not re.fullmatch(

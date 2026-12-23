@@ -121,3 +121,20 @@ Correct the activity's date, minutes or other details in its ordinary
 bullets. The original import information lets the script recognize the row
 again after a correction. Confirming another source for the same outing
 adds to that list and keeps the activity identifier.
+
+## Reminders and weekly answers
+
+Daily reminders apply to dated activities with a specific local time.
+For a schedule such as “after lunch”, the script uses `reminder_time` if
+the person chose one. In `preferences.md`, `invitations` maps each invitation
+ID to `null` for delivery or a local date and time with UTC offset for a
+postponement. Each invitation has its own status.
+
+A week can have one review. The `answers` object holds confirmed answers by
+topic. The `complete` flag records whether the person finished the check-in.
+
+```markdown
+### Review [r-7a0f8e25-90e9-4250-b366-7fcabba01bb7]
+- answers: {"helped":"Company"}
+- complete: false
+```

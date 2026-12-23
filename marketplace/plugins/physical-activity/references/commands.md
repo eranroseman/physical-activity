@@ -151,3 +151,31 @@ completed activities by actual date, including unplanned activity. For a
 four- or twelve-week comparison, request that range. Use `active_weeks`
 and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
 “no activity recorded.”
+
+## Reminders and weekly answers
+
+Use local timestamps with UTC offsets. Call `due` immediately before
+delivery, or when the person is open to a follow-up after logging. It
+checks today's planned activities, postponed reminders and the latest
+weekly check-in. It saves nothing. A queued activity check includes the
+original `planned_id` and `scheduled_for`. The weekly check runs separately.
+
+Offer all returned `invitations` together in one message. If none are due,
+stop. Acknowledge only the IDs actually delivered. To postpone some of them,
+pass their IDs and the agreed future `until`. Use the version from `due`,
+then the new version from each `acknowledge` in that exchange. Recheck
+eligibility after a conflict.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `acknowledge` | `{"ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
+| `acknowledge` | `{"ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |
+
+Resume with `read` on the invited week's file, such as `weeks/2026-W51.md`.
+Use that file's version to save confirmed answers as the person gives them.
+For example, call `review` with
+`{"week":"2026-W51","answers":{"helped":"Company"},"complete":false,"version":"v4"}`.
+The result contains `path` and `version`. Each save merges answers by topic.
+Set `complete` to `true` when the weekly conversation ends. A subsequent
+plan requires its own agreement and command.

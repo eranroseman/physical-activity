@@ -10,7 +10,7 @@ def update(root: Path, *, section: str, fields: dict, version: str, confirmed: b
     path = f"{section}.md"
     if path not in workspace.RECORDS or not isinstance(fields, dict) or not fields:
         raise ValueError
-    if fields.keys() - record.FIELDS[section]:
+    if fields.keys() - record.FIELDS[section] or "invitations" in fields:
         raise ValueError
     if not isinstance(version, str) or type(confirmed) is not bool:
         raise ValueError
@@ -35,3 +35,17 @@ def reflect(root: Path, *, date: str, text: str, activity_id: str | None = None)
     document.entries.append(reflection)
     version = record.save(root, document, document.version)
     return {"id": reflection["id"], "path": path, "version": version, "fields": fields}
+
+
+def review(root: Path, *, week: str, answers: dict, complete: bool, version: str) -> dict:
+    record.validate("answers", answers)
+    if not isinstance(version, str):
+        raise ValueError
+    document = record.load(root, f"weeks/{week}.md")
+    item = next((i for i in document.entries if i["kind"] == "review"), None)
+    if item is None:
+        item = record.entry("review", answers={})
+        document.entries.append(item)
+    item["answers"].update(answers)
+    item["complete"] = complete
+    return {"path": document.path, "version": record.save(root, document, version)}

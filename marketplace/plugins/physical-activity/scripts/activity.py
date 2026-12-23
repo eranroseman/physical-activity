@@ -10,6 +10,7 @@ import plans
 import profile
 import progress
 import record
+import reminders
 import workspace
 
 
@@ -29,6 +30,9 @@ OPERATIONS = {
     "preview": imports.preview,
     "apply_import": imports.apply_import,
     "summary": progress.summary,
+    "due": reminders.due,
+    "acknowledge": reminders.acknowledge,
+    "review": profile.review,
 }
 
 
