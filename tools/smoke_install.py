@@ -83,9 +83,12 @@ def smoke(home: Path, workspace: Path) -> None:
     reopened = call("read", path=saved["path"])
     if reopened["entries"] != [{"kind": "completed", "id": saved["id"], **walk}]:
         raise RuntimeError("Expected exactly one saved walk")
+    report = call("summary", start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
+    if (report["activities"], report["known_minutes"], report["missing_durations"]) != (1, 20, 0):
+        raise RuntimeError("Expected one walk with 20 known minutes")
     if snapshot() != before:
         raise RuntimeError("The installed package changed during use")
-    print(f"{PLUGIN_ID} enabled. Reopened one 20-minute walk. Package unchanged.")
+    print(f"{PLUGIN_ID} enabled. Reopened and summarized one 20-minute walk. Package unchanged.")
 
 
 if __name__ == "__main__":

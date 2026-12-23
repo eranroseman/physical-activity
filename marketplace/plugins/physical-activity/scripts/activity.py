@@ -8,6 +8,7 @@ import imports
 import logs
 import plans
 import profile
+import progress
 import record
 import workspace
 
@@ -27,6 +28,7 @@ OPERATIONS = {
     "outcomes": plans.outcomes,
     "preview": imports.preview,
     "apply_import": imports.apply_import,
+    "summary": progress.summary,
 }
 
 

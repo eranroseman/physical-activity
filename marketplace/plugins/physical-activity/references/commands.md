@@ -134,3 +134,20 @@ Report `saved` and `repeated` activity IDs by week. Undecided or invalid
 lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
 bad date). Check `failed` for any weeks that did not save. After a conflict
 or partial save, preview again. Previously saved rows replay automatically.
+
+## Check-in and progress
+
+Call `summary` with inclusive local dates and the current local time. For example,
+use `{"start":"2026-12-14","end":"2026-12-20","as_of":"2026-12-20T18:00:00-06:00"}`.
+If a save succeeded and the summary failed, retry only `summary`.
+
+Use the returned `start`, `end` and `open` for the report and each week.
+Each entry in `weeks` combines the plan and outcomes above. Counts use the
+latest agreed dates. A partial week lists commitments without a day in
+`undated` and leaves them out of the counts. The full week counts them.
+
+`activities`, `active_days`, `known_minutes` and `missing_durations` cover
+completed activities by actual date, including unplanned activity. For a
+four- or twelve-week comparison, request that range. Use `active_weeks`
+and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
+“no activity recorded.”
