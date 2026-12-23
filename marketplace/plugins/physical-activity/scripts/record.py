@@ -25,8 +25,8 @@ PROFILE_FIELDS = {
 }
 SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
 FIELDS = {
-    "completed": ACTIVITY_FIELDS | {"planned_id"},
-    "planned": PLAN_FIELDS | {"change"},
+    "completed": ACTIVITY_FIELDS | {"planned_id", "basis"},
+    "planned": PLAN_FIELDS | {"change", "skipped", "declined", "activity_id"},
     "profile": PROFILE_FIELDS,
     "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"},
     "goals": {"goal"},
@@ -41,7 +41,7 @@ REQUIRED = {
 LINKS = {"planned_id": "planned", "activity_id": "completed"}
 TEXT_FIELDS = (
     (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys() | SKIPPABLE | {"text", "check_in_time", "reminder_time"}
-    | {"schedule", "condition"}
+    | {"schedule", "condition", "basis"}
 )
 
 
@@ -117,8 +117,11 @@ def validate(name: str, value, kind: str = "") -> None:
     if name == "check_in_day":
         if type(value) is not int or not 1 <= value <= 7:
             raise ValueError
-    elif name == "daily_reminders":
+    elif name in {"daily_reminders", "skipped"}:
         if type(value) is not bool:
+            raise ValueError
+    elif name == "declined":
+        if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
             raise ValueError
     elif name == "minutes":
         if value is not None and (type(value) is not int or value < 0):
@@ -222,20 +225,41 @@ def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
     if candidate:
         paths.add(candidate.path)
     documents = []
-    kinds = {}
+    entries = {}
     for path in sorted(paths):
         doc = candidate if candidate and path == candidate.path else _parse(path, _bytes(_file(root, path)))
         documents.append(doc)
         for item in doc.entries:
             key = item["id"]
-            if key in kinds:
+            if key in entries:
                 raise RecordError("invalid_record", path, doc.spans[key]["id"])
-            kinds[key] = item["kind"]
+            entries[key] = item
+    attempts = set()
+    substitutions = set()
     for doc in documents:
         for item in doc.entries:
+            key = item["id"]
+            lines = doc.spans[key]
             for name in LINKS.keys() & item.keys():
-                if kinds.get(item[name]) != LINKS[name]:
-                    raise RecordError("invalid_record", doc.path, doc.spans[item["id"]][name])
+                if entries.get(item[name], {}).get("kind") != LINKS[name]:
+                    raise RecordError("invalid_record", doc.path, lines[name])
+            if any(entries.get(a, {}).get("kind") != "completed" for a in item.get("declined", [])):
+                raise RecordError("invalid_record", doc.path, lines["declined"])
+            if "basis" in item and "planned_id" not in item:
+                raise RecordError("invalid_record", doc.path, lines["basis"])
+            # Check both directions together, including moves and concurrent saves.
+            if "planned_id" in item:
+                planned = entries[item["planned_id"]]
+                if (planned["id"] in attempts or planned.get("skipped") or "activity_id" in planned
+                        or key in planned.get("declined", [])):
+                    raise RecordError("invalid_record", doc.path, lines["planned_id"])
+                attempts.add(planned["id"])
+            if item["kind"] == "planned" and "activity_id" in item:
+                activity = item["activity_id"]
+                if (activity in substitutions or "planned_id" in entries[activity]
+                        or item.get("skipped") or activity in item.get("declined", [])):
+                    raise RecordError("invalid_record", doc.path, lines["activity_id"])
+                substitutions.add(activity)
     return documents
 
 

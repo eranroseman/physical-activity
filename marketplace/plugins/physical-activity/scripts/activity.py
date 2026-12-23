@@ -22,6 +22,8 @@ OPERATIONS = {
     "plan": plans.plan,
     "revise": plans.revise,
     "week": plans.week,
+    "decide": plans.decide,
+    "outcomes": plans.outcomes,
 }
 
 

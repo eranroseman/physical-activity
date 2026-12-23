@@ -88,3 +88,21 @@ whole number of minutes, date and schedule. Use `null` for an open day.
 A fallback is optional. Each confirmed revision adds one `change` line
 with just the fields that changed. Read these lines in order. Opening
 the day after a move keeps the walk in the week it moved to.
+
+## Attempts and substitutions
+
+A completed activity can have a `planned_id` line with the planned activity's
+identifier. Its `basis` is `attempt` by default or the reported fallback
+condition, such as `rain`. The script compares the corrected activity with
+the current plan each time it reports outcomes.
+
+The original planned entry holds these optional decisions.
+
+* `skipped: true` records an explicit skip.
+* `declined` is a JSON list of completed activity identifiers the person
+  declined to count as substitutions for this commitment.
+* `activity_id` identifies the one existing completed activity accepted as a
+  substitution. Accepting it removes that pairing from `declined`.
+
+An attempt or substitution links one completed activity to one commitment.
+The completed activity retains its own date, type and minutes.

@@ -80,3 +80,28 @@ and confirm the change again.
 | `week` | `{"week":"2026-W53"}` | `{"original":[],"changes":[],"active":[],"outgoing":[],"versions":{"weeks/2026-W53.md":"missing"}}` |
 | `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"version":"missing","confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
 | `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"version":"v1","confirmed":true}` | `{"id":"p-123","version":"v2"}` |
+
+## Outcomes and decisions
+
+Save the activity right away. For a clear attempt, include `planned_id` and
+optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
+fallback condition, such as `rain`, only when the person reports it applied.
+If the link is uncertain or the activity differs, log it separately. Use
+`decide` with `link` after clarifying an ordinary attempt, including an
+imported one. Supply the completed activity file's current version from `read`
+for `link`.
+
+For `skip`, `decline` and `substitute`, use `week.versions` at the planned
+activity's original `path`. Record a skip only on an explicit report. Check
+`outcomes.declined` before suggesting a substitution. Leave a declined pairing
+closed until the person reopens it. Only their explicit agreement to count
+that activity for that commitment authorizes `confirmed: true`.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `log` | `{"date":"2026-12-14","type":"indoor walk","minutes":10,"planned_id":"p-123","basis":"rain"}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
+| `decide` | `{"planned_id":"p-456","activity_id":"a-456","decision":"link","version":"v3"}` | `{"id":"p-456","version":"v4"}` |
+| `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
+| `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
+| `decide` | `{"planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
+| `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"declined":[],"rescheduled":[]}` |

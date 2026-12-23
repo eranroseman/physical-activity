@@ -37,3 +37,17 @@ def call(root):
 def record(root, call):
     assert call("setup")["protected"]
     return root / "coaching"
+
+
+@pytest.fixture
+def week45(record, call):
+    example = Path(__file__).resolve().parents[1] / "examples/week/plan.json"
+    plan = call("plan", **json.loads(example.read_text()))
+    monday, wednesday, friday = plan["ids"]
+    indoor = call("log", date="2026-12-14", type="indoor walk", minutes=10,
+                  planned_id=monday, basis="rain")
+    walk = call("log", date="2026-12-16", type="walk", minutes=10,
+                planned_id=wednesday, basis="attempt")
+    dance = call("log", date="2026-12-19", type="dance", minutes=25)
+    return {"monday": monday, "wednesday": wednesday, "friday": friday,
+            "indoor": indoor["id"], "walk": walk["id"], "dance": dance["id"]}

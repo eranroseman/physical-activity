@@ -1,0 +1,32 @@
+[
+  {
+    "counts": {"fulfilled": 1, "partial": 1, "skipped": 0, "unknown": 1},
+    "activities": 3, "known_minutes": 45, "missing_durations": 0,
+    "links": {"monday": "indoor", "wednesday": "walk"},
+    "declined": []
+  },
+  {
+    "counts": {"fulfilled": 1, "partial": 1, "skipped": 0, "unknown": 1},
+    "activities": 3, "known_minutes": 45, "missing_durations": 0,
+    "links": {"monday": "indoor", "wednesday": "walk"},
+    "declined": [{"planned_id": "friday", "activity_id": "dance"}]
+  },
+  {
+    "counts": {"fulfilled": 2, "partial": 1, "skipped": 0, "unknown": 0},
+    "activities": 3, "known_minutes": 45, "missing_durations": 0,
+    "links": {"monday": "indoor", "wednesday": "walk", "friday": "dance"},
+    "declined": []
+  },
+  {
+    "counts": {"fulfilled": 2, "partial": 1, "skipped": 0, "unknown": 0},
+    "activities": 3, "known_minutes": 45, "missing_durations": 0,
+    "links": {"monday": "indoor", "wednesday": "walk", "friday": "dance"},
+    "declined": []
+  },
+  {
+    "counts": {"fulfilled": 2, "partial": 1, "skipped": 0, "unknown": 0},
+    "activities": 4, "known_minutes": 45, "missing_durations": 1,
+    "links": {"monday": "indoor", "wednesday": "walk", "friday": "dance"},
+    "declined": []
+  }
+]

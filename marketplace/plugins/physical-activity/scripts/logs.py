@@ -2,12 +2,15 @@
 
 from pathlib import Path
 
+import plans
 import record
 
 
 def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) -> dict:
     fields = {"date": date, "type": type, "minutes": minutes, **optional}
-    if fields.keys() - record.ACTIVITY_FIELDS:
+    if fields.keys() - record.ACTIVITY_FIELDS - {"planned_id", "basis"}:
+        raise ValueError
+    if "basis" in fields and "planned_id" not in fields:
         raise ValueError
     path = record.week_path(date)
     activity = record.entry("completed", **fields)
@@ -15,6 +18,8 @@ def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) ->
     # writer added an activity between our read and save.
     while True:
         document = record.load(root, path)
+        if "planned_id" in activity:
+            plans.link_attempt(record.weeks(root), activity["planned_id"], activity)
         document.entries.append(activity)
         try:
             version = record.save(root, document, document.version)

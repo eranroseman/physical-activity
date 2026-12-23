@@ -85,3 +85,100 @@ def view(documents: list[record.Document], week: str) -> dict:
 
 def week(root: Path, *, week: str) -> dict:
     return view(record.weeks(root), week)
+
+
+def _find(documents, kind, key):
+    for document in documents:
+        for item in document.entries:
+            if item["kind"] == kind and item["id"] == key:
+                return document, item
+    raise ValueError
+
+
+def link_attempt(documents, planned_id, activity):
+    """A different activity requires a confirmed substitution."""
+    _, original = _find(documents, "planned", planned_id)
+    current = original.copy()
+    for change in original.get("changes", []):
+        current.update(change)
+    if activity["type"] not in (current["type"], current.get("fallback", {}).get("type")):
+        raise ValueError
+    if activity["id"] in original.get("declined", []):
+        raise ValueError
+    activity.update(planned_id=planned_id, basis=activity.get("basis", "attempt"))
+
+
+def decide(root: Path, *, planned_id: str, decision: str, version: str,
+           activity_id: str | None = None, confirmed: bool = False) -> dict:
+    if decision == "substitute" and confirmed is not True:
+        return {"error": "unconfirmed"}
+    documents = record.weeks(root)
+    document, planned = _find(documents, "planned", planned_id)
+    if planned.get("skipped") or "activity_id" in planned:
+        raise ValueError
+    if decision == "skip" and activity_id is None:
+        planned["skipped"] = True
+    elif decision in {"link", "decline", "substitute"}:
+        source, activity = _find(documents, "completed", activity_id)
+        if "planned_id" in activity:
+            raise ValueError
+        if decision == "link":
+            link_attempt(documents, planned_id, activity)
+            document = source
+        elif decision == "decline":
+            declined = planned.setdefault("declined", [])
+            if activity_id not in declined:
+                declined.append(activity_id)
+        else:
+            if activity_id in planned.get("declined", []):
+                planned["declined"].remove(activity_id)
+            planned["activity_id"] = activity_id
+    else:
+        raise ValueError
+    return {"id": planned_id, "version": record.save(root, document, version)}
+
+
+def _attempt_outcome(plan, activity):
+    if activity["minutes"] is None:
+        return "unknown"
+    fallback = plan.get("fallback")
+    if fallback and activity["type"] == fallback["type"] and activity.get("basis") == fallback["condition"]:
+        required = fallback["minutes"]
+    elif activity["type"] == plan["type"]:
+        required = plan["minutes"]
+    elif fallback and activity["type"] == fallback["type"]:
+        return "partial"
+    else:
+        return "unknown"
+    return "fulfilled" if activity["minutes"] >= required else "partial"
+
+
+def derive_outcomes(documents: list[record.Document], plan: dict) -> dict:
+    entries = {item["id"]: item for doc in documents for item in doc.entries}
+    attempts = {item["planned_id"]: item for item in entries.values() if "planned_id" in item}
+    counts = {"fulfilled": 0, "partial": 0, "skipped": 0, "unknown": 0}
+    by_id, links, declined = {}, {}, []
+    for current in plan["active"]:
+        key = current["id"]
+        original = entries[key]
+        for activity in original.get("declined", []):
+            declined.append({"planned_id": key, "activity_id": activity})
+        if "activity_id" in original:
+            links[key] = original["activity_id"]
+            status = "fulfilled"
+        elif key in attempts:
+            links[key] = attempts[key]["id"]
+            status = _attempt_outcome(current, attempts[key])
+        else:
+            status = "skipped" if original.get("skipped") else "unknown"
+        counts[status] += 1
+        by_id[key] = status
+    moved = {change["id"] for change in plan["changes"] if "date" in change or "schedule" in change}
+    rescheduled = [item["id"] for item in plan["original"] if item["id"] in moved]
+    return {"by_id": by_id, "counts": counts, "links": links,
+            "declined": declined, "rescheduled": rescheduled}
+
+
+def outcomes(root: Path, *, week: str) -> dict:
+    documents = record.weeks(root)
+    return derive_outcomes(documents, view(documents, week))
