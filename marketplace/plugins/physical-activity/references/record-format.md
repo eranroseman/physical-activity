@@ -108,3 +108,16 @@ The original planned entry holds these optional decisions.
 
 An attempt or substitution links one completed activity to one commitment.
 The completed activity retains its own date, type and minutes.
+
+## Imported activities
+
+Each completed activity can have a `provenance` bullet containing a JSON
+list. Each item records a `source`, optional `source_id`, a `fingerprint` of
+the normalized CSV fields and an `occurrence` number. Without a source ID,
+the number distinguishes identical rows in one export. For example, two
+confirmed walks can share a fingerprint with occurrences 1 and 2.
+
+Correct the activity's date, minutes or other details in its ordinary
+bullets. The original import information lets the script recognize the row
+again after a correction. Confirming another source for the same outing
+adds to that list and keeps the activity identifier.

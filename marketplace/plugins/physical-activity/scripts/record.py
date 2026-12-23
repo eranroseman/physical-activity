@@ -25,7 +25,7 @@ PROFILE_FIELDS = {
 }
 SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
 FIELDS = {
-    "completed": ACTIVITY_FIELDS | {"planned_id", "basis"},
+    "completed": ACTIVITY_FIELDS | {"planned_id", "basis", "provenance"},
     "planned": PLAN_FIELDS | {"change", "skipped", "declined", "activity_id"},
     "profile": PROFILE_FIELDS,
     "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"},
@@ -96,6 +96,10 @@ def _version(data: bytes | None) -> str:
     return "missing" if data is None else sha256(data).hexdigest()
 
 
+def import_key(origin: dict) -> tuple:
+    return origin["source"], origin.get("source_id"), origin["fingerprint"], origin["occurrence"]
+
+
 def validate(name: str, value, kind: str = "") -> None:
     if kind == "planned":
         if name == "date" and value is None:
@@ -123,6 +127,22 @@ def validate(name: str, value, kind: str = "") -> None:
     elif name == "declined":
         if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
             raise ValueError
+    elif name == "provenance":
+        required = {"source", "fingerprint", "occurrence"}
+        if not isinstance(value, list) or not value:
+            raise ValueError
+        for row in value:
+            if not isinstance(row, dict) or not required <= row.keys() <= required | {"source_id"}:
+                raise ValueError
+            for key in ("source", "source_id"):
+                if key in row and (not isinstance(row[key], str) or not row[key].strip()):
+                    raise ValueError
+            if not isinstance(row["fingerprint"], str) or not re.fullmatch("[0-9a-f]{64}", row["fingerprint"]):
+                raise ValueError
+            if type(row["occurrence"]) is not int or row["occurrence"] < 1:
+                raise ValueError
+            if "source_id" in row and row["occurrence"] != 1:
+                raise ValueError
     elif name == "minutes":
         if value is not None and (type(value) is not int or value < 0):
             raise ValueError
@@ -236,10 +256,16 @@ def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
             entries[key] = item
     attempts = set()
     substitutions = set()
+    imported = set()
     for doc in documents:
         for item in doc.entries:
             key = item["id"]
             lines = doc.spans[key]
+            for row in item.get("provenance", []):
+                identity = import_key(row)
+                if identity in imported:
+                    raise RecordError("invalid_record", doc.path, lines["provenance"])
+                imported.add(identity)
             for name in LINKS.keys() & item.keys():
                 if entries.get(item[name], {}).get("kind") != LINKS[name]:
                     raise RecordError("invalid_record", doc.path, lines[name])

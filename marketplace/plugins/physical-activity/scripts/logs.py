@@ -6,12 +6,19 @@ import plans
 import record
 
 
-def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) -> dict:
-    fields = {"date": date, "type": type, "minutes": minutes, **optional}
-    if fields.keys() - record.ACTIVITY_FIELDS - {"planned_id", "basis"}:
+def validate_activity(fields: dict) -> None:
+    allowed = record.ACTIVITY_FIELDS | {"planned_id", "basis"}
+    if not record.REQUIRED["completed"] <= fields.keys() <= allowed:
         raise ValueError
     if "basis" in fields and "planned_id" not in fields:
         raise ValueError
+    for name, value in fields.items():
+        record.validate(name, value, "completed")
+
+
+def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) -> dict:
+    fields = {"date": date, "type": type, "minutes": minutes, **optional}
+    validate_activity(fields)
     path = record.week_path(date)
     activity = record.entry("completed", **fields)
     # An append has no prior version from the user. Rebase it if another

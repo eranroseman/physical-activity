@@ -105,3 +105,32 @@ that activity for that commitment authorizes `confirmed: true`.
 | `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
 | `decide` | `{"planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
 | `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"declined":[],"rescheduled":[]}` |
+
+## CSV imports
+
+Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
+`type` and `duration` (whole minutes). Optional columns are `intensity`,
+`start` (local HH:MM or HH:MM:SS), `notes` and `source_id`. Keep the same
+`source` name across exports from one device or service.
+
+1. Call `preview` with `{"file":"imports/dance.csv","source":"watch"}`.
+   It returns `digest`, `versions` and `rows`. Each row has its starting
+   `line` (the header is line 1), `status` and possible activity IDs in
+   `matches`. Valid rows include `fields`, `path` and `provenance`.
+2. Use `"new"` for a new outing. For `ambiguous` rows ask which activity
+   matches or whether this was a separate outing. For `conflicting` rows,
+   review the changed details under the same source ID with the person.
+   An existing activity ID attaches the source and preserves all corrections
+   and links. Resolve any change to the activity or plan separately.
+   Leave `repeated` rows alone. Identify `invalid` rows by line for repair.
+3. Call `apply_import` with the same file and source, both values returned
+   by preview and a decision for each resolved line. For example, after
+   confirming a match, use
+   `{"file":"imports/dance.csv","source":"watch","digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"decisions":{"2":"a-789"}}`.
+   For two confirmed distinct walks, use `{"2":"new","3":"new"}` as the
+   decisions.
+
+Report `saved` and `repeated` activity IDs by week. Undecided or invalid
+lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
+bad date). Check `failed` for any weeks that did not save. After a conflict
+or partial save, preview again. Previously saved rows replay automatically.

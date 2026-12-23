@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+import imports
 import logs
 import plans
 import profile
@@ -24,6 +25,8 @@ OPERATIONS = {
     "week": plans.week,
     "decide": plans.decide,
     "outcomes": plans.outcomes,
+    "preview": imports.preview,
+    "apply_import": imports.apply_import,
 }
 
 
