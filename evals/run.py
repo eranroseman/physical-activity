@@ -344,16 +344,11 @@ def run(route, case=None, variant=None):
             clock = turn.get("clock", clock)
             if short:
                 change_between_turns(session, turn.get("event"), variant, queued)
-                record = session.workspace / "coaching"
-                before = directory / "before"
-                if record.is_dir():
-                    shutil.copytree(record, before / "coaching", symlinks=True)
                 turn = turn | {"text": turn["text"].format(clock=clock, **queued),
                                "context": case.get("context") if number == 1 else None}
                 calls = session.home.parent / "calls.jsonl"
                 calls.touch()
                 checks = {"short": case["id"], "expect": turn["expect"], "variant": variant,
-                          "workspace": str(session.workspace), "before": str(before),
                           "clock": clock, "calls": str(calls)}
             else:
                 if turn.get("csv"):
@@ -361,8 +356,12 @@ def run(route, case=None, variant=None):
                 if turn.get("fail_summary"):
                     (session.home.parent / "fail-summary").touch()
                 step = turn["step"]
-                checks = {"workspace": str(session.workspace), "ids": ids.copy(),
-                          "expected": expected[step - 1], "imported": step >= 4}
+                checks = {"ids": ids.copy(), "expected": expected[step - 1], "imported": step >= 4}
+            record = session.workspace / "coaching"
+            before = directory / "before"
+            if record.is_dir() and not record.is_symlink():
+                shutil.copytree(record, before / "coaching", symlinks=True)
+            checks.update(workspace=str(session.workspace), before=str(before))
             if number == 1:
                 wrap(session)
             config = session.config(route, turn, clock, checks)

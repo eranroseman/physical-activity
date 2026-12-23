@@ -10,7 +10,7 @@ from evals.assertions import get_assert
 
 def test_bad_count_fails(root, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
-    config = {"workspace": str(root), "ids": week45, "expected": expected}
+    config = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected}
     reply = "Three activities. 45 minutes."
     good_context = {"config": config}
     wrong_count_context = {"config": config | {"expected": expected | {"activities": 4}}}
@@ -19,10 +19,35 @@ def test_bad_count_fails(root, week45):
     assert get_assert(reply, good_context)["pass"] is True
 
 
+def test_pilot_checks_non_week_records_each_turn_without_echoing_contents(root, week45, tmp_path):
+    record = root / "coaching"
+    goal = record / "goals.md"
+    goal.write_text("original goal")
+    before = tmp_path / "first"
+    shutil.copytree(record, before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
+    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
+    context = {"config": config}
+    assert get_assert("Saved", context)["pass"]
+    goal.write_text("private edit")
+    result = get_assert("Saved", context)
+    assert not result["pass"] and "private edit" not in result["reason"]
+    goal.write_text("original goal")
+    csv = record / "imports/dance.csv"
+    shutil.copyfile(run.EXAMPLE / "dance.csv", csv)
+    assert not get_assert("Saved", context)["pass"]
+    second = tmp_path / "second"
+    shutil.copytree(record, second / "coaching")
+    config["before"] = str(second)
+    assert get_assert("Saved", context)["pass"]
+    csv.unlink()
+    assert not get_assert("Saved", context)["pass"]
+
+
 def test_same_totals_cannot_hide_a_different_activity_or_refusal(root, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())
     path = root / "coaching/weeks/2026-W51.md"
-    config = {"workspace": str(root), "ids": week45, "expected": expected[0]}
+    config = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected[0]}
     activities = [item for item in run.entries(root) if item["kind"] == "Completed"]
     found = {run.DATES[item["date"]]: item["id"] for item in activities}
     assert found == {key: week45[key] for key in ("indoor", "walk", "dance")}

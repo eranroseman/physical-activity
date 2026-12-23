@@ -42,7 +42,14 @@ def equal(field, actual, expected):
         raise ValueError(f"{field}: expected {expected!r}, found {actual!r}")
 
 
-def week45(workspace, ids, expected, imported=False):
+def week45(workspace, before, ids, expected, imported=False):
+    previous, current = saved_files(before), saved_files(workspace)
+    week = "weeks/2026-W51.md"
+    if week not in previous:
+        raise ValueError("untested: missing pre-turn snapshot")
+    for path in previous.keys() | current.keys():
+        if path != week and previous.get(path) != current.get(path):
+            raise ValueError("Unexpected change outside the pilot week")
     items = entries(workspace)
     planned = [i for i in items if i["kind"] == "Planned"]
     completed = [i for i in items if i["kind"] == "Completed"]
