@@ -71,16 +71,18 @@ def test_sunday_review(record, call):
     assert call("week", week="2026-W52")["active"] == []
 
 
-def test_quick_log_then_combined_invitation_after_gap(record, call):
+@pytest.mark.parametrize("queued", [False, True])
+def test_quick_log_then_combined_invitation_after_gap(record, call, queued):
     call("log", date="2026-12-01", type="walk", minutes=10)
     call("update", section="preferences", version="missing",
          fields={"daily_reminders": True, "reminder_time": "18:00"})
     walk = WALK | {"date": "2026-12-21", "schedule": "evening"}
-    ride = walk | {"type": "cycling"}
+    ride = walk | {"type": "cycling", "schedule": "17:30" if queued else "evening"}
     plan = call("plan", week="2026-W52", activities=[walk, ride], confirmed=True, version="missing")
     walking, cycling = plan["ids"]
     call("log", date=walk["date"], type="walk", minutes=30, planned_id=walking)
-    due = call("due", now=MONDAY)
+    check = {"planned_id": walking, "scheduled_for": MONDAY} if queued else {}
+    due = call("due", now=MONDAY, **check)
     assert len(due["invitations"]) == 2
     items = {i["kind"]: i for i in due["invitations"]}
     assert items["review"]["week"] == "2026-W51"
@@ -114,6 +116,27 @@ def test_postpone_delivered_invitation(record, call):
     assert "version" in call("acknowledge", ids=ids, version=sent["version"], until=TUESDAY)
     assert call("due", now=MONDAY)["invitations"] == []
     assert call("due", now=TUESDAY)["invitations"] == due["invitations"]
+
+
+def test_postpone_past_next_check_in(record, call):
+    call("log", date="2026-12-20", type="walk", minutes=30)
+    first = call("due", now=SUNDAY)
+    older, = first["invitations"]
+    until = "2026-12-29T09:00:00-06:00"
+    call("acknowledge", ids=[older["id"]], version=first["version"], until=until)
+    current, = call("due", now="2026-12-27T18:00:00-06:00")["invitations"]
+    assert current["week"] == "2026-W52"
+    assert call("due", now="2026-12-29T08:59:00-06:00")["invitations"] == [current]
+    combined = call("due", now=until)
+    assert combined["invitations"] == [older, current]
+    sent = call("acknowledge", ids=[older["id"]], version=combined["version"])
+    assert call("due", now=until)["invitations"] == [current]
+    later = "2026-12-30T09:00:00-06:00"
+    call("acknowledge", ids=[older["id"]], version=sent["version"], until=later)
+    assert call("due", now=later)["invitations"] == [older, current]
+    call("review", week=older["week"], answers={}, complete=True,
+         version=call("read", path="weeks/2026-W51.md")["version"])
+    assert call("due", now=later)["invitations"] == [current]
 
 
 def test_invalid_requests(record, call):

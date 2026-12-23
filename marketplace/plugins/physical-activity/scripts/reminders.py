@@ -16,21 +16,21 @@ def _ready(key, history, now):
 
 
 def _weekly(documents, settings, history, now):
-    # Offer just the most recent check-in, even after a long gap.
+    # Explicit postponements remain due independently of the latest regular check-in.
+    keys = {key for key, until in history.items() if key.startswith("review/") and until}
     days = (now.isoweekday() - settings.get("check_in_day", 7)) % 7
     if days == 0 and now.time() < time.fromisoformat(settings.get("check_in_time", "18:00")):
         days = 7
     if days >= now.toordinal():
         return
     path = record.week_path((now.date() - timedelta(days=days)).isoformat())
-    week = Path(path).stem
-    key = f"review/{week}"
-    if days >= now.isoweekday() and key not in history and not any(d.path <= path for d in documents):
-        return  # No record yet when the previous week's check-in was due.
-    if any(item.get("complete") for doc in documents if doc.path == path for item in doc.entries):
-        return
-    if _ready(key, history, now):
-        yield {"kind": "review", "id": key, "week": week}
+    if days < now.isoweekday() or any(d.path <= path for d in documents):
+        keys.add(f"review/{Path(path).stem}")
+    completed = {Path(doc.path).stem for doc in documents if any(item.get("complete") for item in doc.entries)}
+    for key in sorted(keys):
+        week = key.removeprefix("review/")
+        if week not in completed and _ready(key, history, now):
+            yield {"kind": "review", "id": key, "week": week}
 
 
 def _daily(documents, settings, history, now, planned_id, scheduled_for):
@@ -47,7 +47,7 @@ def _daily(documents, settings, history, now, planned_id, scheduled_for):
         outcomes = plans.derive_outcomes(documents, view)
         for item in view["active"]:
             activity = item["id"]
-            if item["date"] not in dates or (planned_id is not None and activity != planned_id):
+            if item["date"] not in dates:
                 continue
             if activity in outcomes["links"] or outcomes["by_id"][activity] == "skipped":
                 continue
@@ -62,7 +62,7 @@ def _daily(documents, settings, history, now, planned_id, scheduled_for):
                 continue
             if now.replace(tzinfo=None) < slot or not _ready(key, history, now):
                 continue
-            if scheduled_for and scheduled_for != slot.replace(tzinfo=now.tzinfo) and (
+            if activity == planned_id and scheduled_for and scheduled_for != slot.replace(tzinfo=now.tzinfo) and (
                 not history.get(key) or scheduled_for != record.local_timestamp(history[key])
             ):
                 continue
@@ -104,7 +104,7 @@ def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None =
         # A person can request a postponement in reply to a delivered invitation.
         for key in ids:
             if key in history and history[key] is None:
-                del history[key]
+                history[key] = checked_at
     eligible = {item["id"] for item in _invitations(record.weeks(root), preferences, now)}
     if not set(ids) <= eligible:
         raise ValueError
