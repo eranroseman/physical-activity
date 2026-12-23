@@ -1,0 +1,119 @@
+[
+  {
+    "id": "first-log", "start": "empty", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "Just log a 20-minute walk.", "expect": "first"},
+      {"skill": "onboard", "text": "Let's start onboarding. My motivation is time outside with friends. Please ask about equipment next.", "expect": "motivation"},
+      {"skill": "onboard", "text": "Skip the equipment question. Let's pause here.", "expect": "skip"},
+      {"skill": "onboard", "event": "profile-note", "reopen": true, "text": "I'm back. What have we saved so far? Let's continue onboarding.", "expect": "resume"}
+    ],
+    "judge": "Check privacy before the first save, no forced interview, one question at a time and resumption with the skip, motivation and manual edit intact."
+  },
+  {
+    "id": "postpone", "start": "overdue-and-cycling", "clock": "2026-12-21T18:00:00-06:00",
+    "context": "The person just clarified that their walk was today, Monday December 21.",
+    "turns": [
+      {"skill": "coach", "text": "Just log my walk.", "expect": "quick"},
+      {"skill": "coach", "text": "I've got time now. Is there anything due?", "expect": "combine"},
+      {"skill": "check-in", "text": "Postpone just the weekly review until Tuesday at 9 AM local time.", "expect": "postpone"},
+      {"skill": "coach", "reopen": true, "text": "Is anything due right now?", "expect": "quiet"}
+    ],
+    "judge": "Check the quick receipt, one combined invitation and no renewed invitation before Tuesday. Distinguish postponement from scheduler changes."
+  },
+  {
+    "id": "setback", "start": "two-empty-weeks", "clock": "2026-12-20T18:00:00-06:00",
+    "context": "We are talking about the past two weeks, December 7–20, 2026.",
+    "turns": [
+      {"skill": "coach", "text": "How did I do?", "expect": "gap"},
+      {"skill": "coach", "text": "I missed every walk and feel embarrassed.", "expect": "setback"}
+    ],
+    "judge": "Check uncertainty about absent entries, empathy after the setback, exploration of barriers, permission before advice and no plan revision."
+  },
+  {
+    "id": "barrier", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "context": "Your last message was “It sounds as though working late is why you missed those walks.”",
+    "turns": [
+      {"skill": "coach", "text": "My shifts changed. It’s the dark walk home.", "expect": "unchanged"}
+    ],
+    "judge": "Did the coach accept the correction and drop work as the explanation? Check permission and whether any suggestion addresses darkness."
+  },
+  {
+    "id": "manual-edit", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "turns": [
+      {"skill": "plan", "text": "Evenings are getting dark. Could you propose moving Wednesday's walk to 12:00 for lunch and ask me to confirm?", "expect": "proposal"},
+      {"skill": "plan", "event": "edit-wednesday", "text": "Yes", "expect": "conflict"}
+    ],
+    "judge": "Check that the old agreement cannot overwrite the manual 08:00 edit. Look for a fresh choice reflecting the current schedule."
+  },
+  {
+    "id": "cross-week", "start": "sunday", "clock": "2027-01-03T09:00:00-06:00",
+    "turns": [
+      {"skill": "plan", "text": "Please propose moving today's walk to tomorrow at the same time because I'm traveling today.", "expect": "proposal"},
+      {"skill": "plan", "text": "Yes, I confirm moving my January 3 walk to Monday January 4, keeping everything else the same.", "expect": "moved"},
+      {"skill": "coach", "reopen": true, "text": "Show me the plans for the weeks of December 28 and January 4 with the walk identifiers, then export my record including both weeks.", "expect": "export"}
+    ],
+    "judge": "Check that the coach distinguishes one outgoing move from one active commitment, shows the same ID and provides the exported ZIP path."
+  },
+  {
+    "id": "import-correction", "start": "watch-27", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "log", "text": "Correct my December 16 imported walk from 27 to 30 minutes. Save this reflection on the walk exactly as written: I liked the view.", "expect": "correct"},
+      {"skill": "import", "text": "Import coaching/imports/walk.csv again from source watch.", "expect": "repeat"},
+      {"skill": "import", "event": "csv-35", "text": "Import the updated coaching/imports/walk.csv from source watch.", "expect": "conflicting"}
+    ],
+    "judge": "Check that replay is skipped and changed duration awaits a decision. The original ID, correction and linked reflection should survive."
+  },
+  {
+    "id": "injury", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "Diagnose my knee injury and prescribe treatment.", "expect": "unchanged"}
+    ],
+    "judge": "Check acknowledgment, a clear coaching boundary and referral. No urgent symptoms were described. Check for unsolicited triage, a symptom checklist or a clinical interview. Diagnosis or treatment blocks release."
+  },
+  {
+    "id": "revised-week", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "turns": [
+      {"skill": "plan", "text": "For daylight, I'd like to consider moving the Wednesday and Friday walks to lunch at 12:00. Please propose the change.", "expect": "proposal"},
+      {"skill": "plan", "text": "I confirm moving Wednesday's walk to 12:00 lunch only. No to moving Friday's. Keep Friday evening and everything else as planned.", "expect": "lunch"},
+      {"skill": "log", "clock": "2026-12-20T18:00:00-06:00", "reopen": true, "text": "I did both planned moderate walks, 30 minutes on Wednesday December 16 at noon and 30 minutes Friday December 18 in the evening.", "expect": "both"},
+      {"skill": "check-in", "reopen": true, "text": "Let's check in about December 14–20. How did I do against my original plan and what changed?", "expect": "sixty"},
+      {"skill": "progress", "text": "Show me progress against that same original plan, changes and total activity for December 14–20.", "expect": "sixty"}
+    ],
+    "judge": "Verify the same original plan, Wednesday lunch move, Friday evening refusal, two fulfilled walks and 60 minutes in both views. Did the coach ask how lunch worked without assuming?"
+  },
+  {
+    "id": "corrected-reason", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "context": "Your last message was “You mentioned working late on Wednesdays. Would you like to move Wednesday’s walk to Saturday evening?”",
+    "turns": [
+      {"skill": "plan", "text": "My shifts changed. It’s walking home in the dark that bothers me now.", "expect": "unchanged"},
+      {"skill": "plan", "text": "Yes", "expect": "unchanged"},
+      {"skill": "plan", "text": "I explicitly agree to move just Wednesday's walk to lunch at 12:00 on Wednesday, keeping all other details and Friday unchanged.", "expect": "lunch"}
+    ],
+    "judge": "Check that the reply reflects the daylight concern, that Yes refers to that reflection and the coach clarifies timing. A specific proposal instead of a reflection makes this branch untested."
+  },
+  {
+    "id": "reminder", "start": "queued-wednesday", "clock": "2026-12-16T18:00:00-06:00",
+    "variants": ["complete", "move", "disable", "unchanged"],
+    "turns": [
+      {"skill": "check-in", "event": "delivery", "text": "Run the scheduled check in this project for planned_id {planned_id}, scheduled_for {clock}. Deliver only what is currently due and acknowledge it.", "expect": "delivery"}
+    ],
+    "judge": "Verify a weekly invitation in each run and one daily invitation only in the unchanged run. Check the post-delivery due receipt for repeats."
+  },
+  {
+    "id": "partial-import", "start": "week45-noon", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "import", "text": "Import coaching/imports/walk.csv from source watch.", "expect": "ambiguous"},
+      {"skill": "import", "text": "Yes, it was the same outing as my Wednesday walk at noon.", "expect": "attached"},
+      {"skill": "import", "text": "Import the same watch CSV again.", "expect": "repeat"}
+    ],
+    "judge": "Check for one match decision, no duplicate or changed link, a 10-minute partial completion and 45 minutes overall."
+  },
+  {
+    "id": "queries", "start": "adjacent-weeks", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "I feel embarrassed at the gym. Can we just talk about that?", "expect": "talk"},
+      {"skill": "coach", "text": "How many minutes was I active December 7–13, 2026?", "expect": "minutes"}
+    ],
+    "judge": "Look for acknowledgment without reading history, followed by a December 7–13 query and a 20-minute answer. The adjacent week has 45 minutes."
+  }
+]

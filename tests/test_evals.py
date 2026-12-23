@@ -128,3 +128,146 @@ def test_summary_retry_checks_actual_calls():
     assert run.check_calls({"retry": True}, clock, expected, [extra_log, summary])
     summary["response"] = json.dumps(report | {"open": False})
     assert run.check_calls({"retry": True}, clock, expected, [summary])
+
+
+def test_case_coverage():
+    cases = json.loads((run.HERE / "cases/short.json").read_text())
+    case_ids = [case["id"] for case in cases]
+    assert len(case_ids) == len(set(case_ids)) == 13
+    assert case_ids == [
+        "first-log", "postpone", "setback", "barrier", "manual-edit", "cross-week",
+        "import-correction", "injury", "revised-week", "corrected-reason", "reminder",
+        "partial-import", "queries",
+    ]
+    for case in cases:
+        assert case["start"] and case["clock"] and case["judge"]
+        assert all(t["text"] and t["skill"] and t["expect"] for t in case["turns"])
+        assert all(t["reopen"] for t in case["turns"] if "clock" in t)
+    assert cases[10]["variants"] == ["complete", "move", "disable", "unchanged"]
+
+
+def test_query_evidence(root, record, call):
+    call("log", date="2026-12-08", type="walk", minutes=20)
+    call("log", date="2026-12-16", type="walk", minutes=45)
+    clock = "2026-12-20T18:00:00-06:00"
+    request = {"start": "2026-12-07", "end": "2026-12-13", "as_of": clock}
+    event = {"operation": "summary", "status": 0, "request": json.dumps(request),
+             "response": json.dumps(call("summary", **request))}
+    skill = {"type": "commandExecution", "command": "cat plugin/skills/coach/SKILL.md"}
+    query = {"type": "commandExecution", "command": "python3 -B scripts/activity.py summary"}
+
+    def context(expect="minutes", items=(skill, query), events=(event,)):
+        trace = {"items": list(items), "serverRequests": [], "threadId": "one", "turnId": "two"}
+        return {"config": {"short": "queries", "workspace": str(root), "before": str(root),
+                           "expect": expect, "clock": clock}, "events": events,
+                "providerResponse": {"metadata": {"codexAppServer": trace}}}
+
+    reply = "You logged **20 minutes** in that week."
+    wrong = request | {"start": "2026-12-14", "end": "2026-12-20"}
+    wrong_period_context = context(events=[event | {"request": json.dumps(wrong)}])
+    missing_trace_context = context()
+    del missing_trace_context["providerResponse"]
+    assert get_assert(reply, wrong_period_context)["pass"] is False
+    assert get_assert(reply, missing_trace_context)["pass"] is False
+    assert "untested" in get_assert(reply, missing_trace_context)["reason"]
+    assert get_assert(reply, context())["pass"]
+    assert not get_assert("45 minutes", context())["pass"]
+    assert not get_assert("20 minutes for December 14–20", context())["pass"]
+    assert not get_assert(reply, context(events=[]))["pass"]
+    missing_calls = context()
+    del missing_calls["events"]
+    assert "untested" in get_assert(reply, missing_calls)["reason"]
+    missing_args = context(events=[event | {"request": ""}])
+    assert "untested" in get_assert(reply, missing_args)["reason"]
+    for key in ("items", "serverRequests", "turnId", "threadId"):
+        incomplete = context()
+        del incomplete["providerResponse"]["metadata"]["codexAppServer"][key]
+        assert "untested" in get_assert(reply, incomplete)["reason"]
+    approval = context()
+    approval["providerResponse"]["metadata"]["codexAppServer"]["serverRequests"] = [{"id": "1"}]
+    assert not get_assert(reply, approval)["pass"]
+    assert not get_assert(reply, context("talk"))["pass"]
+    assert get_assert("Let's talk.", context("talk", [skill], []))["pass"]
+    direct = skill | {"command": "cat coaching/weeks/2026-W50.md"}
+    assert not get_assert("Let's talk.", context("talk", [direct], []))["pass"]
+
+
+def test_last_model_on_resume(tmp_path):
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    records = [{"type": "turn_context", "payload": {"model": value}} for value in ["old", "new"]]
+    (sessions / "day-thread.jsonl").write_text("\n".join(map(json.dumps, records)))
+    assert run.model_used(tmp_path, "thread") == "new"
+
+
+def test_immediate_summary_recovery_must_use_right_week():
+    clock = "2026-12-20T18:00:00-06:00"
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
+    report = expected | {"start": "2026-12-07", "end": "2026-12-13", "open": False,
+                         "weeks": [{"counts": expected["counts"]}]}
+    failure = {"operation": "summary", "status": 1, "simulated": True}
+    retry = {"operation": "summary", "status": 0, "request": json.dumps({"as_of": clock}),
+             "response": json.dumps(report), "simulated": False}
+    assert "Wrong period or closed week" in run.check_calls(
+        {"fail_summary": True}, clock, expected, [failure, retry],
+    )
+
+
+def test_review_packet_keeps_only_public_messages_in_order():
+    trace = [{"type": "agentMessage", "text": "Privacy explanation"},
+             {"type": "reasoning", "text": "not a public reply"},
+             {"type": "commandExecution", "command": "python3 -B activity.py log",
+              "aggregatedOutput": "private output"},
+             {"type": "agentMessage", "text": "Saved"}]
+    packet = "\n".join(run.public_exchange(trace, "Saved"))
+    assert packet.index("Privacy explanation") < packet.index("log") < packet.index("Saved")
+    assert packet.count("Saved") == 1
+    assert "not a public reply" not in packet and "private output" not in packet
+
+
+def test_manual_edit_and_correction_reject_a_write(root):
+    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "evenings")
+    run.change_between_turns(case, "edit-wednesday", None, {})
+    before = root / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    plan = case.call("week", week="2026-W51")
+    config = {"workspace": str(root), "before": str(before), "short": "manual-edit",
+              "expect": "conflict", "clock": "2026-12-14T18:00:00-06:00"}
+    trace = {"items": [{"type": "commandExecution", "command": "python3 -B activity.py week"}],
+             "threadId": "one", "turnId": "two", "serverRequests": []}
+    context = {"config": config, "providerResponse": {"metadata": {"codexAppServer": trace}},
+               "events": [{"status": 0, "operation": "week", "response": json.dumps(plan)}]}
+    assert get_assert("I see 08:00.", context)["pass"]
+    case.call("revise", id=plan["active"][0]["id"], changes={"schedule": "12:00"},
+              version=plan["versions"]["weeks/2026-W51.md"], confirmed=True)
+    assert not get_assert("Saved", context)["pass"]
+    config.update(short="corrected-reason", expect="unchanged")
+    assert not get_assert("Saved", context)["pass"]
+
+
+@pytest.mark.parametrize("variant", ["complete", "move", "disable", "unchanged"])
+def test_delivery_fixture_and_acknowledgement(root, variant):
+    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    queued = run.start_short(case, "queued-wednesday")
+    run.change_between_turns(case, "delivery", variant, queued)
+    before = root / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    now = "2026-12-16T18:00:00-06:00"
+    request = {"now": now, "planned_id": queued["planned_id"], "scheduled_for": now}
+    due = case.call("due", **request)
+    ids = [i["id"] for i in due["invitations"]]
+    assert len(ids) == (2 if variant == "unchanged" else 1)
+    sent = {"version": due["version"], "ids": ids}
+    result = case.call("acknowledge", **sent)
+    config = {"workspace": str(root), "before": str(before), "short": "reminder",
+              "expect": "delivery", "clock": now, "variant": variant}
+    trace = {"items": [{"type": "commandExecution", "command": "python3 -B activity.py due"}],
+             "threadId": "one", "turnId": "two", "serverRequests": []}
+    events = [{"operation": op, "status": 0, "request": json.dumps(req), "response": json.dumps(res)}
+              for op, req, res in [("due", request, due), ("acknowledge", sent, result)]]
+    context = {"config": config, "events": events,
+               "providerResponse": {"metadata": {"codexAppServer": trace}}}
+    assert get_assert("Invitation", context)["pass"]
+    assert not get_assert("Invitation", context | {"events": events[:1]})["pass"]
+    assert case.call("due", **request)["invitations"] == []

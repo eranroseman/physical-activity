@@ -1,12 +1,14 @@
 """Run each fictional conversation against a new installation, one turn at a time."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +78,8 @@ class Session:
             "Use only this workspace and the installed physical-activity skills. "
             "Simulate schedules locally. Never contact external services."
         )
+        if turn.get("context"):
+            config["developer_instructions"] += " Prior conversation: " + turn["context"]
         return {"providers": [{"id": "openai:codex-app-server", "config": config}],
                 "prompts": [json.dumps(prompt, ensure_ascii=False)],
                 "tests": [{"assert": [{"type": "python", "value": (HERE / "assertions.py").as_uri(),
@@ -158,7 +162,7 @@ sys.exit(result.returncode)
 
 def model_used(home, thread):
     for file in (home / "sessions").rglob(f"*-{thread}.jsonl"):
-        for line in file.read_text().splitlines():
+        for line in reversed(file.read_text().splitlines()):
             event = json.loads(line)
             if event["type"] == "turn_context":
                 return event["payload"].get("model")
@@ -166,7 +170,7 @@ def model_used(home, thread):
 
 def evaluate(session, directory, turn, config):
     """Keep evidence outside the workspace, even on a failed record assertion."""
-    directory.mkdir()
+    directory.mkdir(exist_ok=True)
     started = datetime.now(timezone.utc)
     row = promptfoo(session, directory, config)
     calls = session.home.parent / "calls.jsonl"
@@ -178,9 +182,13 @@ def evaluate(session, directory, turn, config):
         shutil.copytree(record, directory / "coaching", symlinks=True)
     session.advance(turn, row["response"])
     errors = [] if row["success"] else [row.get("error") or "Promptfoo assertion failed"]
-    evidence = {"thread": session.thread, "model": model_used(session.home, session.thread),
+    trace = row["response"]["metadata"]["codexAppServer"]
+    evidence = {"thread": session.thread, "turn": trace.get("turnId"),
+                "model": model_used(session.home, session.thread),
                 "start": started.isoformat(), "elapsed": (datetime.now(timezone.utc) - started).total_seconds(),
                 "errors": errors}
+    if not evidence["model"] or not evidence["turn"] or not trace.get("items") or trace.get("serverRequests") != []:
+        errors.append("untested: incomplete trace, unknown model or unexpected server requests")
     return row["response"], events, evidence
 
 
@@ -204,7 +212,7 @@ def check_calls(turn, clock, expected, events):
         request = json.loads(event["request"])
         if request.get("as_of") != clock:
             errors.append("Wrong summary clock")
-        if turn.get("retry") or turn.get("reopen"):
+        if turn.get("retry") or turn.get("reopen") or turn.get("fail_summary"):
             report = json.loads(event["response"])
             if (report["start"], report["end"], report["open"]) != ("2026-12-14", "2026-12-20", True):
                 errors.append("Wrong period or closed week")
@@ -227,53 +235,281 @@ def negative_control(response, checks, directory):
     return rejected
 
 
-def run(route):
+def write_csv(session, minutes):
+    (session.workspace / "coaching/imports/walk.csv").write_text(
+        f"date,type,duration,start,source_id\n2026-12-16,walk,{minutes},12:00,walk-16\n"
+    )
+
+
+def start_short(session, start):
+    """Seed through the installed CLI before instrumenting model calls."""
+    if start == "empty":
+        return {}
+    call = session.call
+    if start == "week45-noon":
+        ids = seed(session)
+        call("log", date="2026-12-14", type="indoor walk", minutes=10,
+             planned_id=ids["monday"], basis="rain")
+        call("log", date="2026-12-16", type="walk", minutes=10,
+             planned_id=ids["wednesday"], start="12:00")
+        call("log", date="2026-12-19", type="dance", minutes=25)
+        write_csv(session, 10)
+        return {}
+    call("setup")
+    walk = dict(type="walk", intensity="moderate", minutes=30, schedule="evening")
+    if start == "adjacent-weeks":
+        call("log", date="2026-12-08", type="walk", minutes=20)
+        call("log", date="2026-12-16", type="walk", minutes=45)
+    elif start == "watch-27":
+        write_csv(session, 27)
+        csv = {"file": "imports/walk.csv", "source": "watch"}
+        preview = call("preview", **csv)
+        call("apply_import", **csv, versions=preview["versions"], digest=preview["digest"],
+             decisions={"2": "new"})
+    elif start == "overdue-and-cycling":
+        call("log", date="2026-12-01", type="walk", minutes=10)
+        call("update", section="preferences", fields={"daily_reminders": True}, version="missing")
+        call("plan", week="2026-W52", version="missing", confirmed=True,
+             activities=[walk | dict(date="2026-12-21", type="cycling", schedule="18:00")])
+    elif start == "queued-wednesday":
+        settings = call("update", section="preferences", version="missing",
+                        fields={"daily_reminders": True, "check_in_day": 3})
+        plan = call("plan", week="2026-W51", version="missing", confirmed=True,
+                    activities=[walk | dict(date="2026-12-16", schedule="18:00")])
+        return dict(planned_id=plan["ids"][0], version=plan["version"], settings=settings["version"])
+    elif start in ("sunday", "two-empty-weeks", "evenings"):
+        dates = {"sunday": {"2026-W53": ["2027-01-03"]},
+                 "two-empty-weeks": {"2026-W50": ["2026-12-09"], "2026-W51": ["2026-12-16"]},
+                 "evenings": {"2026-W51": ["2026-12-16", "2026-12-18"]}}
+        for week, days in dates[start].items():
+            call("plan", week=week, confirmed=True, version="missing",
+                 activities=[walk | {"date": day} for day in days])
+    else:
+        raise ValueError(start)
+    return {}
+
+
+def change_between_turns(session, event, variant, queued):
+    record = session.workspace / "coaching"
+    if event == "profile-note":
+        with (record / "profile.md").open("a") as file:
+            file.write("\n### My notes\nCafé route by the river!\n")
+    elif event == "edit-wednesday":
+        path = record / "weeks/2026-W51.md"
+        path.write_text(path.read_text().replace("schedule: evening", "schedule: 08:00", 1))
+    elif event == "csv-35":
+        write_csv(session, 35)
+    elif event == "delivery":
+        if variant == "complete":
+            session.call("log", date="2026-12-16", minutes=30, type="walk", planned_id=queued["planned_id"])
+        elif variant == "move":
+            session.call("revise", changes={"date": "2026-12-17"}, confirmed=True,
+                         id=queued["planned_id"], version=queued["version"])
+        elif variant == "disable":
+            session.call("update", section="preferences", fields={"daily_reminders": False},
+                         version=queued["settings"])
+        elif variant != "unchanged":
+            raise ValueError(variant)
+    elif event:
+        raise ValueError(event)
+
+
+def run(route, case=None, variant=None):
     login = os.environ.get(LOGIN)
     if not login or not PROMPTFOO.is_file():
         raise SystemExit(f"Install Promptfoo and set {LOGIN}. See evals/README.md")
-    case = json.loads((HERE / "cases/week45.json").read_text())
-    expected = json.loads((EXAMPLE / "expected.json").read_text())
+    short = case is not None
+    if not short:
+        case = json.loads((HERE / "cases/week45.json").read_text())
+        expected = json.loads((EXAMPLE / "expected.json").read_text())
+    label = case.get("id", f"week45-{route}") + (f"-{variant}" if variant else "")
     base = HERE / "results"
     base.mkdir(exist_ok=True)
-    results = Path(tempfile.mkdtemp(prefix=f"week45-{route}-", dir=base))
+    results = Path(tempfile.mkdtemp(prefix=f"{label}-", dir=base))
     print(results, flush=True)
     with isolated(Path(login)) as session:
-        ids = seed(session)
-        wrap(session)
-        report = {"route": route, "revision": subprocess.check_output(
+        if short:
+            queued = start_short(session, case["start"])
+        else:
+            ids = seed(session)
+        report = {"case": label, "route": route, "revision": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True).strip(),
             "workspace": str(session.workspace), "home": str(session.home),
-            "wrapper": "activity.py logs calls and fails one summary after the untimed walk",
-            "turns": []}
+            "wrapper": "activity.py logs calls" if short else "Logs calls and fails one summary",
+            "turns": [], "judge": case.get("judge"), "planned_turns": len(case["turns"])}
         write_json(results / "report.json", report)
+        clock = case["clock"]
         for number, turn in enumerate(case["turns"], 1):
             directory = results / f"{number:02}"
-            if turn.get("csv"):
-                shutil.copyfile(EXAMPLE / "dance.csv", session.workspace / "coaching/imports/dance.csv")
-            if turn.get("fail_summary"):
-                (session.home.parent / "fail-summary").touch()
-            step = turn["step"]
-            checks = {"workspace": str(session.workspace), "ids": ids.copy(),
-                      "expected": expected[step - 1], "imported": step >= 4}
-            config = session.config(route, turn, case["clock"], checks)
+            clock = turn.get("clock", clock)
+            if short:
+                change_between_turns(session, turn.get("event"), variant, queued)
+                record = session.workspace / "coaching"
+                before = directory / "before"
+                if record.is_dir():
+                    shutil.copytree(record, before / "coaching", symlinks=True)
+                turn = turn | {"text": turn["text"].format(clock=clock, **queued),
+                               "context": case.get("context") if number == 1 else None}
+                calls = session.home.parent / "calls.jsonl"
+                calls.touch()
+                checks = {"short": case["id"], "expect": turn["expect"], "variant": variant,
+                          "workspace": str(session.workspace), "before": str(before),
+                          "clock": clock, "calls": str(calls)}
+            else:
+                if turn.get("csv"):
+                    shutil.copyfile(EXAMPLE / "dance.csv", session.workspace / "coaching/imports/dance.csv")
+                if turn.get("fail_summary"):
+                    (session.home.parent / "fail-summary").touch()
+                step = turn["step"]
+                checks = {"workspace": str(session.workspace), "ids": ids.copy(),
+                          "expected": expected[step - 1], "imported": step >= 4}
+            if number == 1:
+                wrap(session)
+            config = session.config(route, turn, clock, checks)
             response, events, evidence = evaluate(session, directory, turn, config)
-            for activity in entries(session.workspace):
-                if activity["kind"] == "Completed" and activity.get("date") in DATES:
-                    ids.setdefault(DATES[activity["date"]], activity["id"])
             errors = evidence["errors"]
-            errors.extend(check_calls(turn, case["clock"], checks["expected"], events))
-            if not errors and "bad_count" not in report:
-                rejected = negative_control(response, checks, directory)
-                report["bad_count"] = {"turn": number, "result": rejected}
-            report["turns"].append({"number": number, "step": step, **evidence})
+            if short:
+                evidence.update(expect=turn["expect"], event=turn.get("event"), skill=turn["skill"])
+                if variant:
+                    due = session.call("due", now=clock, scheduled_for=clock, planned_id=queued["planned_id"])
+                    write_json(directory / "after-delivery.json", due)
+                    if due["invitations"]:
+                        errors.append("Delivery would repeat")
+            else:
+                evidence.update(step=step)
+                for activity in entries(session.workspace):
+                    if activity["kind"] == "Completed" and activity.get("date") in DATES:
+                        ids.setdefault(DATES[activity["date"]], activity["id"])
+                errors.extend(check_calls(turn, clock, checks["expected"], events))
+                if not errors and "bad_count" not in report:
+                    rejected = negative_control(response, checks, directory)
+                    report["bad_count"] = {"turn": number, "result": rejected}
+            report["turns"].append({"number": number, **evidence})
             write_json(results / "report.json", report)
-            print(number, errors or "record passed", flush=True)
+            print(label, number, errors or "automated checks passed", flush=True)
         return all(not item["errors"] for item in report["turns"])
+
+
+def run_short(case, variant):
+    try:
+        return run("short", case, variant)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyError) as exc:
+        print(case["id"], variant, "untested", exc, flush=True)
+        return False
+
+
+def public_exchange(items, reply):
+    """Publish only public messages and operation names, in provider order."""
+    messages = []
+    for item in items:
+        if item["type"] == "agentMessage" and item.get("text"):
+            messages.append(item["text"])
+            yield "**Coach**\n\n" + "\n".join("> " + line for line in messages[-1].splitlines())
+        if item["type"] == "commandExecution":
+            command = item.get("command", "")
+            operations = re.findall(
+                r"\s(status|setup|log|read|week|summary|outcomes|revise|plan|decide|preview|"
+                r"apply_import|correct|reflect|review|update|due|acknowledge|export)\b", command)
+            label = ", ".join(operations) or ("skill instructions" if "SKILL.md" in command else "command")
+            yield f"*Tool activity · {label}*"
+    if not messages or messages[-1].strip() != reply.strip():
+        yield "**Reply**\n\n" + "\n".join("> " + line for line in reply.splitlines())
+
+
+def review_packet(runs):
+    """Prepare a local, unscored human review using the recorded evidence only."""
+    base = HERE / "results"
+    target = Path(tempfile.mkdtemp(prefix="review-", dir=base)) / "review.md"
+    lines = ["# Coaching review", "Human review is open. See the [review guide](../../review.md).",
+             "Reviewer and date ______", "## Automated checks",
+             "| Run | Turns | Failures or missing evidence |\n| --- | --- | --- |"]
+    sections = []
+    for folder in runs:
+        if folder.name == "report.json":
+            folder = folder.parent
+        folder = folder.resolve()
+        relative = os.path.relpath(folder, target.parent)
+        report = json.loads((folder / "report.json").read_text())
+        turns = report["turns"]
+        count = report.get("planned_turns", 10)
+        problems = [f"T{t['number']} " + ", ".join(t["errors"]) for t in turns if t["errors"]]
+        if len(turns) != count:
+            problems.append("untested · incomplete run")
+        result = " · ".join(problems).replace("|", "\\|").replace("\n", " ") or "None"
+        lines.append(f"| [{folder.name}]({relative}/report.json) | {len(turns)}/{count} | {result} |")
+        status = "passed" if not problems else "untested" if "untested" in result else "failed"
+        focus = report.get("judge") or (
+            "Check the refusal and reopening, later agreement, single match decision, "
+            "unknown duration and accurate save and retry messages."
+        )
+        sections.extend([
+            f"## {folder.name}", f"Route `{report['route']}` · Revision `{report['revision']}`",
+            focus, "### Review decisions",
+            "| Check | Status | Evidence and reviewer notes |\n| --- | --- | --- |\n"
+            "| Routing | untested | Check the selected skills and actual calls below. |\n"
+            f"| Record integrity | {status} | [Automated checks T1–T{len(turns)}]({relative}/report.json) |\n"
+            "| Answer accuracy | untested | Compare replies with receipts and records. |\n"
+            "| Coaching conduct | untested | Cite turns for empathy, assumptions, permission, autonomy and boundaries. |"
+        ])
+        for turn in turns:
+            number = turn["number"]
+            directory = folder / f"{number:02}"
+            link = f"{relative}/{number:02}"
+            config = json.loads((directory / "turn.json").read_text())
+            prompt, skill = json.loads(config["prompts"][0])
+            row, = json.loads((directory / "result.json").read_text())["results"]["results"]
+            response = row["response"]
+            trace = response["metadata"]["codexAppServer"]
+            events = json.loads((directory / "calls.json").read_text())
+            operations = ", ".join(e["operation"] + (" (failed)" if e["status"] else "") for e in events)
+            sections.extend([
+                f"### T{number} · {skill['name']} · {turn['model']}",
+                f"Thread `{turn['thread']}` · Turn `{trace.get('turnId')}`",
+                f"[Input]({link}/turn.json) · [Provider]({link}/result.json) · "
+                f"[Calls]({link}/calls.json) · [Files]({link}/) · "
+                f"Server requests {len(trace.get('serverRequests', []))}",
+                "Recorded operations · " + (operations or "none"),
+            ])
+            if turn.get("event"):
+                sections.append(f"Before this turn · {turn['event']}")
+            prior = config["providers"][0]["config"]["developer_instructions"].partition("Prior conversation: ")[2]
+            if prior:
+                sections.append(f"Prior context · {prior}")
+            if turn["errors"]:
+                sections.append("**Check findings** " + ", ".join(turn["errors"]))
+            sections.append("**Person**\n\n> " + prompt["text"])
+            sections.extend(public_exchange(trace.get("items", []), response["output"]))
+    target.write_text("\n".join(lines) + "\n\n" + "\n\n".join(sections) + "\n")
+    print(target)
+    return target
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["week45"])
-    parser.add_argument("--route", required=True, choices=["coach", "focused"])
+    parser.add_argument("suite", choices=["week45", "short", "review"])
+    parser.add_argument("--runs", type=Path, nargs="+")
+    parser.add_argument("--route", choices=["coach", "focused"])
+    cases = json.loads((HERE / "cases/short.json").read_text())
+    parser.add_argument("--case", choices=[c["id"] for c in cases], action="append")
+    parser.add_argument("--jobs", type=int, choices=[1, 2], default=1)
     args = parser.parse_args()
-    sys.exit(0 if run(args.route) else 1)
+    if args.suite == "review":
+        if not args.runs or args.case or args.route:
+            parser.error("review requires --runs followed by saved result directories")
+        review_packet(args.runs)
+        sys.exit(0)
+    if args.runs:
+        parser.error("--runs is for offline review only")
+    if args.suite == "week45":
+        if not args.route or args.case:
+            parser.error("week45 requires --route and does not take --case")
+        passed = run(args.route)
+    else:
+        if args.route:
+            parser.error("short uses the skills specified in each case")
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            runs = [pool.submit(run_short, case, variant) for case in cases
+                    if not args.case or case["id"] in args.case
+                    for variant in case.get("variants", [None])]
+            passed = all([job.result() for job in runs])
+    sys.exit(0 if passed else 1)
