@@ -166,6 +166,28 @@ def test_stale_cross_week_source_id(record, call):
     review = call("preview", **CSV)
     assert review["rows"][0]["status"] == "conflicting"
     assert apply(call, review, {"2": walk})["saved"] == {WEEK: [walk]}
+    replay(call, [walk])
+    assert not (record / "weeks/2026-W52.md").exists()
+
+
+def test_removed_cross_week_match_does_not_block_unrelated_week(record, call):
+    file = record / CSV["file"]
+    header = "date,type,duration,source_id\n"
+    file.write_text(header + "2026-12-16,walk,10,w3\n")
+    walk, = apply(call, call("preview", **CSV), {"2": "new"})["saved"][WEEK]
+    file.write_text(header + "2026-12-21,walk,10,w3\n2026-12-28,swim,20,s4\n")
+    preview = call("preview", **CSV)
+    assert preview["rows"][0]["matches"] == [walk]
+
+    original = record / PATH
+    edit = original.read_text().partition("- provenance:")[0]
+    original.write_text(edit)
+    fresh_outing = apply(call, preview, {"2": "new"})
+    assert fresh_outing["failed"]["2026-W52"]["path"] == PATH
+    result = apply(call, preview, {"2": walk, "3": "new"})
+    assert result["failed"] == {WEEK: {"error": "conflict", "path": PATH, "line": 1}}
+    assert result["saved"].keys() == {"2026-W53"}
+    assert original.read_text() == edit
     assert not (record / "weeks/2026-W52.md").exists()
 
 

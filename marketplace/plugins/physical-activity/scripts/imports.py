@@ -71,10 +71,6 @@ def _matches(fields, activities):
     return [entry["id"] for entry in candidates]
 
 
-def _paths(row, activities):
-    return {row["path"], *(activities[key][0] for key in row["matches"])}
-
-
 def _review(root, file, source):
     if not isinstance(source, str) or not source.strip() or Path(file).parts[:1] != ("imports",):
         raise ValueError
@@ -122,7 +118,13 @@ def _review(root, file, source):
             if row["matches"] or (not source_id and occurrences[origin["fingerprint"]] > 1):
                 row["status"] = "ambiguous"
         first.setdefault(identity, row["line"])
-        for path in _paths(row, activities):
+        # Keep the original target even if a later edit removes the match.
+        other_weeks = {
+            key: activities[key][0] for key in row["matches"] if activities[key][0] != row["path"]
+        }
+        if other_weeks:
+            versions.setdefault("matches", {})[str(row["line"])] = other_weeks
+        for path in {row["path"], *other_weeks.values()}:
             versions[path] = documents[path].version if path in documents else "missing"
     return {"digest": digest, "versions": versions, "rows": rows}, documents, activities
 
@@ -139,7 +141,11 @@ def apply_import(root: Path, *, file: str, source: str, digest: str, versions: d
     if not isinstance(versions, dict) or not isinstance(decisions, dict):
         raise ValueError
     result = {"saved": {}, "repeated": {}, "unresolved": {}, "failed": {}}
-    stale = {path for path, current in review["versions"].items() if versions.get(path) != current}
+    matches = versions.get("matches", {})
+    if not isinstance(matches, dict):
+        raise ValueError
+    current = review["versions"]
+    stale = {path for path in versions.keys() | current.keys() if versions.get(path) != current.get(path)}
     pending, duplicates, resolved = defaultdict(list), defaultdict(list), {}
     for row in review["rows"]:
         line = row["line"]
@@ -148,7 +154,9 @@ def apply_import(root: Path, *, file: str, source: str, digest: str, versions: d
         choice = decisions.get(str(line))
         if row["status"] == "repeated":
             if "same_as" not in row:
-                result["repeated"].setdefault(week, []).append(row["matches"][0])
+                key = row["matches"][0]
+                target = activities[key][0]
+                result["repeated"].setdefault(Path(target).stem, []).append(key)
                 continue
             if row["same_as"] in resolved:
                 target, key = resolved[row["same_as"]]
@@ -156,9 +164,14 @@ def apply_import(root: Path, *, file: str, source: str, digest: str, versions: d
                 continue
         elif row["status"] != "invalid" and choice is not None:
             # A date correction or changed source ID can involve another week's file.
-            changed = _paths(row, activities) & stale
+            previous = matches.get(str(line), {})
+            if not isinstance(previous, dict) or not all(record.WEEK.fullmatch(p) for p in previous.values()):
+                raise ValueError
+            now = current.get("matches", {}).get(str(line), {})
+            changed = {path, *previous.values(), *now.values()} & stale
             if changed:
-                result["failed"][week] = {"error": "conflict", "path": min(changed), "line": 1}
+                target = previous.get(choice, path)
+                result["failed"][Path(target).stem] = {"error": "conflict", "path": min(changed), "line": 1}
                 continue
             if choice == "new":
                 entry = record.entry("completed", **row["fields"])
