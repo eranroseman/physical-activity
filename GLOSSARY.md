@@ -27,6 +27,9 @@ _Avoid_: Activity goal, workout prescription
 **Planned activity**:
 An activity the person intends to do as part of a weekly plan, such as a walk after lunch on Wednesday.
 
+**Pending proposal**:
+A specific change to a weekly plan or activity goal that the person is considering, together with the reason for suggesting it. The existing commitment still stands.
+
 **FITT**:
 The frequency, intensity, time and type of an activity. Time means duration, while the schedule describes when it happens.
 
