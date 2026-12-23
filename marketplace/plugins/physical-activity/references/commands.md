@@ -120,7 +120,8 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
    It returns `digest`, `versions` and `rows`. Each row has its starting
    `line` (the header is line 1), `status` and possible activity IDs in
    `matches`. Valid rows include `fields`, `path` and `provenance`.
-2. Use `"new"` for a new outing. For `ambiguous` rows ask which activity
+2. Use `"new"` for a new outing. Overlapping times can suggest the same
+   activity even when the start times differ. For `ambiguous` rows ask which activity
    matches or whether this was a separate outing. For `conflicting` rows,
    review the changed details under the same source ID with the person.
    An existing activity ID attaches the source and preserves all corrections

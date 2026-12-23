@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 
 WEEK = "2026-W51"
 PATH = f"weeks/{WEEK}.md"
@@ -38,6 +40,36 @@ def test_partial_walk_replay(week45, record, call):
     assert call("outcomes", week=WEEK)["links"][week45["wednesday"]] == walk
     done = [e for e in call("read", path=PATH)["entries"] if e["kind"] == "completed"]
     assert len(done) == 3 and sum(e["minutes"] for e in done) == 45
+
+
+@pytest.mark.parametrize("distinct", [False, True])
+def test_overlapping_walk_decision_survives_replay(record, call, distinct):
+    walk = call("log", date="2026-12-16", type="walk", minutes=20, start="12:00")["id"]
+    (record / CSV["file"]).write_text("date,type,duration,start\n2026-12-16,Walk,20,12:01\n")
+    preview = call("preview", **CSV)
+    row, = preview["rows"]
+    assert (row["status"], row["matches"]) == ("ambiguous", [walk])
+    assert apply(call, preview, {})["unresolved"] == {WEEK: [2]}
+    saved, = apply(call, preview, {"2": "new" if distinct else walk})["saved"][WEEK]
+    assert (saved != walk) == distinct
+    before = (record / PATH).read_bytes()
+    replay(call, [saved])
+    assert (record / PATH).read_bytes() == before
+    assert [e["id"] for e in call("read", path=PATH)["entries"]] == ([walk, saved] if distinct else [walk])
+
+
+def test_import_timing_boundaries_and_unknown_duration(record, call):
+    walk = call("log", date="2026-12-16", type="walk", minutes=None, start="12:00")["id"]
+    (record / CSV["file"]).write_text(
+        "date,type,duration,start\n2026-12-16,walk,20,11:40\n"
+        "2026-12-16,walk,20,11:40:01\n2026-12-16,walk,20,12:01\n"
+    )
+    preview = call("preview", **CSV)
+    assert [(r["status"], r["matches"]) for r in preview["rows"]] == [
+        ("new", []), ("ambiguous", [walk]), ("ambiguous", [walk]),
+    ]
+    assert apply(call, preview, {"4": walk})["saved"] == {WEEK: [walk]}
+    assert call("read", path=PATH)["entries"][0]["minutes"] is None
 
 
 def test_two_identical_walks(record, call):

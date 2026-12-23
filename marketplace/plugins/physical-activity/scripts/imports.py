@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 import csv
+from datetime import datetime
 from hashlib import sha256
 from io import StringIO
 import json
@@ -75,12 +76,21 @@ def _parse(data, file, source):
     return rows, occurrences
 
 
+def _could_overlap(left, right):
+    if "start" not in left or "start" not in right or left["start"][:5] == right["start"][:5]:
+        return True
+    earlier, later = sorted((left, right), key=lambda item: item["start"])
+    if earlier["minutes"] is None:
+        return True
+    start, other = (datetime.fromisoformat(f'{item["date"]}T{item["start"]}') for item in (earlier, later))
+    return (other - start).total_seconds() < earlier["minutes"] * 60
+
+
 def _matches(fields, activities):
-    # A missing time or a different duration may reflect a personal correction.
     candidates = [
         entry for entry in activities
         if fields["type"].casefold() == entry["type"].casefold()
-        and ("start" not in fields or "start" not in entry or fields["start"][:5] == entry["start"][:5])
+        and _could_overlap(fields, entry)
     ]
     candidates.sort(key=lambda e: (e["minutes"] != fields["minutes"], "start" not in e))
     return [entry["id"] for entry in candidates]
