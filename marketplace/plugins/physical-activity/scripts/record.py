@@ -14,7 +14,7 @@ from uuid import uuid4
 import workspace
 
 
-WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
+WEEK = workspace.WEEK
 HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
 PREFIXES = {"completed": "a", "planned": "p", "profile": "u", "preferences": "s",
             "goals": "g", "reflection": "f", "review": "r"}
@@ -268,7 +268,7 @@ def _parse(path: str, data: bytes | None) -> Document:
 def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
     """Resolve identifiers across weeks, including a proposed replacement."""
     directory = workspace.managed_path(root, "weeks")
-    paths = {f"weeks/{p.name}" for p in directory.glob("*.md") if WEEK.fullmatch(f"weeks/{p.name}")}
+    paths = set(workspace.week_paths(directory))
     if candidate:
         paths.add(candidate.path)
     documents = []

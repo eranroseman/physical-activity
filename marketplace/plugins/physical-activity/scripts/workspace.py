@@ -1,12 +1,15 @@
 """Manage the local coaching workspace."""
 
+from datetime import date
 import os
 from pathlib import Path
+import re
 import subprocess
 
 
 DIRECTORIES = ("coaching", "coaching/weeks", "coaching/reflections", "coaching/imports")
 RECORDS = ("profile.md", "goals.md", "preferences.md")
+WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 RULE = b"/coaching/"
 
 
@@ -116,15 +119,41 @@ def ensure_protected(root: Path) -> None:
         raise UnsafeWorkspace
 
 
+def week_paths(directory: Path):
+    for path in directory.glob("*.md"):
+        name = f"weeks/{path.name}"
+        match = WEEK.fullmatch(name)
+        if not match:
+            continue
+        try:
+            date.fromisocalendar(int(match[1]), int(match[2]), 1)
+        except ValueError:
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise UnsafeWorkspace
+        yield name
+
+
+def markdown_paths(base: Path):
+    """Select only record filenames for first use, export and deletion."""
+    for name in RECORDS:
+        if (base / name).is_file():
+            yield name
+    for path in (base / "reflections").glob("*.md"):
+        try:
+            day = date.fromisoformat(path.stem)
+        except ValueError:
+            continue
+        if day.isoformat() == path.stem and path.is_file():
+            yield f"reflections/{path.name}"
+    yield from week_paths(base / "weeks")
+
+
 def status(root: Path) -> dict:
     protected = _protected(root)
     record = root / "coaching"
-    files = [record / name for name in RECORDS]
-    for folder in ("weeks", "reflections"):
-        files.extend((record / folder).glob("*.md"))
-    initialized = any(
-        path.is_file() and path.read_text(encoding="utf-8-sig").strip() for path in files
-    )
+    initialized = any((record / name).read_text(encoding="utf-8-sig").strip()
+                      for name in markdown_paths(record))
     return {"initialized": initialized, "protected": protected}
 
 

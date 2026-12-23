@@ -179,3 +179,24 @@ For example, call `review` with
 The result contains `path` and `version`. Each save merges answers by topic.
 Set `complete` to `true` when the weekly conversation ends. A subsequent
 plan requires its own agreement and command.
+
+## Local export and deletion
+
+Call `export` with `{}` and give the person the returned `path` under
+`coaching/`. The ZIP contains the Markdown files in their original locations
+and `derived/YYYY-Www.json` summaries, including incoming moves. The returned
+`files` lists its contents. Raw CSVs and earlier exports stay out of the ZIP.
+
+Call `deletion_preview` with `{}` and show the exact `paths` under `coaching/`.
+These include profile, goal and preference files, weekly files, dated
+reflections, CSVs under `imports/` and ZIPs created by `export` under
+`exports/`. Explain that the command leaves unrelated files and Git exclusion
+in place. It cannot remove copies elsewhere, backups, Git history, Codex
+conversations, provider records or scheduled tasks.
+
+Only the person can authorize deleting those files. After explicit confirmation
+of the displayed list, call `delete_record` with the preview's `version`, for
+example `{"version":"v1","confirmed":true}`. Report `deleted` and `remaining`.
+An `interrupted` result lists what was removed and where deletion stopped.
+After interruption or `conflict`, show a fresh preview and ask again before
+retrying.

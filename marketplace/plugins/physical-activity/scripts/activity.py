@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+import archive
 import imports
 import logs
 import plans
@@ -33,6 +34,9 @@ OPERATIONS = {
     "due": reminders.due,
     "acknowledge": reminders.acknowledge,
     "review": profile.review,
+    "export": archive.export,
+    "deletion_preview": archive.deletion_preview,
+    "delete_record": archive.delete_record,
 }
 
 
