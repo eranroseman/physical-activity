@@ -1,0 +1,254 @@
+"""Read and patch editable Markdown without rewriting unrelated lines."""
+
+from dataclasses import dataclass
+from datetime import date, time
+import fcntl
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+import workspace
+
+
+WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
+HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
+PREFIXES = {"completed": "a"}
+ACTIVITY_FIELDS = {"date", "type", "minutes", "start", "intensity", "notes"}
+FIELDS = {"completed": ACTIVITY_FIELDS | {"planned_id"}}
+REQUIRED = {"completed": {"date", "type", "minutes"}}
+LINKS = {"planned_id": "planned", "activity_id": "completed"}
+TEXT_FIELDS = (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys()
+
+
+class RecordError(Exception):
+    def __init__(self, error: str, path: str, line: int):
+        self.response = {"error": error, "path": path, "line": line}
+        super().__init__(error)
+
+
+@dataclass
+class Document:
+    path: str
+    original: bytes
+    version: str
+    entries: list[dict]
+    # One-based heading and field lines keyed by entry ID.
+    spans: dict[str, dict[str, int]]
+
+
+def entry(kind: str, **fields) -> dict:
+    return {"kind": kind, "id": f"{PREFIXES[kind]}-{uuid4()}", **fields}
+
+
+def week_path(day: str) -> str:
+    parsed = date.fromisoformat(day)
+    if parsed.isoformat() != day:
+        raise ValueError
+    year, week, _ = parsed.isocalendar()
+    return f"weeks/{year:04d}-W{week:02d}.md"
+
+
+def _file(root: Path, path: str) -> Path:
+    match = WEEK.fullmatch(path)
+    if match:
+        date.fromisocalendar(int(match[1]), int(match[2]), 1)
+    elif path not in workspace.RECORDS and not re.fullmatch(r"reflections/[\w-]+\.md", path):
+        raise ValueError
+    target = workspace.managed_path(root, path)
+    if target.exists() and (not target.is_file() or target.stat().st_nlink != 1):
+        raise workspace.UnsafeWorkspace
+    return target
+
+
+def _bytes(target: Path) -> bytes | None:
+    try:
+        return target.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _version(data: bytes | None) -> str:
+    return "missing" if data is None else sha256(data).hexdigest()
+
+
+def validate(name: str, value) -> None:
+    if name == "minutes":
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError
+    elif name in TEXT_FIELDS:
+        if not isinstance(value, str) or (name != "notes" and not value.strip()):
+            raise ValueError
+        if name == "date":
+            week_path(value)
+        if name == "start":
+            if not re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
+                raise ValueError
+            time.fromisoformat(value)
+
+
+def _encode(name: str, value) -> bytes:
+    if name == "minutes" and value is None:
+        text = "unknown"
+    elif name in TEXT_FIELDS and value.isprintable() and value == value.strip() and not value.startswith('"'):
+        text = value
+    else:
+        text = json.dumps(value, allow_nan=False)
+    return f"- {name}: {text}".encode()
+
+
+def _decode(name: str, text: str):
+    if name == "minutes":
+        if text == "unknown":
+            return None
+        if not re.fullmatch(r"[0-9]+", text):
+            raise ValueError
+        value = int(text)
+    elif text.startswith('"') or name not in TEXT_FIELDS:
+        value = json.loads(text)
+    else:
+        value = text
+    validate(name, value)
+    return value
+
+
+def _parse(path: str, data: bytes | None) -> Document:
+    document = Document(path, data or b"", _version(data), [], {})
+    current = None
+    for line, raw in enumerate(document.original.splitlines(), 1):
+        try:
+            text = raw.decode("utf-8")
+            if line == 1:
+                text = text.removeprefix("\ufeff")
+            heading = HEADING.fullmatch(text)
+            if heading and (kind := heading[1].lower()) in PREFIXES:
+                key = heading[2]
+                if key in document.spans or not re.fullmatch(
+                    PREFIXES[kind] + r"-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key
+                ):
+                    raise ValueError
+                current = {"kind": kind, "id": key}
+                document.entries.append(current)
+                document.spans[key] = {"id": line}
+            elif current is not None and text.startswith("- "):
+                name, separator, value = text[2:].partition(":")
+                if name in FIELDS[current["kind"]]:
+                    if not separator or name in current:
+                        raise ValueError
+                    current[name] = _decode(name, value.strip())
+                    document.spans[current["id"]][name] = line
+            else:
+                current = None
+        except ValueError:
+            raise RecordError("invalid_record", path, line) from None
+    for item in document.entries:
+        if REQUIRED[item["kind"]] - item.keys():
+            raise RecordError("invalid_record", path, document.spans[item["id"]]["id"])
+    return document
+
+
+def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
+    """Resolve identifiers across weeks, including a proposed replacement."""
+    directory = workspace.managed_path(root, "weeks")
+    paths = {f"weeks/{p.name}" for p in directory.glob("*.md") if WEEK.fullmatch(f"weeks/{p.name}")}
+    if candidate:
+        paths.add(candidate.path)
+    documents = []
+    kinds = {}
+    for path in sorted(paths):
+        doc = candidate if candidate and path == candidate.path else _parse(path, _bytes(_file(root, path)))
+        documents.append(doc)
+        for item in doc.entries:
+            key = item["id"]
+            if key in kinds:
+                raise RecordError("invalid_record", path, doc.spans[key]["id"])
+            kinds[key] = item["kind"]
+    for doc in documents:
+        for item in doc.entries:
+            for name in LINKS.keys() & item.keys():
+                if kinds.get(item[name]) != LINKS[name]:
+                    raise RecordError("invalid_record", doc.path, doc.spans[item["id"]][name])
+    return documents
+
+
+def _check_links(root: Path, document: Document) -> None:
+    if any(LINKS.keys() & item.keys() for item in document.entries):
+        weeks(root, document)
+
+
+def load(root: Path, path: str) -> Document:
+    document = _parse(path, _bytes(_file(root, path)))
+    _check_links(root, document)
+    return document
+
+
+def read(root: Path, path: str) -> dict:
+    document = load(root, path)
+    return {"entries": document.entries, "version": document.version}
+
+
+def _render(doc: Document) -> tuple[bytes, int]:
+    lines = doc.original.splitlines(keepends=True)
+    newline = b"\r\n" if b"\r\n" in doc.original else b"\n"
+    first = len(lines) + 1
+    for item in doc.entries:
+        spans = doc.spans.get(item["id"], {})
+        additions = []
+        for name, value in item.items():
+            if name in {"kind", "id"}:
+                continue
+            validate(name, value)
+            if name in spans:
+                line = spans[name]
+                raw = lines[line - 1]
+                body = raw.rstrip(b"\r\n")
+                if _decode(name, body.partition(b":")[2].decode().strip()) != value:
+                    first = min(line, first)
+                    lines[line - 1] = _encode(name, value) + raw[len(body):]
+            else:
+                additions.append(_encode(name, value))
+        if not spans:
+            if lines:
+                lines.append(newline if lines[-1].endswith(b"\n") else newline * 2)
+            lines.append(f'### {item["kind"].capitalize()} [{item["id"]}]'.encode() + newline)
+            lines.extend(field + newline for field in additions)
+        elif additions:
+            line = max(spans.values())
+            first = min(first, line)
+            last = lines[line - 1]
+            ending = last[len(last.rstrip(b"\r\n")):]
+            lines[line - 1] = (ending or newline).join([last.rstrip(b"\r\n"), *additions]) + ending
+    return b"".join(lines), first
+
+
+def save(root: Path, document: Document, expected: str) -> str:
+    """Serialize cooperating writers and recheck the editor's bytes just before replacement."""
+    path = document.path
+    data, line = _render(document)
+    lock = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        workspace.ensure_protected(root)
+        target = _file(root, path)
+        if document.version != expected or _version(_bytes(target)) != expected:
+            raise RecordError("conflict", path, line)
+        candidate = _parse(path, data)
+        if candidate.entries != document.entries:
+            raise RecordError("invalid_record", path, line)
+        _check_links(root, candidate)
+        stream = NamedTemporaryFile(dir=target.parent, delete=False)
+        temporary = Path(stream.name)
+        try:
+            with stream:
+                stream.write(data)
+            if _version(_bytes(target)) != expected:
+                raise RecordError("conflict", path, line)
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return candidate.version
+    finally:
+        os.close(lock)

@@ -4,16 +4,24 @@ import json
 from pathlib import Path
 import sys
 
+import logs
+import record
 import workspace
 
 
+OPERATIONS = {
+    "status": workspace.status,
+    "setup": workspace.setup,
+    "log": logs.log,
+    "read": record.read,
+    "correct": logs.correct,
+}
+
+
 def dispatch(operation: str, fields: dict) -> dict:
-    root = Path.cwd()
-    if operation == "status" and not fields:
-        return workspace.status(root)
-    if operation == "setup" and not fields:
-        return workspace.setup(root)
-    return {"error": "invalid_input"}
+    if operation not in OPERATIONS:
+        return {"error": "invalid_input"}
+    return OPERATIONS[operation](Path.cwd(), **fields)
 
 
 def main() -> int:
@@ -23,7 +31,9 @@ def main() -> int:
             result = dispatch(sys.argv[1], fields)
         else:
             result = {"error": "invalid_input"}
-    except (json.JSONDecodeError, UnicodeError):
+    except record.RecordError as error:
+        result = error.response
+    except (ValueError, TypeError):
         result = {"error": "invalid_input"}
     except (workspace.UnsafeWorkspace, OSError):
         result = {"error": "unsafe_workspace"}

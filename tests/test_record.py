@@ -1,0 +1,111 @@
+import os
+
+import pytest
+
+
+def test_preserve_manual_edit(record, call):
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / r["path"]
+    original = path.read_bytes().replace(b"\n", b"\r\n")
+    original += "### My notes\r\nCafé: déjà vu!\r\n- minutes: 45".encode()
+    path.write_bytes(original)
+    change = {"id": r["id"], "fields": {"minutes": 25}}
+    assert call("correct", version=r["version"], **change) == {
+        "error": "conflict", "path": r["path"], "line": 4,
+    }
+    assert path.read_bytes() == original
+    fresh = call("read", path=r["path"])
+    result = call("correct", version=fresh["version"], **change)
+    assert path.read_bytes() == original.replace(b"minutes: 20", b"minutes: 25")
+    assert call("read", path=r["path"])["version"] == result["version"]
+
+
+def test_missing_and_unmanaged_documents(record, call):
+    assert call("read", path="profile.md") == {"entries": [], "version": "missing"}
+    for path in ("imports/a.csv", "../outside", "weeks/other.md", "/etc/passwd", ""):
+        assert "error" in call("read", path=path)
+
+
+def test_multiline_field_roundtrip(record, call):
+    note = 'A "quote" and \\n\r\n### Completed [a-00000000-0000-0000-0000-000000000000]\n- type: jog\u2028'
+    r = call("log", date="2026-12-14", type="walk", minutes=20, notes=note)
+    assert (record / r["path"]).read_bytes().count(b"\n### Completed") == 0
+    result = call("correct", id=r["id"], version=r["version"], fields={"start": "13:20"})
+    entries = call("read", path=result["path"])["entries"]
+    assert len(entries) == 1
+    assert entries[0]["notes"] == note
+    assert entries[0]["start"] == "13:20"
+
+
+@pytest.mark.parametrize(("extra", "line"), [
+    (b"- minutes: 25\n", 5), (b"- planned_id: p-missing\n", 5), (b"- start: 12:90\n", 5),
+    (b"- notes: \"private\n", 5), (b"duplicate", 5),
+])
+def test_invalid_record_has_location(record, call, extra, line):
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / r["path"]
+    original = path.read_bytes()
+    path.write_bytes(original + (original if extra == b"duplicate" else extra))
+    assert call("read", path=r["path"]) == {
+        "error": "invalid_record", "path": r["path"], "line": line
+    }
+
+
+def test_interrupted_replacement(root, record, call, monkeypatch):
+    import logs
+
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / r["path"]
+    original = path.read_bytes()
+
+    def interrupted(source, destination):
+        assert source.parent == destination.parent == path.parent
+        raise OSError
+
+    monkeypatch.setattr(os, "replace", interrupted)
+    with pytest.raises(OSError):
+        logs.correct(root, id=r["id"], version=r["version"], fields={"minutes": 25})
+    assert path.read_bytes() == original
+    assert list(path.parent.iterdir()) == [path]
+
+
+def test_preserve_mixed_endings_when_adding_field(record, call):
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / r["path"]
+    original = path.read_bytes().replace(b"walk\n", b"walk\r\n")
+    path.write_bytes(original + b"\nA note\n")
+    fresh = call("read", path=r["path"])
+    updated = call("correct", id=r["id"], version=fresh["version"], fields={"notes": "Park"})
+    assert "error" not in updated
+    assert path.read_bytes() == original + b"- notes: Park\n\nA note\n"
+
+
+def test_editor_changes_before_replace(root, record, call, monkeypatch):
+    import logs
+    import record as storage
+
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / r["path"]
+    edited = path.read_bytes() + b"\nEvening walk.\n"
+    open_temporary = storage.NamedTemporaryFile
+
+    def edit_during_save(**kwargs):
+        path.write_bytes(edited)
+        return open_temporary(**kwargs)
+
+    monkeypatch.setattr(storage, "NamedTemporaryFile", edit_during_save)
+    with pytest.raises(storage.RecordError) as exc:
+        logs.correct(root, id=r["id"], version=r["version"], fields={"minutes": 25})
+    assert exc.value.response == {"error": "conflict", "path": r["path"], "line": 4}
+    assert path.read_bytes() == edited
+    assert list(path.parent.iterdir()) == [path]
+
+
+def test_duplicate_id_across_weeks_stops_correction(record, call):
+    r = call("log", date="2026-12-14", type="walk", minutes=20)
+    original = (record / r["path"]).read_bytes()
+    duplicate = "weeks/2026-W52.md"
+    (record / duplicate).write_bytes(original)
+    result = call("correct", id=r["id"], version=r["version"], fields={"minutes": 25})
+    assert result == {"error": "invalid_record", "path": duplicate, "line": 1}
+    assert (record / r["path"]).read_bytes() == original
