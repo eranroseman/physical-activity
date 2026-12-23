@@ -65,7 +65,7 @@ def _ignore_rule(ignore: Path, install: bool, can_check_directory: bool) -> bool
     if ignore.exists() and (not ignore.is_file() or ignore.stat().st_nlink > 1):
         raise UnsafeWorkspace
     contents = ignore.read_bytes() if ignore.exists() else b""
-    rules = contents.splitlines()
+    rules = contents.replace(b"\r\n", b"\n").split(b"\n")
     if RULE not in rules:
         if not install:
             return False
@@ -122,7 +122,9 @@ def status(root: Path) -> dict:
     files = [record / name for name in RECORDS]
     for folder in ("weeks", "reflections"):
         files.extend((record / folder).glob("*.md"))
-    initialized = any(path.is_file() and path.stat().st_size for path in files)
+    initialized = any(
+        path.is_file() and path.read_text(encoding="utf-8-sig").strip() for path in files
+    )
     return {"initialized": initialized, "protected": protected}
 
 

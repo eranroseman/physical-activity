@@ -18,6 +18,8 @@ def test_first_save_protection(root, call):
     (record / "imports/walk.csv").write_text("walk,20")
     (record / "profile.md").touch()
     assert not call("status")["initialized"]
+    (record / "profile.md").write_text("\n")
+    assert not call("status")["initialized"]
     (record / "weeks/2026-W51.md").write_text("A walk")
     assert call("status")["initialized"]
     assert not subprocess.check_output(
@@ -73,9 +75,14 @@ def test_broken_git_is_unsafe(root, call):
     assert not (root / "coaching").exists()
 
 
-def test_plain_folder(root, call):
+@pytest.mark.parametrize("existing", [None, b"# comment\r/coaching/\r", b"/coaching/\r\n"])
+def test_plain_folder(root, call, existing):
     (root / ".git").rename(root.parent / "saved-git")
+    if existing is not None:
+        (root / ".gitignore").write_bytes(existing)
     assert call("setup")["protected"]
+    if existing == b"/coaching/\r\n":
+        assert (root / ".gitignore").read_bytes() == existing
     assert not (root / ".git").exists()
     assert call("status") == {"initialized": False, "protected": True}
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
