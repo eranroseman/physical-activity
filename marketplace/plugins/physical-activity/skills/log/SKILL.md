@@ -15,11 +15,43 @@ directory at the person's workspace root.
    processes information sent to Codex, including record details used in chat.
 2. Run `setup` and proceed only if `protected` is true. On error, stop and
    explain what prevented the save. Never bypass the check by writing directly.
-3. For an explicit report, run `log` once right away. Use the person's local
-   date, activity type and reported minutes. Resolve relative dates locally.
-   Ask only for missing essentials like an unclear date or activity. Use
-   `null` for unknown minutes. Include a volunteered reflection in `notes`.
-   A correction uses `correct` on the existing entry instead of a new log.
-4. Confirm a successful save with a short receipt naming the activity, date
-   and any reported duration. For “just log”, end there. Skip onboarding
-   and ask permission before giving advice.
+3. Save each newly reported activity once right away with `log`. For a
+   correction to an existing entry, use `correct` as described below.
+   Resolve relative dates locally. Ask only for missing essentials like
+   an unclear date or activity. Keep unreported minutes `null`. Two distinct
+   walks on the same day get separate entries. See below for plan links.
+4. Give a short receipt as soon as the save succeeds. Name the activity,
+   local date and reported duration. Report any unsuccessful save separately.
+   If a receipt is lost, check with `read` before retrying. If a later summary
+   fails, keep the receipt and retry only `summary`.
+5. For “just log”, stop after the receipt. Skip onboarding and reminders.
+   Follow [the coaching approach](../../references/coaching.md) if invited
+   to continue. Ask before giving advice.
+
+## Link an attempt without delaying the save
+
+When a plan may apply, use `week` to identify the active commitment and
+`outcomes` to check existing links. Include `planned_id` for a clear attempt,
+even if the person stopped early. Use the matching type and the default
+`attempt` basis for an ordinary attempt. When they report using the agreed
+fallback because its condition applied, use the fallback's type and its
+exact condition as `basis`. Save the actual minutes in both cases.
+
+If uncertain, save separately. After clarifying an attempt, use `decide`
+with `link`, both IDs and the completed activity file's current version
+from `read`. A different activity needs a [substitution decision](../plan/SKILL.md).
+Leave unreported outcomes unknown. Never count a different activity for
+a commitment just because it occurred that week.
+
+## Corrections and reflections
+
+Use `read` on the relevant weekly file to identify the existing activity,
+including an imported one. Clarify which outing if needed. For a correction
+call `correct` with that ID, file version and only the corrected fields.
+Confirm the corrected details after success. On conflict, reread and check
+with the person before retrying.
+
+For a reflection they share about an activity, call `reflect` once with
+their words, local date and the saved `activity_id`. For a weekly reflection,
+omit the activity ID. Acknowledge the returned text so they can correct
+it. If this fails, the successful activity save still stands.
