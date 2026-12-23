@@ -16,8 +16,9 @@ import workspace
 
 WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
-PREFIXES = {"completed": "a", "profile": "u", "preferences": "s", "goals": "g", "reflection": "f"}
+PREFIXES = {"completed": "a", "planned": "p", "profile": "u", "preferences": "s", "goals": "g", "reflection": "f"}
 ACTIVITY_FIELDS = {"date", "type", "minutes", "start", "intensity", "notes"}
+PLAN_FIELDS = {"date", "type", "intensity", "minutes", "schedule", "fallback"}
 PROFILE_FIELDS = {
     "motivation", "background", "current_activity", "past_experiences", "limitations",
     "health", "constraints", "barriers", "equipment", "surroundings", "available_time", "confidence",
@@ -25,6 +26,7 @@ PROFILE_FIELDS = {
 SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
 FIELDS = {
     "completed": ACTIVITY_FIELDS | {"planned_id"},
+    "planned": PLAN_FIELDS | {"change"},
     "profile": PROFILE_FIELDS,
     "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"},
     "goals": {"goal"},
@@ -32,12 +34,14 @@ FIELDS = {
 }
 REQUIRED = {
     "completed": {"date", "type", "minutes"},
+    "planned": PLAN_FIELDS - {"fallback"},
     "profile": set(), "preferences": set(), "goals": {"goal"},
     "reflection": {"date", "text"},
 }
 LINKS = {"planned_id": "planned", "activity_id": "completed"}
 TEXT_FIELDS = (
     (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys() | SKIPPABLE | {"text", "check_in_time", "reminder_time"}
+    | {"schedule", "condition"}
 )
 
 
@@ -92,7 +96,22 @@ def _version(data: bytes | None) -> str:
     return "missing" if data is None else sha256(data).hexdigest()
 
 
-def validate(name: str, value) -> None:
+def validate(name: str, value, kind: str = "") -> None:
+    if kind == "planned":
+        if name == "date" and value is None:
+            return
+        if name == "minutes" and (type(value) is not int or value <= 0):
+            raise ValueError
+        if name in {"change", "fallback"}:
+            if not isinstance(value, dict) or not value:
+                raise ValueError
+            if name == "change" and value.keys() - PLAN_FIELDS:
+                raise ValueError
+            if name == "fallback" and value.keys() != {"condition", "type", "minutes"}:
+                raise ValueError
+            for field, detail in value.items():
+                validate(field, detail, kind)
+            return
     if name in SKIPPABLE and value is None:
         return
     if name == "check_in_day":
@@ -109,6 +128,8 @@ def validate(name: str, value) -> None:
             raise ValueError
         if name == "date":
             week_path(value)
+        if name == "schedule" and re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+            time.fromisoformat(value)
         if name in {"start", "check_in_time", "reminder_time"}:
             if not re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
                 raise ValueError
@@ -118,7 +139,7 @@ def validate(name: str, value) -> None:
 def _encode(name: str, value) -> bytes:
     if name == "minutes" and value is None:
         text = "unknown"
-    elif name in SKIPPABLE and value in (None, "null"):
+    elif value is None or (name in SKIPPABLE and value == "null"):
         text = json.dumps(value)
     elif name in TEXT_FIELDS and value.isprintable() and value == value.strip() and not value.startswith('"'):
         text = value
@@ -127,11 +148,13 @@ def _encode(name: str, value) -> bytes:
     return f"- {name}: {text}".encode()
 
 
-def _decode(name: str, text: str):
+def _decode(name: str, text: str, kind: str):
+    if kind == "planned" and name == "date" and text == "null":
+        return None
     if name in SKIPPABLE and text == "null":
         return None
     if name == "minutes":
-        if text == "unknown":
+        if text == "unknown" and kind != "planned":
             return None
         if not re.fullmatch(r"[0-9]+", text):
             raise ValueError
@@ -140,7 +163,7 @@ def _decode(name: str, text: str):
         value = json.loads(text)
     else:
         value = text
-    validate(name, value)
+    validate(name, value, kind)
     return value
 
 
@@ -172,7 +195,15 @@ def _parse(path: str, data: bytes | None) -> Document:
                 if name in FIELDS[current["kind"]]:
                     if not separator or name in current:
                         raise ValueError
-                    current[name] = _decode(name, value.strip())
+                    field = _decode(name, value.strip(), current["kind"])
+                    if name == "change":
+                        changes = current.setdefault("changes", [])
+                        changes.append(field)
+                        name = f"change-{len(changes)}"
+                    else:
+                        if current["kind"] == "planned" and name == "date" and field and week_path(field) != path:
+                            raise ValueError
+                        current[name] = field
                     document.spans[current["id"]][name] = line
             else:
                 current = None
@@ -234,12 +265,19 @@ def _render(doc: Document) -> tuple[bytes, int]:
         for name, value in item.items():
             if name in {"kind", "id"}:
                 continue
-            validate(name, value)
+            if name == "changes":
+                # Keep each earlier change on its original line, even after manual edits.
+                for number, change in enumerate(value, 1):
+                    if f"change-{number}" not in spans:
+                        validate("change", change, item["kind"])
+                        additions.append(_encode("change", change))
+                continue
+            validate(name, value, item["kind"])
             if name in spans:
                 line = spans[name]
                 raw = lines[line - 1]
                 body = raw.rstrip(b"\r\n")
-                if _decode(name, body.partition(b":")[2].decode().strip()) != value:
+                if _decode(name, body.partition(b":")[2].decode().strip(), item["kind"]) != value:
                     first = min(line, first)
                     lines[line - 1] = _encode(name, value) + raw[len(body):]
             else:

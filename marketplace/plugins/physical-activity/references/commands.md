@@ -58,3 +58,25 @@ saved. Keep chat history out of these requests.
 | `update` | `{"section":"preferences","fields":{"daily_reminders":false},"version":"v1"}` | `{"path":"preferences.md","version":"v2","fields":{"daily_reminders":false}}` |
 | `update` | `{"section":"goals","fields":{"goal":"Hike"},"version":"missing","confirmed":true}` | `{"path":"goals.md","version":"v1","fields":{"goal":"Hike"}}` |
 | `reflect` | `{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}` | `{"id":"f-456","path":"reflections/2026-12-14.md","version":"v1","fields":{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}}` |
+
+## Weekly plans
+
+Use `week` before proposing a plan or change. Weeks run Monday through Sunday.
+The result shows the local `original` plan, agreed `changes`, currently `active`
+commitments including incoming moves, and `outgoing` moves. Each activity
+includes its original `path` and `id`. Use that path in `versions` to find
+the version for `revise`, even after a move.
+
+Create one entry per occurrence with `plan`. Use `date: null` for an open
+day. A `schedule` can be a local time like `12:30` or text like “after lunch”.
+Confirm the exact activities, any fallback and the condition for using it.
+Use `revise` for an agreed change to an existing commitment. Set `confirmed`
+to `true` only after agreement. A refusal or a correction to the reason
+for a proposal ends that proposal. If the file changes, reread the week
+and confirm the change again.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `week` | `{"week":"2026-W53"}` | `{"original":[],"changes":[],"active":[],"outgoing":[],"versions":{"weeks/2026-W53.md":"missing"}}` |
+| `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"version":"missing","confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
+| `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"version":"v1","confirmed":true}` | `{"id":"p-123","version":"v2"}` |

@@ -1,0 +1,22 @@
+{
+  "week": "2026-W51",
+  "activities": [
+    {
+      "type": "walk", "intensity": "moderate", "minutes": 30,
+      "date": "2026-12-14", "schedule": "after lunch",
+      "fallback": {"condition": "rain", "type": "indoor walk", "minutes": 10}
+    },
+    {
+      "type": "walk", "intensity": "moderate", "minutes": 30,
+      "date": "2026-12-16", "schedule": "after lunch",
+      "fallback": {"condition": "rain", "type": "indoor walk", "minutes": 10}
+    },
+    {
+      "type": "walk", "intensity": "moderate", "minutes": 30,
+      "date": "2026-12-18", "schedule": "after lunch",
+      "fallback": {"condition": "rain", "type": "indoor walk", "minutes": 10}
+    }
+  ],
+  "version": "missing",
+  "confirmed": true
+}

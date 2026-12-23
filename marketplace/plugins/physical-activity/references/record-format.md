@@ -65,3 +65,26 @@ For example, this entry in `reflections/2026-12-14.md` uses the optional
 - text: I liked the view.
 - activity_id: a-c8b82a94-b48c-493b-be94-e777da964c6e
 ```
+
+## Weekly plans
+
+A planned activity keeps its identifier and its place in the original
+weekly file. This example in `weeks/2026-W53.md` records an agreed move
+from Sunday to Monday. The walk is now active in `2027-W01`.
+
+```markdown
+### Planned [p-d81a55c4-044e-41bb-86f5-bf27198101df]
+- type: walk
+- intensity: moderate
+- minutes: 30
+- date: 2027-01-03
+- schedule: after lunch
+- fallback: {"condition":"rain","type":"indoor walk","minutes":10}
+- change: {"date":"2027-01-04"}
+```
+
+Each occurrence has its own entry. Include type, intensity, a positive
+whole number of minutes, date and schedule. Use `null` for an open day.
+A fallback is optional. Each confirmed revision adds one `change` line
+with just the fields that changed. Read these lines in order. Opening
+the day after a move keeps the walk in the week it moved to.

@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 import logs
+import plans
 import profile
 import record
 import workspace
@@ -18,6 +19,9 @@ OPERATIONS = {
     "correct": logs.correct,
     "update": profile.update,
     "reflect": profile.reflect,
+    "plan": plans.plan,
+    "revise": plans.revise,
+    "week": plans.week,
 }
 
 
