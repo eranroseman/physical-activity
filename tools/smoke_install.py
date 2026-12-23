@@ -1,4 +1,4 @@
-"""Check all seven installed skills and reopen one fictional walk."""
+"""Check the installed skills, a quick log and the fictional coaching demo."""
 
 import json
 import os
@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "marketplace"
+EXAMPLES = SOURCE.parent / "examples"
 PLUGIN_ID = "physical-activity@activity-local"
 SKILLS = {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
 
@@ -62,6 +63,60 @@ def check_skills(plugin: Path) -> None:
                     raise RuntimeError(f"Broken installed link in {document}: {link}")
 
 
+def commands(plugin: Path, workspace: Path):
+    def call(operation, *, skill="log", **fields):
+        script = plugin / "skills" / skill / "../../scripts/activity.py"
+        result = subprocess.run(
+            [sys.executable, "-S", "-B", script, operation], cwd=workspace,
+            input=json.dumps(fields), capture_output=True, text=True,
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr or result.stdout)
+        return json.loads(result.stdout)
+
+    if (workspace / "coaching").exists() or call("status")["initialized"]:
+        raise RuntimeError("The smoke check requires an empty workspace")
+    if not call("setup")["protected"]:
+        raise RuntimeError("Expected a fresh, Git-excluded coaching record")
+    return call
+
+
+def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
+    """Replay the agreements in examples/demo.md in a fresh Git workspace."""
+    call = commands(plugin, workspace)
+    shutil.copytree(EXAMPLES / "coaching", workspace / "coaching", dirs_exist_ok=True)
+    for path in ("profile.md", "preferences.md"):
+        if not call("read", skill="onboard", path=path)["entries"]:
+            raise RuntimeError(f"Missing fictional onboarding answers in {path}")
+    goal = call("read", skill="onboard", path="goals.md")
+    call("update", skill="onboard", section="goals", version=goal["version"],
+         fields={"goal": "Walk the river loop with friends in January."}, confirmed=True)
+
+    plan = json.loads((EXAMPLES / "week/plan.json").read_text())
+    monday, wednesday, friday = call("plan", skill="plan", **plan)["ids"]
+    call("log", date="2026-12-14", type="indoor walk", minutes=10, planned_id=monday, basis="rain")
+    call("log", date="2026-12-16", type="walk", minutes=10, planned_id=wednesday)
+    dance = call("log", date="2026-12-19", type="dance", minutes=25)
+
+    pair = dict(planned_id=friday, activity_id=dance["id"])
+    period = dict(start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
+    call("decide", skill="check-in", **pair, decision="decline", version=dance["version"])
+    before = call("summary", skill="progress", **period)
+    saved = call("decide", skill="plan", **pair, decision="substitute", confirmed=True,
+                 version=before["weeks"][0]["versions"][dance["path"]])
+    after = call("summary", skill="check-in", **period)
+
+    call("review", skill="check-in", week=plan["week"], version=saved["version"],
+         answers={"helped": "The indoor route was handy.", "barrier": "Wednesday lunch was short."},
+         complete=True)
+    week = call("week", skill="plan", week="2026-W52")
+    walk = dict(type="walk", intensity="moderate", schedule="after lunch")
+    call("plan", skill="plan", week="2026-W52", version=week["versions"]["weeks/2026-W52.md"],
+         activities=[dict(walk, date="2026-12-21", minutes=20),
+                     dict(walk, date="2026-12-23", minutes=10)], confirmed=True)
+    return before, after
+
+
 def smoke(home: Path, workspace: Path) -> None:
     plugin = install(SOURCE, home)
     subprocess.run(["git", "init", "-q", workspace], check=True)
@@ -78,18 +133,7 @@ def smoke(home: Path, workspace: Path) -> None:
         if f"physical-activity:{name}:" not in prompt:
             raise RuntimeError(f"Codex did not discover the installed {name} skill")
 
-    def call(operation, *, skill="log", **fields):
-        script = plugin / "skills" / skill / "../../scripts/activity.py"
-        result = subprocess.run(
-            [sys.executable, "-S", "-B", script, operation], cwd=workspace,
-            input=json.dumps(fields), capture_output=True, text=True,
-        )
-        if result.returncode:
-            raise RuntimeError(result.stderr or result.stdout)
-        return json.loads(result.stdout)
-
-    if call("status")["initialized"] or not call("setup")["protected"]:
-        raise RuntimeError("Expected a fresh, Git-excluded coaching record")
+    call = commands(plugin, workspace)
     walk = {"date": "2026-12-14", "type": "walk", "minutes": 20}
     saved = call("log", **walk)
     for name in SKILLS:
@@ -102,6 +146,14 @@ def smoke(home: Path, workspace: Path) -> None:
                   as_of="2026-12-20T18:00:00-06:00")
     if (report["activities"], report["known_minutes"], report["missing_durations"]) != (1, 20, 0):
         raise RuntimeError("Expected one walk with 20 known minutes")
+    with TemporaryDirectory() as temp:
+        subprocess.run(["git", "init", "-q", temp], check=True)
+        reports = demo(plugin, Path(temp))
+    for label, expected, report in zip(("Before", "After"), (1, 2), reports, strict=True):
+        fulfilled = report["weeks"][0]["counts"]["fulfilled"]
+        if (report["activities"], report["known_minutes"], fulfilled) != (3, 45, expected):
+            raise RuntimeError(f"Unexpected demo summary {label.lower()} substitution")
+        print(f"{label} substitution, {fulfilled}/3 fulfilled, 3 activities, 45 known minutes.")
     if snapshot() != before:
         raise RuntimeError("The installed package changed during use")
     print(f"{PLUGIN_ID} enabled with seven skills. Reopened and summarized one 20-minute walk. Package unchanged.")

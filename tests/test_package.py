@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 import shutil
 
+from tools import smoke_install
+
 
 MARKETPLACE = Path(__file__).resolve().parents[1] / "marketplace"
 
@@ -46,3 +48,33 @@ def test_portable_log_skill():
     assert (skill_dir / "../../scripts/activity.py").resolve() == plugin / "scripts/activity.py"
     assert (plugin / "scripts/activity.py").is_file()
     assert (skill_dir / "../../references/commands.md").is_file()
+
+
+def test_demo_is_reproducible(tmp_path, root, call):
+    source = MARKETPLACE.parent / "examples/coaching"
+
+    def snapshot():
+        return {p.relative_to(source): p.read_bytes() for p in source.rglob("*") if p.is_file()}
+
+    original = snapshot()
+    assert Path("profile.md") in original
+    plugin = shutil.copytree(MARKETPLACE / "plugins/physical-activity", tmp_path / "plugin")
+    before, after = smoke_install.demo(plugin, root)
+    assert before["known_minutes"] == after["known_minutes"] == 45
+    assert [r["weeks"][0]["counts"]["fulfilled"] for r in (before, after)] == [1, 2]
+    assert before["activities"] == after["activities"] == 3
+    assert before["weeks"][0]["counts"]["unknown"] == 1
+    assert after["weeks"][0]["counts"]["partial"] == 1
+    pair, = before["weeks"][0]["declined"]
+    assert after["weeks"][0]["links"][pair["planned_id"]] == pair["activity_id"]
+    assert call("status") == {"protected": True, "initialized": True}
+    goal, = call("read", path="goals.md")["entries"]
+    assert goal["goal"] == "Walk the river loop with friends in January."
+    saved = call("read", path="weeks/2026-W51.md")["entries"]
+    review, = [entry for entry in saved if entry["kind"] == "review"]
+    assert review["complete"]
+    assert review["answers"]["barrier"] == "Wednesday lunch was short."
+    assert [(a["date"], a["minutes"]) for a in call("week", week="2026-W52")["active"]] == [
+        ("2026-12-21", 20), ("2026-12-23", 10),
+    ]
+    assert snapshot() == original

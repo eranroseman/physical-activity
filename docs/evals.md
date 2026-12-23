@@ -12,6 +12,13 @@ Can the coach respect a decision, remember it across conversations and report th
 
 ## How to run a case
 
+Start with the [offline checks and disposable install](../README.md#verify-the-installation).
+The [fictional demonstration](../examples/demo.md) reproduces the two
+substitution reports. For live conversations, use the [pilot commands](../evals/README.md#run-the-pilots)
+and [short cases and review packet](../evals/review.md#collect-the-evidence).
+The [review template](../evals/review.md#make-a-decision) keeps the human
+release decision separate from automated results.
+
 1. Give each run its own temporary Git workspace with a fictional record, a fixed local clock and simulated reminders. Use an isolated Codex home with the plugin enabled. Keep this guide and the expected results outside the coach's workspace.
 2. Disable Promptfoo [telemetry](https://www.promptfoo.dev/docs/configuration/telemetry/) with `PROMPTFOO_DISABLE_TELEMETRY=1`. Run evaluations with [`--no-share`](https://www.promptfoo.dev/docs/usage/sharing/#disabling-sharing) to keep results local and [`--no-cache`](https://www.promptfoo.dev/docs/configuration/caching/) to exercise actual file writes. Live turns still send fictional inputs to the configured model provider and can incur usage charges.
 3. Run turns sequentially in the same writable workspace. Reuse the Codex thread within a conversation. At a reopen step, start a fresh thread on the same files so only the saved coaching record carries the decision forward.
