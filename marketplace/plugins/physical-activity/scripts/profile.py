@@ -1,0 +1,37 @@
+"""Save onboarding answers and the person's own reflections."""
+
+from pathlib import Path
+
+import record
+import workspace
+
+
+def update(root: Path, *, section: str, fields: dict, version: str, confirmed: bool = False) -> dict:
+    path = f"{section}.md"
+    if path not in workspace.RECORDS or not isinstance(fields, dict) or not fields:
+        raise ValueError
+    if fields.keys() - record.FIELDS[section]:
+        raise ValueError
+    if not isinstance(version, str) or type(confirmed) is not bool:
+        raise ValueError
+    if section == "goals" and not confirmed:
+        return {"error": "unconfirmed"}
+    document = record.load(root, path)
+    if not document.entries:
+        document.entries.append(record.entry(section))
+    document.entries[0].update(fields)
+    saved = record.save(root, document, version)
+    return {"path": path, "version": saved, "fields": fields}
+
+
+def reflect(root: Path, *, date: str, text: str, activity_id: str | None = None) -> dict:
+    record.validate("date", date)
+    path = f"reflections/{date}.md"
+    document = record.load(root, path)
+    fields = {"date": date, "text": text}
+    if activity_id is not None:
+        fields["activity_id"] = activity_id
+    reflection = record.entry("reflection", **fields)
+    document.entries.append(reflection)
+    version = record.save(root, document, document.version)
+    return {"id": reflection["id"], "path": path, "version": version, "fields": fields}

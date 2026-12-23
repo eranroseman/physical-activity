@@ -16,12 +16,29 @@ import workspace
 
 WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
-PREFIXES = {"completed": "a"}
+PREFIXES = {"completed": "a", "profile": "u", "preferences": "s", "goals": "g", "reflection": "f"}
 ACTIVITY_FIELDS = {"date", "type", "minutes", "start", "intensity", "notes"}
-FIELDS = {"completed": ACTIVITY_FIELDS | {"planned_id"}}
-REQUIRED = {"completed": {"date", "type", "minutes"}}
+PROFILE_FIELDS = {
+    "motivation", "background", "current_activity", "past_experiences", "limitations",
+    "health", "constraints", "barriers", "equipment", "surroundings", "available_time", "confidence",
+}
+SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
+FIELDS = {
+    "completed": ACTIVITY_FIELDS | {"planned_id"},
+    "profile": PROFILE_FIELDS,
+    "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"},
+    "goals": {"goal"},
+    "reflection": {"date", "text", "activity_id"},
+}
+REQUIRED = {
+    "completed": {"date", "type", "minutes"},
+    "profile": set(), "preferences": set(), "goals": {"goal"},
+    "reflection": {"date", "text"},
+}
 LINKS = {"planned_id": "planned", "activity_id": "completed"}
-TEXT_FIELDS = (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys()
+TEXT_FIELDS = (
+    (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys() | SKIPPABLE | {"text", "check_in_time", "reminder_time"}
+)
 
 
 class RecordError(Exception):
@@ -76,7 +93,15 @@ def _version(data: bytes | None) -> str:
 
 
 def validate(name: str, value) -> None:
-    if name == "minutes":
+    if name in SKIPPABLE and value is None:
+        return
+    if name == "check_in_day":
+        if type(value) is not int or not 1 <= value <= 7:
+            raise ValueError
+    elif name == "daily_reminders":
+        if type(value) is not bool:
+            raise ValueError
+    elif name == "minutes":
         if value is not None and (type(value) is not int or value < 0):
             raise ValueError
     elif name in TEXT_FIELDS:
@@ -84,7 +109,7 @@ def validate(name: str, value) -> None:
             raise ValueError
         if name == "date":
             week_path(value)
-        if name == "start":
+        if name in {"start", "check_in_time", "reminder_time"}:
             if not re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
                 raise ValueError
             time.fromisoformat(value)
@@ -93,6 +118,8 @@ def validate(name: str, value) -> None:
 def _encode(name: str, value) -> bytes:
     if name == "minutes" and value is None:
         text = "unknown"
+    elif name in SKIPPABLE and value in (None, "null"):
+        text = json.dumps(value)
     elif name in TEXT_FIELDS and value.isprintable() and value == value.strip() and not value.startswith('"'):
         text = value
     else:
@@ -101,6 +128,8 @@ def _encode(name: str, value) -> bytes:
 
 
 def _decode(name: str, text: str):
+    if name in SKIPPABLE and text == "null":
+        return None
     if name == "minutes":
         if text == "unknown":
             return None
@@ -125,6 +154,11 @@ def _parse(path: str, data: bytes | None) -> Document:
                 text = text.removeprefix("\ufeff")
             heading = HEADING.fullmatch(text)
             if heading and (kind := heading[1].lower()) in PREFIXES:
+                if path in workspace.RECORDS or f"{kind}.md" in workspace.RECORDS:
+                    if path != f"{kind}.md" or document.entries:
+                        raise ValueError
+                if path.startswith("reflections/") != (kind == "reflection"):
+                    raise ValueError
                 key = heading[2]
                 if key in document.spans or not re.fullmatch(
                     PREFIXES[kind] + r"-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key

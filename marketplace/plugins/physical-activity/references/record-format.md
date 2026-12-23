@@ -1,4 +1,6 @@
-# Editing a weekly record
+# Editing the coaching record
+
+## Completed activities
 
 A completed activity goes in the UTF-8 Markdown file for its local ISO week.
 For example, this walk belongs in `coaching/weeks/2026-W51.md`.
@@ -28,3 +30,38 @@ use a double-quoted JSON string with `\n` for each line break.
 
 If a correction reports a conflict, read the current file and check the
 affected line with the person before retrying with its new version.
+
+## Onboarding
+
+Each section has its own file with one entry. For example, in `profile.md`
+this person answered one question and skipped equipment. A later answer
+replaces `null`. Quote the literal word `"null"` if it is part of an answer
+on its own.
+
+```markdown
+### Profile [u-f047edc9-09e5-4fe7-afe1-1aeded039133]
+- motivation: Walk with friends
+- equipment: null
+```
+
+* `profile.md` supports `motivation`, `background`, `current_activity`,
+  `past_experiences`, `limitations`, `health`, `constraints`, `barriers`,
+  `equipment`, `surroundings`, `available_time` and `confidence` as text.
+* `goals.md` holds the agreed activity goal as `goal` text.
+* `preferences.md` supports `activities` text, `check_in_day` (Monday 1
+  through Sunday 7), `check_in_time`, `daily_reminders` (`true` or `false`)
+  and `reminder_time`. Times are local, such as `18:00`. The default weekly
+  check-in is Sunday at 18:00. Daily reminders start disabled.
+
+## Reflections
+
+Each reflection has its own identifier in `reflections/YYYY-MM-DD.md`.
+For example, this entry in `reflections/2026-12-14.md` uses the optional
+`activity_id` to link to the walk above.
+
+```markdown
+### Reflection [f-71bf4a93-6bcb-40f5-bdd3-93cdeaa72fd4]
+- date: 2026-12-14
+- text: I liked the view.
+- activity_id: a-c8b82a94-b48c-493b-be94-e777da964c6e
+```

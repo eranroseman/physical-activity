@@ -36,3 +36,25 @@ Identifiers and versions above are abbreviated. A nonzero exit returns an
 `error`, with `path` and `line` when available. Stop on `unsafe_workspace`.
 For a conflict, read the current file and check the disputed change with the
 person before retrying. Confirm only successful writes.
+
+## Onboarding and reflections
+
+Read the relevant section (`profile.md`, `preferences.md` or `goals.md`) to
+resume. An absent file returns `{"entries":[],"version":"missing"}`. Supply
+the current version and only the [fields](record-format.md) the person
+provided. A missing topic is unanswered. Use `null` for a skipped text topic
+and let the person return to it later. Only set `confirmed` to `true` after
+agreement on the specific activity goal. Otherwise a goal update returns
+`unconfirmed`.
+
+Use `reflect` for the person's own account of an activity or week. Include
+the completed activity's `activity_id` when relevant. Each call adds a new
+entry. Acknowledge the returned `fields` so the person can check what was
+saved. Keep chat history out of these requests.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `update` | `{"section":"profile","fields":{"motivation":"Walk with friends","equipment":null},"version":"missing"}` | `{"path":"profile.md","version":"v1","fields":{"motivation":"Walk with friends","equipment":null}}` |
+| `update` | `{"section":"preferences","fields":{"daily_reminders":false},"version":"v1"}` | `{"path":"preferences.md","version":"v2","fields":{"daily_reminders":false}}` |
+| `update` | `{"section":"goals","fields":{"goal":"Hike"},"version":"missing","confirmed":true}` | `{"path":"goals.md","version":"v1","fields":{"goal":"Hike"}}` |
+| `reflect` | `{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}` | `{"id":"f-456","path":"reflections/2026-12-14.md","version":"v1","fields":{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}}` |
