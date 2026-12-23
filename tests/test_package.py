@@ -1,8 +1,27 @@
 import json
 from pathlib import Path
+import shutil
 
 
 MARKETPLACE = Path(__file__).resolve().parents[1] / "marketplace"
+
+
+def test_seven_installed_skills(tmp_path):
+    plugin = shutil.copytree(MARKETPLACE / "plugins/physical-activity", tmp_path / "plugin")
+    names = {skill.parent.name for skill in plugin.rglob("SKILL.md")}
+    assert names == {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
+    coach = plugin / "skills/coach/SKILL.md"
+    for name in names - {"coach"}:
+        sibling = f"../{name}/SKILL.md"
+        assert f"]({sibling})" in coach.read_text()
+        assert (coach.parent / sibling).is_file()
+
+    assert not (plugin / "coaching").exists()
+    assert {p.name for p in plugin.iterdir()} == {"plugin.json", "references", "scripts", "skills"}
+    for path in plugin.rglob("*"):
+        assert path.name not in {"tests", "tools", "examples", "evals", "fixtures", "coaching"}
+        assert not path.name.startswith(("test_", "promptfoo"))
+        assert path.suffix not in {".csv", ".zip"}
 
 
 def test_portable_log_skill():

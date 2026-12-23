@@ -3,13 +3,15 @@ from pathlib import Path
 import re
 import shutil
 
+from tools.smoke_install import check_skills
+
 
 PLUGIN = Path(__file__).resolve().parents[1] / "marketplace/plugins/physical-activity"
 
 
 def test_guidance_resolves(tmp_path):
     installed = shutil.copytree(PLUGIN, tmp_path / "installed plugin")
-    names = set()
+    check_skills(installed)
     for skill in installed.glob("skills/*/SKILL.md"):
         start, header, body = skill.read_text().split("---\n", 2)
         assert not start and body.strip()
@@ -17,18 +19,20 @@ def test_guidance_resolves(tmp_path):
         assert fields["name"] == skill.parent.name
         assert fields["description"].strip()
         assert (skill.parent / "../../scripts/activity.py").is_file()
-        names.add(fields["name"])
+        assert "](../../references/commands.md)" in body
+        if fields["name"] in {"coach", "check-in"}:
+            assert "](../../references/reminders.md)" in body
 
-    missing_references = []
-    for document in installed.rglob("*.md"):
-        for link in re.findall(r"\]\(([^)]+)\)", document.read_text()):
-            path = link.split("#")[0]
-            if path and "://" not in path:
-                target = (document.parent / path).resolve()
-                if not target.is_relative_to(installed) or not target.is_file():
-                    missing_references.append((document, link))
-    assert {"onboard", "plan", "log"} <= names
-    assert missing_references == []
+
+def test_scheduled_check_example(record, call):
+    guide = (PLUGIN / "references/reminders.md").read_text()
+    request = json.loads(re.search(r"`(\{\"now\":.*?\})`", guide)[1])
+    due = call("due", **request)
+    review, = due["invitations"]
+    assert review["kind"] == "review" and review["week"] == "2026-W51"
+    assert not (record / "preferences.md").exists()
+    assert "version" in call("acknowledge", ids=[review["id"]], version=due["version"])
+    assert call("due", **request)["invitations"] == []
 
 
 def test_record_command_examples(call):

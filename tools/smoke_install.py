@@ -1,8 +1,9 @@
-"""Install into a disposable Codex home and reopen one fictional walk."""
+"""Check all seven installed skills and reopen one fictional walk."""
 
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 SOURCE = Path(__file__).resolve().parents[1] / "marketplace"
 PLUGIN_ID = "physical-activity@activity-local"
+SKILLS = {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
 
 
 def _codex(home: Path, cwd: Path, *args):
@@ -47,6 +49,19 @@ def install(source: Path, home: Path) -> Path:
     return plugin
 
 
+def check_skills(plugin: Path) -> None:
+    skills = {path.relative_to(plugin) for path in plugin.rglob("SKILL.md")}
+    if skills != {Path("skills", name, "SKILL.md") for name in SKILLS}:
+        raise RuntimeError(f"Unexpected installed skills: {skills}")
+    for document in plugin.rglob("*.md"):
+        for link in re.findall(r"\]\(([^)]+)\)", document.read_text()):
+            path = link.split("#")[0]
+            if path and "://" not in path:
+                target = (document.parent / path).resolve()
+                if not target.is_relative_to(plugin) or not target.is_file():
+                    raise RuntimeError(f"Broken installed link in {document}: {link}")
+
+
 def smoke(home: Path, workspace: Path) -> None:
     plugin = install(SOURCE, home)
     subprocess.run(["git", "init", "-q", workspace], check=True)
@@ -58,14 +73,13 @@ def smoke(home: Path, workspace: Path) -> None:
     if any("__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"} for p in before):
         raise RuntimeError("The installed package contains Python bytecode")
     prompt = json.dumps(_codex(home, workspace, "debug", "prompt-input"))
-    skills = SOURCE / "plugins/physical-activity/skills"
-    for name in {"log"} | {path.parent.name for path in skills.glob("*/SKILL.md")}:
-        installed = plugin / "skills" / name / "SKILL.md"
-        if not installed.is_file() or f"physical-activity:{name}:" not in prompt:
+    check_skills(plugin)
+    for name in SKILLS:
+        if f"physical-activity:{name}:" not in prompt:
             raise RuntimeError(f"Codex did not discover the installed {name} skill")
-    script = plugin / "skills/log/../../scripts/activity.py"
 
-    def call(operation, **fields):
+    def call(operation, *, skill="log", **fields):
+        script = plugin / "skills" / skill / "../../scripts/activity.py"
         result = subprocess.run(
             [sys.executable, "-S", "-B", script, operation], cwd=workspace,
             input=json.dumps(fields), capture_output=True, text=True,
@@ -78,17 +92,19 @@ def smoke(home: Path, workspace: Path) -> None:
         raise RuntimeError("Expected a fresh, Git-excluded coaching record")
     walk = {"date": "2026-12-14", "type": "walk", "minutes": 20}
     saved = call("log", **walk)
-    if call("status") != {"initialized": True, "protected": True}:
-        raise RuntimeError("Saved record missing or unprotected")
+    for name in SKILLS:
+        if call("status", skill=name) != {"initialized": True, "protected": True}:
+            raise RuntimeError(f"Saved record missing or unprotected from {name}")
     reopened = call("read", path=saved["path"])
     if reopened["entries"] != [{"kind": "completed", "id": saved["id"], **walk}]:
         raise RuntimeError("Expected exactly one saved walk")
-    report = call("summary", start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
+    report = call("summary", skill="progress", start="2026-12-14", end="2026-12-20",
+                  as_of="2026-12-20T18:00:00-06:00")
     if (report["activities"], report["known_minutes"], report["missing_durations"]) != (1, 20, 0):
         raise RuntimeError("Expected one walk with 20 known minutes")
     if snapshot() != before:
         raise RuntimeError("The installed package changed during use")
-    print(f"{PLUGIN_ID} enabled. Reopened and summarized one 20-minute walk. Package unchanged.")
+    print(f"{PLUGIN_ID} enabled with seven skills. Reopened and summarized one 20-minute walk. Package unchanged.")
 
 
 if __name__ == "__main__":
