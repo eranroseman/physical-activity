@@ -66,6 +66,28 @@ def test_delete_scope(root, record, call):
     assert call("status") == {"protected": True, "initialized": False}
 
 
+@pytest.mark.parametrize("filename", ["watch", "watch.txt"])
+def test_delete_includes_import_by_header(record, call, filename):
+    source = f"imports/{filename}"
+    content = '\ufeff"duration", date ,type,notes\r\n20,2026-12-14,walk,Park\r\n'
+    (record / source).write_text(content)
+    keep = {"imports/readme.txt": b"date,type,duration,duration\n",
+            "imports/data.bin": b"\xff", "outside.txt": content.encode()}
+    for name, data in keep.items():
+        (record / name).write_bytes(data)
+    review = call("preview", file=source, source="watch")
+    result = call("apply_import", file=source, source="watch", digest=review["digest"],
+                  versions=review["versions"], decisions={"2": "new"})
+    assert result["saved"]["2026-W51"]
+    preview = call("deletion_preview")
+    assert preview["paths"] == [source, "weeks/2026-W51.md"]
+    assert call("delete_record", version=preview["version"], confirmed=True) == {
+        "deleted": preview["paths"], "remaining": [],
+    }
+    assert not (record / source).exists()
+    assert all((record / name).read_bytes() == data for name, data in keep.items())
+
+
 def test_delete_interrupted(root, record, call, monkeypatch):
     import archive
 

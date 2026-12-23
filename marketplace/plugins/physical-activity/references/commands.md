@@ -189,8 +189,10 @@ and `derived/YYYY-Www.json` summaries, including incoming moves. The returned
 
 Call `deletion_preview` with `{}` and show the exact `paths` under `coaching/`.
 These include profile, goal and preference files, weekly files, dated
-reflections, CSVs under `imports/` and ZIPs created by `export` under
-`exports/`. Explain that the command leaves unrelated files and Git exclusion
+reflections and ZIPs created by `export` under `exports/`. Under `imports/`,
+the preview includes all `.csv` files and any file with a valid activity
+CSV header, even without an extension or before import.
+Explain that the command leaves unrelated files and Git exclusion
 in place. It cannot remove copies elsewhere, backups, Git history, Codex
 conversations, provider records or scheduled tasks.
 

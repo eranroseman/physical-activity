@@ -17,13 +17,28 @@ REQUIRED = {"date", "type", "duration"}
 OPTIONAL = {"intensity", "start", "notes", "source_id"}
 
 
-def _parse(data, file, source):
-    reader = csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
+def _header(reader) -> list[str] | None:
     try:
         header = [name.strip() for name in next(reader, [])]
-    except csv.Error:
-        raise record.RecordError("invalid_csv", file, 1) from None
+    except (csv.Error, UnicodeDecodeError):
+        return None
     if len(set(header)) != len(header) or not REQUIRED <= set(header) <= REQUIRED | OPTIONAL:
+        return None
+    return header
+
+
+def managed_import(path: Path) -> bool:
+    """Recognize raw imports even when the source omitted the CSV extension."""
+    if path.suffix.lower() == ".csv":
+        return True
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return _header(csv.reader(stream, strict=True)) is not None
+
+
+def _parse(data, file, source):
+    reader = csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
+    header = _header(reader)
+    if header is None:
         raise record.RecordError("invalid_csv", file, 1)
     occurrences = Counter()
     rows = []

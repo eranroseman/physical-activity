@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import imports
 import progress
 import record
 import workspace
@@ -69,8 +70,10 @@ def export(root: Path) -> dict:
 def _inventory(root, base):
     paths = list(workspace.markdown_paths(base))
     for path in (base / "imports").rglob("*"):
-        if path.suffix.lower() == ".csv" and path.is_file():
-            paths.append(str(path.relative_to(base)))
+        name = str(path.relative_to(base))
+        target = workspace.managed_path(root, name)
+        if target.is_file() and imports.managed_import(target):
+            paths.append(name)
     for path in (base / "exports").glob("coaching-*.zip"):
         if re.fullmatch(r"coaching-[0-9a-f]{32}\.zip", path.name) and path.is_file():
             paths.append(f"exports/{path.name}")
