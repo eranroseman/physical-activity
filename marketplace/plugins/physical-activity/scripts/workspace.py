@@ -1,0 +1,138 @@
+"""Manage the local coaching workspace."""
+
+import os
+from pathlib import Path
+import subprocess
+
+
+DIRECTORIES = ("coaching", "coaching/weeks", "coaching/reflections", "coaching/imports")
+RECORDS = ("profile.md", "goals.md", "preferences.md")
+RULE = b"/coaching/"
+
+
+class UnsafeWorkspace(Exception):
+    """The record cannot be safely accessed."""
+
+
+def managed_path(root: Path, relative: str | Path) -> Path:
+    relative = Path(relative)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise UnsafeWorkspace
+    path = root
+    for part in ("coaching", *relative.parts):
+        path = path / part
+        if path.is_symlink():
+            raise UnsafeWorkspace
+    return path
+
+
+def _check_tree(directory: Path) -> None:
+    for entry in directory.iterdir():
+        if entry.is_symlink() or entry.name == ".git":
+            raise UnsafeWorkspace
+        if entry.is_dir():
+            _check_tree(entry)
+        elif not entry.is_file() or entry.stat().st_nlink > 1:
+            raise UnsafeWorkspace
+
+
+def _git(root: Path, *args: str):
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, env={**os.environ, "LC_ALL": "C"},
+    )
+
+
+def _check_index(root: Path) -> bool:
+    """Return False only for a plain folder. A broken index must block saving."""
+    redirects = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
+    if any(name in os.environ for name in redirects):
+        raise UnsafeWorkspace
+    tracked = _git(root, "ls-files", "--", "coaching")
+    if (
+        tracked.returncode == 128
+        and tracked.stderr.startswith(b"fatal: not a git repository (or any")
+        and not (root / ".git").exists()
+    ):
+        return False
+    if tracked.returncode or tracked.stdout:
+        raise UnsafeWorkspace
+    return True
+
+
+def _ignore_rule(ignore: Path, install: bool, can_check_directory: bool) -> bool:
+    if ignore.is_symlink():
+        raise UnsafeWorkspace
+    if ignore.exists() and (not ignore.is_file() or ignore.stat().st_nlink > 1):
+        raise UnsafeWorkspace
+    contents = ignore.read_bytes() if ignore.exists() else b""
+    rules = contents.splitlines()
+    if RULE not in rules:
+        if not install:
+            return False
+        with ignore.open("ab") as stream:
+            if contents and not contents.endswith(b"\n"):
+                stream.write(b"\n")
+            stream.write(RULE + b"\n")
+        return True
+    if not can_check_directory:
+        # Without Git or a real directory, later negations can't be verified.
+        for rule in reversed(rules):
+            if rule == RULE:
+                return True
+            if rule.startswith(b"!"):
+                return False
+    return True
+
+
+def _protected(root: Path, *, install: bool = False) -> bool:
+    record = managed_path(root, "")
+    if record.is_dir():
+        _check_tree(record)
+    for name in DIRECTORIES:
+        path = root / name
+        if path.exists() and not path.is_dir():
+            raise UnsafeWorkspace
+
+    in_git = _check_index(root)
+    if not _ignore_rule(root / ".gitignore", install, in_git and record.exists()):
+        return False
+    if not in_git:
+        return True
+
+    # For an existing directory the trailing slash could match /coaching/*
+    # even when Git would allow an exception for a particular week's file.
+    probes = [
+        "coaching" if record.exists() else "coaching/",
+        "coaching/profile.md", "coaching/weeks/week.md",
+        "coaching/reflections/note.md", "coaching/imports/activity.csv",
+    ]
+    ignored = _git(root, "check-ignore", "--", *probes)
+    # Git exits successfully if even one path is ignored.
+    return ignored.returncode == 0 and ignored.stdout.decode().splitlines() == probes
+
+
+def ensure_protected(root: Path) -> None:
+    if not _protected(root):
+        raise UnsafeWorkspace
+
+
+def status(root: Path) -> dict:
+    protected = _protected(root)
+    record = root / "coaching"
+    files = [record / name for name in RECORDS]
+    for folder in ("weeks", "reflections"):
+        files.extend((record / folder).glob("*.md"))
+    initialized = any(path.is_file() and path.stat().st_size for path in files)
+    return {"initialized": initialized, "protected": protected}
+
+
+def setup(root: Path) -> dict:
+    if not _protected(root, install=True):
+        raise UnsafeWorkspace
+    created = []
+    for name in DIRECTORIES:
+        directory = root / name
+        if not directory.exists():
+            directory.mkdir()
+            created.append(name)
+    return {"protected": True, "created": created}
