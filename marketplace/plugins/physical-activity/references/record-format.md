@@ -56,6 +56,7 @@ on its own.
 ## Reflections
 
 Each reflection has its own identifier in `reflections/YYYY-MM-DD.md`.
+Its `date` must match the filename.
 For example, this entry in `reflections/2026-12-14.md` uses the optional
 `activity_id` to link to the walk above.
 

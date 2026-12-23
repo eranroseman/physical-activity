@@ -78,6 +78,14 @@ def test_same_day_reflections(record, call):
     ]}
 
 
+def test_reflection_date_must_match_its_file(record, call):
+    path = call("reflect", date="2026-12-14", text="Fun")["path"]
+    edited = (record / path).read_text().replace("2026-12-14", "2026-12-15")
+    (record / path).write_text(edited)
+    assert call("read", path=path) == {"error": "invalid_record", "path": path, "line": 2}
+    assert (record / path).read_text() == edited
+
+
 def test_invalid_reflection(record, call):
     for fields in ({"date": "2026-02-29"}, {"text": " "}, {"activity_id": "a-missing"}):
         assert "error" in call("reflect", **({"date": "2026-12-14", "text": "Fun"} | fields))

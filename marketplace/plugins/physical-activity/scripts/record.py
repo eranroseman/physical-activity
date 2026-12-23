@@ -254,6 +254,8 @@ def _parse(path: str, data: bytes | None) -> Document:
                     else:
                         if current["kind"] == "planned" and name == "date" and field and week_path(field) != path:
                             raise ValueError
+                        if current["kind"] == "reflection" and name == "date" and f"reflections/{field}.md" != path:
+                            raise ValueError
                         current[name] = field
                     document.spans[current["id"]][name] = line
             else:
@@ -378,10 +380,13 @@ def _render(doc: Document) -> tuple[bytes, int]:
     return b"".join(lines), first
 
 
-def save(root: Path, document: Document, expected: str, *, guard: Callable[[], None] | None = None) -> str:
+def save(root: Path, document: Document, expected: str, *, guard: Callable[[], None] | None = None,
+         fallback_line: int = 1) -> str:
     """Serialize cooperating writers and recheck the editor's bytes just before replacement."""
     path = document.path
     data, line = _render(document)
+    if data == document.original:
+        line = fallback_line
     lock = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)

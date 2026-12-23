@@ -78,12 +78,15 @@ def _ignore_rule(ignore: Path, install: bool, can_check_directory: bool) -> bool
             stream.write(RULE + b"\n")
         return True
     if not can_check_directory:
-        # Without Git or a real directory, later negations can't be verified.
+        # A literal for another name cannot reopen the excluded directory.
+        # Without Git or a real directory, keep other exceptions conservative.
         for rule in reversed(rules):
             if rule == RULE:
                 return True
             if rule.startswith(b"!"):
-                return False
+                literal = re.fullmatch(rb"!/?([a-zA-Z0-9._-]+)/?", rule)
+                if not literal or literal[1].lower() == b"coaching":
+                    return False
     return True
 
 

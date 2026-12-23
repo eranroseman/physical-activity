@@ -20,6 +20,17 @@ def test_preserve_manual_edit(record, call):
     assert call("read", path=r["path"])["version"] == result["version"]
 
 
+def test_stale_correction_matching_manual_edit_points_to_same_entry(record, call):
+    call("log", date="2026-12-14", type="dance", minutes=30)
+    walk = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / walk["path"]
+    edited = path.read_text().replace("minutes: 20", "minutes: 25") + "\n### Notes\nNice day.\n"
+    path.write_text(edited)
+    result = call("correct", id=walk["id"], version=walk["version"], fields={"minutes": 25})
+    assert result == {"error": "conflict", "path": walk["path"], "line": 9}
+    assert path.read_text() == edited
+
+
 def test_missing_and_unmanaged_documents(record, call):
     assert call("read", path="profile.md") == {"entries": [], "version": "missing"}
     for path in ("imports/a.csv", "../outside", "weeks/other.md", "/etc/passwd", ""):

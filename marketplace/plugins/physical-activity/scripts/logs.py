@@ -45,7 +45,9 @@ def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
         for activity in document.entries:
             if activity["kind"] == "completed" and activity["id"] == id:
                 activity.update(fields)
-                updated = record.save(root, document, version)
+                lines = document.spans[id]
+                line = lines.get(next(iter(fields)), lines["id"])
+                updated = record.save(root, document, version, fallback_line=line)
                 result = {"id": id, "path": document.path, "version": updated}
                 if planned_id := activity.get("planned_id"):
                     current = plans.current_plan(documents, planned_id)

@@ -63,6 +63,15 @@ def test_preserve_ignore_and_manual_record(root, call):
     assert profile.read_bytes() == b"My note\r\n"
 
 
+def test_unrelated_negation_before_setup(root, call):
+    ignore = root / ".gitignore"
+    contents = "/coaching/\n!README.md\n"
+    ignore.write_text(contents)
+    assert call("setup")["protected"] is True
+    assert ignore.read_text() == contents
+    subprocess.run(["git", "check-ignore", "-q", "coaching/README.md"], cwd=root, check=True)
+
+
 def test_failed_exclusion(root, call):
     (root / ".gitignore").write_text("/coaching/\n!/coaching/\n/coaching/profile.md\n")
     assert call("setup")["error"] == "unsafe_workspace"
