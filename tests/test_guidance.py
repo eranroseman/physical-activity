@@ -87,3 +87,6 @@ def test_record_command_examples(call):
     assert outcomes["by_id"] == {
         indoor: "fulfilled", match: "partial", swap: "fulfilled", skip: "skipped",
     }
+    unlink = decisions["unlink"] | {"planned_id": match, "activity_id": receipt["id"], "version": version}
+    assert call("decide", **unlink)["id"] == match
+    assert match not in run("outcomes")["links"]

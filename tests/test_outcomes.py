@@ -39,12 +39,14 @@ def test_week_decisions(week45, call):
 
 @pytest.mark.parametrize(("kind", "basis", "minutes", "status"), [
     ("indoor walk", "rain", 10, "fulfilled"),
+    ("Indoor Walk", "rain", 10, "fulfilled"),
     ("indoor walk", "rain", 8, "partial"),
     ("indoor walk", "attempt", 10, "partial"),
     ("walk", "attempt", 10, "partial"),
     ("walk", "rain", 10, "partial"),
     ("walk", "attempt", None, "unknown"),
     ("walk", "attempt", 30, "fulfilled"),
+    ("Walk", "attempt", 30, "fulfilled"),
 ])
 def test_reported_basis(record, call, kind, basis, minutes, status):
     planned = call("plan", **PLAN)["ids"][0]
@@ -117,6 +119,28 @@ def test_move_and_link_across_weeks(record, call):
     destination = call("outcomes", week="2026-W52")
     assert destination["by_id"] == {moved: "fulfilled"}
     assert destination["links"] == {moved: done["id"]}
+
+
+def test_unlink_requires_current_activity_version_exact_pair_and_confirmation(record, call):
+    plan = call("plan", **PLAN)
+    monday, other, _ = plan["ids"]
+    call("revise", id=monday, changes={"date": "2026-12-21"}, version=plan["version"], confirmed=True)
+    walk = call("log", type="walk", date="2026-12-21", minutes=30, planned_id=monday)
+    source = record / walk["path"]
+    edited = source.read_bytes().replace(b"type: walk", b"type: cycling") + "\n### Café\nGood ride!\n".encode()
+    source.write_bytes(edited)
+    planned = (record / PATH).read_bytes()
+    request = {"planned_id": monday, "activity_id": walk["id"], "decision": "unlink",
+               "version": call("read", path=walk["path"])["version"], "confirmed": True}
+    for change, error in [({"confirmed": 1}, "unconfirmed"), ({"planned_id": other}, "invalid_input"),
+                          ({"version": walk["version"]}, "conflict")]:
+        assert call("decide", **(request | change))["error"] == error
+        assert source.read_bytes() == edited
+    assert call("decide", **request)["id"] == monday
+    assert source.read_bytes() == edited.replace(f"- planned_id: {monday}\n- basis: attempt\n".encode(), b"")
+    assert (record / PATH).read_bytes() == planned
+    replacement = call("log", type="walk", date="2026-12-21", minutes=30, planned_id=monday)
+    assert call("outcomes", week="2026-W52")["links"] == {monday: replacement["id"]}
 
 
 def test_existing_link_and_conflicting_manual_edit(record, call):

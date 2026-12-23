@@ -98,6 +98,12 @@ the current plan each time it reports outcomes. An ordinary attempt with a
 different reported intensity counts as partial. Capitalization and missing
 intensity have no effect. A fallback uses its own condition, type and duration.
 
+Activity types ignore capitalization. A matching attempt with unknown
+minutes stays linked. A type that matches neither the activity nor its
+fallback appears in `outcomes.incompatible` and leaves the reminder eligible.
+Confirm removal with [the unlink command](commands.md#outcomes-and-decisions)
+to clear just `planned_id` and `basis` before linking another attempt.
+
 The original planned entry holds these optional decisions.
 
 * `skipped: true` records an explicit skip.

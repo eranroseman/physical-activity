@@ -34,6 +34,30 @@ def test_delivery_recheck(record, call, change):
     assert call("due", now=WEDNESDAY, **queued)["invitations"] == []
 
 
+@pytest.mark.parametrize("manual", [False, True])
+def test_incompatible_attempt_keeps_reminder_due_and_preserves_activity(record, call, manual):
+    call("update", section="preferences", version="missing", fields={"daily_reminders": True})
+    walk, = call("plan", week="2026-W51", activities=[WALK], confirmed=True, version="missing")["ids"]
+    done = call("log", date=WALK["date"], type="walk", minutes=None, planned_id=walk)
+    pair = {walk: done["id"]}
+    assert call("outcomes", week="2026-W51")["links"] == pair
+    assert call("due", now=WEDNESDAY)["invitations"] == []
+    if manual:
+        path = record / done["path"]
+        path.write_text(path.read_text().replace("- type: walk\n- minutes: unknown",
+                                                 "- type: cycling\n- minutes: unknown"))
+    else:
+        result = call("correct", id=done["id"], version=done["version"], fields={"type": "cycling"})
+        assert result["incompatible"] == pair
+    outcome = call("outcomes", week="2026-W51")
+    assert outcome["links"] == {} and outcome["incompatible"] == pair
+    assert outcome["by_id"] == {walk: "unknown"}
+    daily, = call("due", now=WEDNESDAY)["invitations"]
+    assert daily["planned_id"] == walk
+    entry = call("read", path=done["path"])["entries"][-1]
+    assert (entry["id"], entry["type"], entry["planned_id"]) == (done["id"], "cycling", walk)
+
+
 def test_sunday_review(record, call):
     assert call("due", now="2026-12-20T17:59:00-06:00")["invitations"] == []
     assert len(call("due", now="2026-12-20T18:00:00-06:00")["invitations"]) == 1

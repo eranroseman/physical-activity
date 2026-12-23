@@ -94,6 +94,15 @@ If the link is uncertain or the activity differs, log it separately. Use
 Supply the completed activity file's current version from `read`. Include
 the optional `basis` here too if the person confirms the fallback condition.
 
+If a correction or manual edit changes the activity type, check `outcomes`.
+`incompatible` maps each affected planned ID to the completed activity ID.
+The correction receipt also flags an incompatible pair. It gives no credit
+and leaves the reminder eligible. Ask whether to remove that attempt link.
+After confirmation use `decide` with `unlink`, both IDs and the completed
+activity file's current version. This preserves the activity. Reread after
+a conflict and clarify the pairing again. A replacement attempt or a
+substitution needs its own decision.
+
 For `skip`, `decline` and `substitute`, use `week.versions` at the planned
 activity's original `path`. Record a skip only on an explicit report. Check
 `outcomes.declined` before suggesting a substitution. Leave a declined pairing
@@ -104,10 +113,11 @@ that activity for that commitment authorizes `confirmed: true`.
 | --- | --- | --- |
 | `log` | `{"date":"2026-12-14","type":"indoor walk","minutes":10,"planned_id":"p-123","basis":"rain"}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
 | `decide` | `{"planned_id":"p-456","activity_id":"a-456","decision":"link","version":"v3"}` | `{"id":"p-456","version":"v4"}` |
+| `decide` | `{"planned_id":"p-456","activity_id":"a-456","decision":"unlink","confirmed":true,"version":"v4"}` | `{"id":"p-456","version":"v5"}` |
 | `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
 | `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
 | `decide` | `{"planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
-| `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"declined":[],"rescheduled":[]}` |
+| `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
 
 ## CSV imports
 
@@ -176,7 +186,8 @@ eligibility after a conflict.
 | `acknowledge` | `{"ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
 | `acknowledge` | `{"ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |
 
-Resume with `read` on the invited week's file, such as `weeks/2026-W51.md`.
+For an accepted weekly review, resume with `read` on the invited week's file,
+such as `weeks/2026-W51.md`.
 Use that file's version to save confirmed answers as the person gives them.
 For example, call `review` with
 `{"week":"2026-W51","answers":{"helped":"Company"},"complete":false,"version":"v4"}`.

@@ -39,7 +39,9 @@ exact condition as `basis`. Save the actual minutes in both cases.
 
 If uncertain, save separately. After clarifying an attempt, use `decide`
 with `link`, both IDs and the completed activity file's current version
-from `read`. A different activity needs a [substitution decision](../plan/SKILL.md).
+from `read`. If `outcomes.incompatible` flags a previous attempt, save the
+new activity separately and clarify the old link first. A different
+activity needs a [substitution decision](../plan/SKILL.md).
 Leave unreported outcomes unknown. Never count a different activity for
 a commitment just because it occurred that week.
 
@@ -50,6 +52,12 @@ including an imported one. Clarify which outing if needed. For a correction
 call `correct` with that ID, file version and only the corrected fields.
 Confirm the corrected details after success. On conflict, reread and check
 with the person before retrying.
+
+If `correct` or `outcomes` reports an `incompatible` pair, ask whether to
+remove that attempt link. With explicit agreement, use `decide` with
+`unlink`, both IDs, `confirmed: true` and the completed activity file's
+current version. Keep the existing activity. Treat a substitution as a
+separate decision. An unreported duration alone leaves an attempt linked.
 
 For a reflection they share about an activity, call `reflect` once with
 their words, local date and the saved `activity_id`. For a weekly reflection,

@@ -339,6 +339,10 @@ def _render(doc: Document) -> tuple[bytes, int]:
     first = len(lines) + 1
     for item in doc.entries:
         spans = doc.spans.get(item["id"], {})
+        for name in {"planned_id", "basis"} & (spans.keys() - item.keys()):
+            line = spans[name]
+            first = min(first, line)
+            lines[line - 1] = b""
         additions = []
         for name, value in item.items():
             if name in {"kind", "id"}:

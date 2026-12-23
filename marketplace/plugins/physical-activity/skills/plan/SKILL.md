@@ -37,7 +37,8 @@ the existing entry when discussing an activity already logged.
 ## Substitutions and skips
 
 Check `outcomes` for existing links and declined pairs before suggesting a
-substitution. Respect a refusal until the person explicitly reopens it.
+substitution. [Clarify incompatible attempts](../log/SKILL.md) first.
+Respect a refusal until the person explicitly reopens it.
 Use `read` to identify the existing completed activity. With both IDs and
 the version at the planned entry's original `path`, call `decide` with `decline` for
 “keep it separate” or `substitute` and `confirmed: true` for explicit acceptance.

@@ -111,15 +111,18 @@ def _find(documents, kind, key):
     raise ValueError
 
 
-def link_attempt(documents, planned_id, activity):
-    """A different activity requires a confirmed substitution."""
+def current_plan(documents, planned_id):
     _, original = _find(documents, "planned", planned_id)
     current = original.copy()
     for change in original.get("changes", []):
         current.update(change)
-    if activity["type"] not in (current["type"], current.get("fallback", {}).get("type")):
-        raise ValueError
-    if activity["id"] in original.get("declined", []):
+    return current
+
+
+def link_attempt(documents, planned_id, activity):
+    """A different activity requires a confirmed substitution."""
+    current = current_plan(documents, planned_id)
+    if attempt_outcome(current, activity) is None or activity["id"] in current.get("declined", []):
         raise ValueError
     activity.update(planned_id=planned_id, basis=activity.get("basis", "attempt"))
 
@@ -128,7 +131,7 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
     if basis is not None and decision != "link":
         raise ValueError
-    if decision == "substitute" and confirmed is not True:
+    if decision in {"substitute", "unlink"} and confirmed is not True:
         return {"error": "unconfirmed"}
     documents = record.weeks(root)
     document, planned = _find(documents, "planned", planned_id)
@@ -136,6 +139,12 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
         raise ValueError
     if decision == "skip" and activity_id is None:
         planned["skipped"] = True
+    elif decision == "unlink":
+        document, activity = _find(documents, "completed", activity_id)
+        if activity.get("planned_id") != planned_id:
+            raise ValueError
+        del activity["planned_id"]
+        activity.pop("basis", None)
     elif decision in {"link", "decline", "substitute"}:
         source, activity = _find(documents, "completed", activity_id)
         if "planned_id" in activity:
@@ -158,20 +167,24 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
     return {"id": planned_id, "version": record.save(root, document, version)}
 
 
-def _attempt_outcome(plan, activity):
+def attempt_outcome(plan, activity) -> str | None:
+    """None marks an incompatible link. An untimed attempt is still an attempt."""
+    kind = activity["type"].casefold()
+    ordinary = kind == plan["type"].casefold()
+    fallback = plan.get("fallback")
+    alternative = fallback and kind == fallback["type"].casefold()
+    if not ordinary and not alternative:
+        return None
     if activity["minutes"] is None:
         return "unknown"
-    fallback = plan.get("fallback")
-    if fallback and activity["type"] == fallback["type"] and activity.get("basis") == fallback["condition"]:
+    if alternative and activity.get("basis") == fallback["condition"]:
         required = fallback["minutes"]
-    elif activity["type"] == plan["type"]:
+    elif ordinary:
         if "intensity" in activity and activity["intensity"].casefold() != plan["intensity"].casefold():
             return "partial"
         required = plan["minutes"]
-    elif fallback and activity["type"] == fallback["type"]:
-        return "partial"
     else:
-        return "unknown"
+        return "partial"
     return "fulfilled" if activity["minutes"] >= required else "partial"
 
 
@@ -179,7 +192,7 @@ def derive_outcomes(documents: list[record.Document], plan: dict) -> dict:
     entries = {item["id"]: item for doc in documents for item in doc.entries}
     attempts = {item["planned_id"]: item for item in entries.values() if "planned_id" in item}
     counts = {"fulfilled": 0, "partial": 0, "skipped": 0, "unknown": 0}
-    by_id, links, declined = {}, {}, []
+    by_id, links, incompatible, declined = {}, {}, {}, []
     for current in plan["active"]:
         key = current["id"]
         original = entries[key]
@@ -189,15 +202,19 @@ def derive_outcomes(documents: list[record.Document], plan: dict) -> dict:
             links[key] = original["activity_id"]
             status = "fulfilled"
         elif key in attempts:
-            links[key] = attempts[key]["id"]
-            status = _attempt_outcome(current, attempts[key])
+            status = attempt_outcome(current, attempts[key])
+            if status is None:
+                incompatible[key] = attempts[key]["id"]
+                status = "unknown"
+            else:
+                links[key] = attempts[key]["id"]
         else:
             status = "skipped" if original.get("skipped") else "unknown"
         counts[status] += 1
         by_id[key] = status
     moved = {change["id"] for change in plan["changes"] if "date" in change or "schedule" in change}
     rescheduled = [item["id"] for item in plan["original"] if item["id"] in moved]
-    return {"by_id": by_id, "counts": counts, "links": links,
+    return {"by_id": by_id, "counts": counts, "links": links, "incompatible": incompatible,
             "declined": declined, "rescheduled": rescheduled}
 
 

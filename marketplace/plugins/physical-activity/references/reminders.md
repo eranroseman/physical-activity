@@ -53,4 +53,4 @@ record closed during a conversation solely about a barrier.
 3. For a postponement, call `acknowledge` with just those IDs, the latest
    version and the agreed future `until` including offset. On conflict,
    recheck eligibility. Leave the plan and outcomes intact. When the
-   person accepts, [resume the invited week](../skills/check-in/SKILL.md).
+   person accepts a weekly review, [resume the invited week](../skills/check-in/SKILL.md).

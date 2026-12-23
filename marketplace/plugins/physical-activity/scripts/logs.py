@@ -40,10 +40,16 @@ def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) ->
 def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
     if not isinstance(fields, dict) or not fields or fields.keys() - record.ACTIVITY_FIELDS:
         raise ValueError
-    for document in record.weeks(root):
+    documents = record.weeks(root)
+    for document in documents:
         for activity in document.entries:
             if activity["kind"] == "completed" and activity["id"] == id:
                 activity.update(fields)
                 updated = record.save(root, document, version)
-                return {"id": id, "path": document.path, "version": updated}
+                result = {"id": id, "path": document.path, "version": updated}
+                if planned_id := activity.get("planned_id"):
+                    current = plans.current_plan(documents, planned_id)
+                    if plans.attempt_outcome(current, activity) is None:
+                        result["incompatible"] = {planned_id: id}
+                return result
     return {"error": "not_found"}
