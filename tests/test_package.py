@@ -63,6 +63,7 @@ def test_demo_is_reproducible(tmp_path, root, call):
     assert before["known_minutes"] == after["known_minutes"] == 45
     assert [r["weeks"][0]["counts"]["fulfilled"] for r in (before, after)] == [1, 2]
     assert before["activities"] == after["activities"] == 3
+    assert before["active_days"] == after["active_days"] == 3
     assert before["weeks"][0]["counts"]["unknown"] == 1
     assert after["weeks"][0]["counts"]["partial"] == 1
     pair, = before["weeks"][0]["declined"]

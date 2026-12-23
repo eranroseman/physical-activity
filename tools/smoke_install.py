@@ -111,7 +111,7 @@ def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
          complete=True)
     week = call("week", skill="plan", week="2026-W52")
     walk = dict(type="walk", intensity="moderate", schedule="after lunch")
-    call("plan", skill="plan", week="2026-W52", version=week["versions"]["weeks/2026-W52.md"],
+    call("plan", skill="plan", week="2026-W52", versions=week["versions"],
          activities=[dict(walk, date="2026-12-21", minutes=20),
                      dict(walk, date="2026-12-23", minutes=10)], confirmed=True)
     return before, after

@@ -1,5 +1,6 @@
 """Read and patch editable Markdown without rewriting unrelated lines."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time
 import fcntl
@@ -373,7 +374,7 @@ def _render(doc: Document) -> tuple[bytes, int]:
     return b"".join(lines), first
 
 
-def save(root: Path, document: Document, expected: str) -> str:
+def save(root: Path, document: Document, expected: str, *, guard: Callable[[], None] | None = None) -> str:
     """Serialize cooperating writers and recheck the editor's bytes just before replacement."""
     path = document.path
     data, line = _render(document)
@@ -393,6 +394,8 @@ def save(root: Path, document: Document, expected: str) -> str:
         try:
             with stream:
                 stream.write(data)
+            if guard:
+                guard()
             if _version(_bytes(target)) != expected:
                 raise RecordError("conflict", path, line)
             os.replace(temporary, target)

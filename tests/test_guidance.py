@@ -61,8 +61,7 @@ def test_record_command_examples(call):
     assert run("reflect", activity_id=corrected["id"])["fields"]["activity_id"] == receipt["id"]
 
     before = run("week")
-    plan_path = f'weeks/{examples["plan"][0]["week"]}.md'
-    plan = run("plan", version=before["versions"][plan_path])
+    plan = run("plan", versions=before["versions"])
     run("revise", id=plan["ids"][0], version=plan["version"])
     assert run("week")["outgoing"][0]["id"] == plan["ids"][0]
 

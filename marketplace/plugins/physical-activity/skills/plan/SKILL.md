@@ -17,12 +17,13 @@ the existing entry when discussing an activity already logged.
    `week` for the local ISO week. Start from `active`, including incoming moves.
 2. Show one proposal grounded in the person's reason. Include FITT, schedule
    and fallback for the affected activities. Keep the exact proposal and
-   version in this conversation. Ask for agreement. Drop the proposal on
+   its versions in this conversation. Ask for agreement. Drop the proposal on
    refusal or correction. Clarify an ambiguous “yes” before writing.
-3. Use the version from the proposal. Set `confirmed: true` only on clear
+3. Use the versions from the proposal. Set `confirmed: true` only on clear
    agreement to the specific change.
-   - **First plan.** Call `plan` once with one entry per occurrence and the
-     week's file version from `versions`. For flexible days use `date: null`.
+   - **First plan.** Call `plan` once with one entry per new occurrence and
+     the entire `versions` map from `week`. Count incoming moves in the
+     proposal and keep their existing entries. For flexible days use `date: null`.
    - **Existing commitment.** Call `revise` with its ID, only the agreed
      changes and the version at its original `path`. A Sunday move to Monday
      is one revision. Check both weeks with `week` to see the outgoing move

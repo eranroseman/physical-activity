@@ -17,7 +17,7 @@ lunch might choose this plan for a week with rain in the forecast.
 ## One decision at a time
 
 Keep **one pending proposal in the conversation only**. Remember the person's
-reason, the exact change, the affected entries and the version you read.
+reason, the exact change, the affected entries and the versions you read.
 Say why you are suggesting it and what would change. Leave the current plan
 and goal in force while the person considers it.
 
@@ -30,7 +30,8 @@ and goal in force while the person considers it.
   late shifts and they explain the concern is darkness, drop Saturday.
   “So walking in daylight matters to you.” A “yes” confirms that preference.
   Ask what time they'd prefer before proposing a new move.
-- If the saved version changed, show the current details and ask again.
+- If any version changes or a move enters or leaves the week, show the
+  current details and ask again.
   A new conversation starts with the agreed record and no pending proposal.
 
 ## Outcomes

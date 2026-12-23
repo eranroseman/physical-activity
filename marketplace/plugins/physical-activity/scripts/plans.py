@@ -15,12 +15,28 @@ def _path(week: str) -> str:
     return path
 
 
-def plan(root: Path, *, week: str, activities: list[dict], version: str, confirmed: bool) -> dict:
+def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
+         versions: dict | None = None, version: str | None = None) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    if not isinstance(activities, list) or not activities or not isinstance(version, str):
+    if not isinstance(activities, list) or not activities:
         raise ValueError
     path = _path(week)
+    if versions is None:
+        versions = {path: version}
+    if not isinstance(versions, dict) or path not in versions:
+        raise ValueError
+    if any(not record.WEEK.fullmatch(key) or not isinstance(value, str) for key, value in versions.items()):
+        raise ValueError
+    if version is not None and version != versions[path]:
+        raise ValueError
+
+    def check_proposal():
+        current = view(record.weeks(root), week)["versions"]
+        for source in sorted(versions.keys() | current.keys()):
+            if current.get(source) != versions.get(source):
+                raise record.RecordError("conflict", source, 1)
+
     document = record.load(root, path)
     if any(item["kind"] == "planned" for item in document.entries):
         return {"error": "plan_exists", "path": path}
@@ -33,7 +49,7 @@ def plan(root: Path, *, week: str, activities: list[dict], version: str, confirm
         item = record.entry("planned", **fields)
         document.entries.append(item)
         ids.append(item["id"])
-    return {"ids": ids, "version": record.save(root, document, version)}
+    return {"ids": ids, "version": record.save(root, document, versions[path], guard=check_proposal)}
 
 
 def revise(root: Path, *, id: str, changes: dict, version: str, confirmed: bool) -> dict:

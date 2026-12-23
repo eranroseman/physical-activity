@@ -59,6 +59,66 @@ def test_iso_year_move(root, record, call):
     assert list((record / "weeks").iterdir()) == [record / path]
 
 
+def test_open_day_after_move_stays_in_destination(record, call):
+    first = call("plan", week="2026-W51", activities=[WALK], version="missing", confirmed=True)
+    walk, = first["ids"]
+    moved = call("revise", id=walk, changes={"date": "2026-12-21"}, version=first["version"], confirmed=True)
+    call("revise", id=walk, changes={"date": None}, version=moved["version"], confirmed=True)
+    assert call("week", week="2026-W51")["active"] == []
+    active, = call("week", week="2026-W52")["active"]
+    assert (active["id"], active["date"]) == (walk, None)
+
+
+@pytest.mark.parametrize("change", ["incoming", "edited", "removed"])
+def test_confirm_plan_checks_incoming_moves(record, call, change):
+    plan = call("plan", week="2026-W51", activities=[WALK], version="missing", confirmed=True)
+    original = record / "weeks/2026-W51.md"
+    move = '- change: {"date":"2026-12-21"}\n'
+    before = original.read_text()
+    if change != "incoming":
+        original.write_text(before + move)
+    request = {"week": "2026-W52", "activities": [WALK], "confirmed": True}
+    versions = call("week", week=request["week"])["versions"]
+    if change == "edited":
+        original.write_text(original.read_text().replace("after lunch", "evening"))
+    else:
+        original.write_text(before + move if change == "incoming" else before)
+    edited = original.read_bytes()
+    assert call("plan", **request, versions=versions)["error"] == "conflict"
+    assert not (record / "weeks/2026-W52.md").exists()
+    fresh = call("week", week=request["week"])["versions"]
+    saved = call("plan", **request, versions=fresh)
+    expected = [] if change == "removed" else plan["ids"]
+    assert [a["id"] for a in call("week", week=request["week"])["active"]] == expected + saved["ids"]
+    assert original.read_bytes() == edited
+
+
+def test_invalid_contributor_does_not_echo_input(record, call):
+    versions = {"weeks/2026-W51.md": "missing", "a private note": "unknown"}
+    result = call("plan", week="2026-W51", activities=[WALK], versions=versions, confirmed=True)
+    assert result == {"error": "invalid_input"}
+
+
+def test_incoming_move_during_first_plan_save(root, record, call, monkeypatch):
+    import plans
+    import record as storage
+
+    call("plan", week="2026-W51", activities=[WALK], version="missing", confirmed=True)
+    original = record / "weeks/2026-W51.md"
+    open_temporary = storage.NamedTemporaryFile
+
+    def move_during_save(**kwargs):
+        original.write_text(original.read_text() + '- change: {"date":"2026-12-21"}\n')
+        return open_temporary(**kwargs)
+
+    monkeypatch.setattr(storage, "NamedTemporaryFile", move_during_save)
+    with pytest.raises(storage.RecordError) as exc:
+        plans.plan(root, week="2026-W52", activities=[WALK], version="missing", confirmed=True)
+    assert exc.value.response["error"] == "conflict"
+    assert exc.value.response["path"] == "weeks/2026-W51.md"
+    assert list(original.parent.iterdir()) == [original]
+
+
 def test_open_days(record, call):
     plan = call("plan", week="2026-W51", activities=[WALK, WALK], version="missing", confirmed=True)
     first, second = plan["ids"]

@@ -17,6 +17,6 @@
       "fallback": {"condition": "rain", "type": "indoor walk", "minutes": 10}
     }
   ],
-  "version": "missing",
+  "versions": {"weeks/2026-W51.md": "missing"},
   "confirmed": true
 }

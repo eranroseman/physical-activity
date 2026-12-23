@@ -67,7 +67,10 @@ commitments including incoming moves, and `outgoing` moves. Each activity
 includes its original `path` and `id`. Use that path in `versions` to find
 the version for `revise`, even after a move.
 
-Create one entry per occurrence with `plan`. Use `date: null` for an open
+Pass the complete `versions` map from the proposed week's `week` result to
+`plan`. This includes the original files of incoming moves. A single
+`version` still works when only the week's own file contributes. Create
+one entry per new occurrence. Use `date: null` for an open
 day. A `schedule` can be a local time like `12:30` or text like “after lunch”.
 Confirm the exact activities, any fallback and the condition for using it.
 Use `revise` for an agreed change to an existing commitment. Set `confirmed`
@@ -78,7 +81,7 @@ and confirm the change again.
 | Operation | Request | Example result |
 | --- | --- | --- |
 | `week` | `{"week":"2026-W53"}` | `{"original":[],"changes":[],"active":[],"outgoing":[],"versions":{"weeks/2026-W53.md":"missing"}}` |
-| `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"version":"missing","confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
+| `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"versions":{"weeks/2026-W53.md":"missing"},"confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
 | `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"version":"v1","confirmed":true}` | `{"id":"p-123","version":"v2"}` |
 
 ## Outcomes and decisions
