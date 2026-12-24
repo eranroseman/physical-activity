@@ -10,13 +10,14 @@ def test_confirmed_deletion_cannot_overtake_log_to_new_week(record, root, call, 
     import record as storage
 
     call("log", date="2026-12-14", type="walk", minutes=20)
+    record_id = call("status")["record_id"]
     preview = archive.deletion_preview(root)
     save = storage.save
     started, finished = Event(), Event()
 
     def delete():
         started.set()
-        result = archive.delete_record(root, version=preview["version"], confirmed=True)
+        result = archive.delete_record(root, record_id=record_id, version=preview["version"], confirmed=True)
         finished.set()
         return result
 
@@ -41,12 +42,13 @@ def test_pending_append_never_recreates_a_deleted_week(record, root, call, monke
     import record as storage
 
     first = call("log", date="2026-12-14", type="walk", minutes=20)
+    record_id = call("status")["record_id"]
     preview = archive.deletion_preview(root)
     save = storage.save
 
     def delete_before_save(*args, **kwargs):
         monkeypatch.setattr(storage, "save", save)
-        archive.delete_record(root, version=preview["version"], confirmed=True)
+        archive.delete_record(root, record_id=record_id, version=preview["version"], confirmed=True)
         return save(*args, **kwargs)
 
     monkeypatch.setattr(storage, "save", delete_before_save)

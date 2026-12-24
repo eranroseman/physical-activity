@@ -54,7 +54,7 @@ def main() -> int:
             result = dispatch(sys.argv[1], fields)
         else:
             result = {"error": "invalid_input"}
-    except record.RecordError as error:
+    except (record.RecordError, workspace.RecordStateError) as error:
         result = error.response
     except (ValueError, TypeError):
         result = {"error": "invalid_input"}

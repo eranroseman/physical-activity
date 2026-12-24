@@ -68,7 +68,8 @@ def test_demo_is_reproducible(tmp_path, root, call):
     assert after["weeks"][0]["counts"]["partial"] == 1
     pair, = before["weeks"][0]["declined"]
     assert after["weeks"][0]["links"][pair["planned_id"]] == pair["activity_id"]
-    assert call("status") == {"protected": True, "initialized": True}
+    status = call("status")
+    assert status["protected"] and status["initialized"] and status["state"] == "active"
     goal, = call("read", path="goals.md")["entries"]
     assert goal["goal"] == "Walk the river loop with friends in January."
     saved = call("read", path="weeks/2026-W51.md")["entries"]

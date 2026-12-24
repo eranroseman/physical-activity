@@ -76,7 +76,7 @@ def commands(plugin: Path, workspace: Path):
 
     if (workspace / "coaching").exists() or call("status")["initialized"]:
         raise RuntimeError("The smoke check requires an empty workspace")
-    if not call("setup")["protected"]:
+    if not call("setup", record_id="new")["protected"]:
         raise RuntimeError("Expected a fresh, Git-excluded coaching record")
     return call
 
@@ -137,7 +137,8 @@ def smoke(home: Path, workspace: Path) -> None:
     walk = {"date": "2026-12-14", "type": "walk", "minutes": 20}
     saved = call("log", **walk)
     for name in SKILLS:
-        if call("status", skill=name) != {"initialized": True, "protected": True}:
+        status = call("status", skill=name)
+        if not (status["initialized"] and status["protected"] and status["state"] == "active"):
             raise RuntimeError(f"Saved record missing or unprotected from {name}")
     reopened = call("read", path=saved["path"])
     if reopened["entries"] != [{"kind": "completed", "id": saved["id"], **walk}]:

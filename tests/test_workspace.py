@@ -1,17 +1,44 @@
+import json
 import subprocess
 
 import pytest
 
 
+def test_record_id_rotates_only_on_lifecycle_changes(raw_call, root):
+    run = raw_call
+    assert run("status")["record_id"] == "new"
+    assert run("setup", record_id="f" * 32)["error"] == "conflict"
+    assert not (root / ".gitignore").exists()
+    old = run("setup", record_id="new")["record_id"]
+    assert run("setup", record_id=old)["record_id"] == old
+    (root / "coaching/profile.md").write_text("A note")
+    version = run("deletion_preview")["version"]
+    assert run("delete_record", record_id=old, version=version, confirmed=True)["remaining"] == []
+    closed = run("status")
+    assert closed["state"] == "revoked" and not closed["initialized"]
+    assert run("setup", record_id=old)["error"] == "conflict"
+    assert run("setup", record_id=closed["record_id"])["error"] == "unconfirmed"
+    new = run("setup", record_id=closed["record_id"], restart=True)["record_id"]
+    assert len({old, closed["record_id"], new}) == 3
+
+
 def test_first_save_protection(root, call):
-    assert not call("status")["initialized"]
+    assert call("status") == {
+        "initialized": False, "protected": False, "state": "new", "record_id": "new",
+    }
     assert not (root / "coaching").exists()
     assert not (root / ".gitignore").exists()
-    assert call("setup")["protected"] is True
+    setup = call("setup")
+    assert setup["protected"] is True
     assert call("setup")["created"] == []
-    assert call("status") == {"initialized": False, "protected": True}
+    assert call("status") == {
+        "initialized": False, "protected": True, "state": "active", "record_id": setup["record_id"],
+    }
 
     record = root / "coaching"
+    assert json.loads((record / ".physical-activity-state").read_text()) == {
+        "state": "active", "record_id": setup["record_id"],
+    }
     assert {p.name for p in record.iterdir() if p.is_dir()} == {
         "weeks", "reflections", "imports",
     }
@@ -89,11 +116,14 @@ def test_plain_folder(root, call, existing):
     (root / ".git").rename(root.parent / "saved-git")
     if existing is not None:
         (root / ".gitignore").write_bytes(existing)
-    assert call("setup")["protected"]
+    setup = call("setup")
+    assert setup["protected"]
     if existing == b"/coaching/\r\n":
         assert (root / ".gitignore").read_bytes() == existing
     assert not (root / ".git").exists()
-    assert call("status") == {"initialized": False, "protected": True}
+    assert call("status") == {
+        "initialized": False, "protected": True, "state": "active", "record_id": setup["record_id"],
+    }
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     for path in ("coaching/profile.md", "coaching/imports/input.csv"):
         subprocess.run(["git", "check-ignore", "-q", path], cwd=root, check=True)
@@ -148,3 +178,88 @@ def test_invalid_command_does_not_echo_fields(root, call):
     for op in ("setup", "unknown"):
         assert call(op, note="A private note") == {"error": "invalid_input"}
     assert not (root / ".gitignore").exists()
+
+
+def test_lifecycle_rejects_invalid_requests_before_setup(root, raw_call):
+    for request in ({}, {"record_id": None}, {"record_id": "bad"}, {"record_id": 1},
+                    {"record_id": "new", "restart": 1}, {"record_id": "new", "restart": "yes"}):
+        assert raw_call("setup", **request) == {"error": "invalid_input"}
+    assert not (root / ".gitignore").exists()
+    assert not (root / "coaching").exists()
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "directory", "invalid_json",
+                                 "invalid_state", "invalid_id", "extra", "duplicate"])
+def test_unsafe_state_is_never_replaced(root, record, call, kind):
+    marker = record / ".physical-activity-state"
+    outside = root.parent / "outside"
+    original = marker.read_bytes()
+    state = json.loads(original)
+    if kind in {"symlink", "hardlink"}:
+        marker.rename(outside)
+        if kind == "symlink":
+            marker.symlink_to(outside)
+        else:
+            marker.hardlink_to(outside)
+    elif kind == "directory":
+        marker.unlink()
+        marker.mkdir()
+    else:
+        corrupt = {
+            "invalid_json": b"private",
+            "invalid_state": json.dumps(state | {"state": "new"}).encode(),
+            "invalid_id": json.dumps(state | {"record_id": "new"}).encode(),
+            "extra": json.dumps(state | {"other": "note"}).encode(),
+            "duplicate": b'{"state":"revoked",' + original[1:],
+        }
+        marker.write_bytes(corrupt[kind])
+    before = marker.stat().st_ino
+    for command in ("status", "setup", "deletion_preview"):
+        assert call(command) == {"error": "unsafe_workspace"}
+    assert marker.stat().st_ino == before
+    if kind in {"symlink", "hardlink"}:
+        assert outside.read_bytes() == original
+    elif kind != "directory":
+        assert marker.read_bytes() == corrupt[kind]
+
+
+@pytest.mark.parametrize("name", ["profile.md", "imports/walk.csv", "imports/without_extension",
+                                  "weeks/.physical-activity-pending-abcd.tmp", "exports/coaching-" + "f" * 32 + ".zip"])
+def test_missing_state_cannot_adopt_personal_data(root, call, name):
+    path = root / "coaching" / name
+    path.parent.mkdir(parents=True)
+    content = "date,type,duration\n2026-12-14,walk,20\n"
+    path.write_text(content)
+    assert call("status") == {"error": "unsafe_workspace"}
+    assert call("setup") == {"error": "unsafe_workspace"}
+    assert path.read_text() == content
+    assert not (root / ".gitignore").exists()
+    assert not (root / "coaching/.physical-activity-state").exists()
+
+
+def test_writer_checks_identity_without_reading_private_contents(root, record, call, monkeypatch):
+    from pathlib import Path
+    import workspace
+
+    old = call("status")["record_id"]
+    note = record / "profile.md"
+    source = record / "imports/watch"
+    note.write_text("A note")
+    source.write_text("date,type,duration\n")
+    read = Path.open
+
+    def private(path, *args, **kwargs):
+        assert path not in {note, source}
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", private)
+    with workspace.locked(root):
+        workspace.require_active(root, old)
+    version = call("deletion_preview")["version"]
+    assert call("delete_record", version=version, confirmed=True)["remaining"] == []
+    closed = call("status")["record_id"]
+    with workspace.locked(root):
+        for record_id, reason in [(old, "conflict"), (closed, "unconfirmed")]:
+            with pytest.raises(workspace.RecordStateError) as error:
+                workspace.require_active(root, record_id)
+            assert error.value.response == {"error": reason}

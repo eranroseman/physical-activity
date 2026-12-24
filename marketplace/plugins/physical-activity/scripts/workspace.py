@@ -2,24 +2,36 @@
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+import csv
 from datetime import date
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 
 DIRECTORIES = ("coaching", "coaching/weeks", "coaching/reflections", "coaching/imports")
 RECORDS = ("profile.md", "goals.md", "preferences.md")
 WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 RULE = b"/coaching/"
+STATE_FILE = ".physical-activity-state"
+RECORD_ID = re.compile(r"[0-9a-f]{32}")
 PENDING = {"prefix": ".physical-activity-pending-", "suffix": ".tmp", "delete": False}
 _locked_root = ContextVar("locked_root", default=None)
 
 
 class UnsafeWorkspace(Exception):
     """The record cannot be safely accessed."""
+
+
+class RecordStateError(Exception):
+    def __init__(self, error: str):
+        self.response = {"error": error}
+        super().__init__(error)
 
 
 def managed_path(root: Path, relative: str | Path) -> Path:
@@ -114,7 +126,7 @@ def _protected(root: Path, *, install: bool = False) -> bool:
     # even when Git would allow an exception for a particular week's file.
     probes = [
         "coaching" if record.exists() else "coaching/",
-        "coaching/profile.md", "coaching/weeks/week.md",
+        f"coaching/{STATE_FILE}", "coaching/profile.md", "coaching/weeks/week.md",
         "coaching/reflections/note.md", "coaching/imports/activity.csv",
     ]
     ignored = _git(root, "check-ignore", "--", *probes)
@@ -128,18 +140,15 @@ def ensure_protected(root: Path) -> None:
 
 
 @contextmanager
-def locked(root: Path):
+def _root_lock(root: Path):
     """Serialize saves, inventory changes and batches on the workspace directory."""
     owner = (os.getpid(), root.resolve())
     if _locked_root.get() == owner:
-        # Batch writes already hold the lock. Recheck protection before each save.
-        ensure_protected(root)
         yield managed_path(root, "")
         return
     lock = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        ensure_protected(root)
         token = _locked_root.set(owner)
         try:
             yield managed_path(root, "")
@@ -147,6 +156,14 @@ def locked(root: Path):
             _locked_root.reset(token)
     finally:
         os.close(lock)
+
+
+@contextmanager
+def locked(root: Path):
+    """Recheck protection on nested saves as well as on entry."""
+    with _root_lock(root) as base:
+        ensure_protected(root)
+        yield base
 
 
 def week_paths(directory: Path):
@@ -179,21 +196,140 @@ def markdown_paths(base: Path):
     yield from week_paths(base / "weeks")
 
 
-def status(root: Path) -> dict:
-    protected = _protected(root)
-    record = root / "coaching"
-    initialized = any((record / name).read_text(encoding="utf-8-sig").strip()
-                      for name in markdown_paths(record))
-    return {"initialized": initialized, "protected": protected}
+IMPORT_REQUIRED = {"date", "type", "duration"}
+IMPORT_OPTIONAL = {"intensity", "start", "notes", "source_id"}
 
 
-def setup(root: Path) -> dict:
-    if not _protected(root, install=True):
+def import_header(reader) -> list[str] | None:
+    try:
+        header = [name.strip() for name in next(reader, [])]
+    except (csv.Error, UnicodeDecodeError):
+        return None
+    columns = set(header)
+    if len(columns) != len(header) or not IMPORT_REQUIRED <= columns <= IMPORT_REQUIRED | IMPORT_OPTIONAL:
+        return None
+    return header
+
+
+def _managed_import(path: Path) -> bool:
+    """Recognize raw imports even when the source omitted the CSV extension."""
+    if path.suffix.lower() == ".csv":
+        return True
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return import_header(csv.reader(stream, strict=True)) is not None
+
+
+def managed_paths(root: Path):
+    """Select personal files for deletion and detection of a lost state file."""
+    base = managed_path(root, "")
+    yield from markdown_paths(base)
+    # No cooperating writer can still be using these files under the lock.
+    for directory in (base, base / "weeks", base / "reflections", base / "exports"):
+        for path in directory.glob(PENDING["prefix"] + "?*" + PENDING["suffix"]):
+            if path.is_file():
+                yield str(path.relative_to(base))
+    for path in (base / "imports").rglob("*"):
+        name = str(path.relative_to(base))
+        target = managed_path(root, name)
+        if target.is_file() and _managed_import(target):
+            yield name
+    for path in (base / "exports").glob("coaching-*.zip"):
+        if re.fullmatch(r"coaching-[0-9a-f]{32}\.zip", path.name) and path.is_file():
+            yield f"exports/{path.name}"
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
         raise UnsafeWorkspace
-    created = []
-    for name in DIRECTORIES:
-        directory = root / name
-        if not directory.exists():
-            directory.mkdir()
-            created.append(name)
-    return {"protected": True, "created": created}
+    return fields
+
+
+def identity(root: Path) -> dict:
+    """Read only the marker for an existing record, after checking the tree."""
+    marker = managed_path(root, STATE_FILE)
+    if not marker.exists():
+        if any(managed_paths(root)):
+            raise UnsafeWorkspace
+        return {"state": "new", "record_id": "new"}
+    if not marker.is_file() or marker.stat().st_nlink != 1:
+        raise UnsafeWorkspace
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    except (ValueError, RecursionError) as exc:
+        raise UnsafeWorkspace from exc
+    if (not isinstance(data, dict) or data.keys() != {"state", "record_id"}
+            or data["state"] not in ("active", "revoked")
+            or not isinstance(data["record_id"], str) or not RECORD_ID.fullmatch(data["record_id"])):
+        raise UnsafeWorkspace
+    return data
+
+
+def require_record(root: Path, record_id: str) -> str:
+    if not isinstance(record_id, str) or (record_id != "new" and not RECORD_ID.fullmatch(record_id)):
+        raise ValueError
+    current = identity(root)
+    if record_id != current["record_id"]:
+        raise RecordStateError("conflict")
+    return current["state"]
+
+
+def require_active(root: Path, record_id: str) -> None:
+    if require_record(root, record_id) != "active":
+        raise RecordStateError("unconfirmed")
+
+
+def _rotate(root: Path, record_id: str, state: str) -> str:
+    marker = managed_path(root, STATE_FILE)
+    new_id = uuid4().hex
+    stream = NamedTemporaryFile(dir=marker.parent, prefix=STATE_FILE + "-", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(json.dumps({"record_id": new_id, "state": state}).encode())
+        ensure_protected(root)
+        require_record(root, record_id)
+        os.replace(temporary, marker)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return new_id
+
+
+def revoke(root: Path, record_id: str) -> None:
+    """Invalidate earlier requests before the first confirmed unlink."""
+    _rotate(root, record_id, "revoked")
+
+
+def _has_content(path: Path) -> bool:
+    with path.open(encoding="utf-8-sig") as stream:
+        return any(line.strip() for line in stream)
+
+
+def status(root: Path) -> dict:
+    with _root_lock(root) as base:
+        protected = _protected(root)
+        current = identity(root)
+        initialized = any(_has_content(base / name) for name in markdown_paths(base))
+        return {"initialized": initialized, "protected": protected, **current}
+
+
+def setup(root: Path, *, record_id: str, restart: bool = False) -> dict:
+    if type(restart) is not bool:
+        raise ValueError
+    with _root_lock(root):
+        protected = _protected(root)
+        state = require_record(root, record_id)
+        if state == "revoked" and not restart:
+            raise RecordStateError("unconfirmed")
+        if not protected and not _protected(root, install=True):
+            raise UnsafeWorkspace
+        created = []
+        for name in DIRECTORIES:
+            directory = root / name
+            if not directory.exists():
+                directory.mkdir()
+                created.append(name)
+        if state != "active":
+            record_id = _rotate(root, record_id, "active")
+        return {"protected": True, "created": created, "record_id": record_id}

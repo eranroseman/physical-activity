@@ -123,7 +123,7 @@ def promptfoo(session, directory, config):
 
 
 def seed(session):
-    session.call("setup")
+    session.call("setup", record_id="new")
     for section, fields in [("profile", {"motivation": "Time outside with friends"}),
                             ("preferences", {"activities": "Walking", "daily_reminders": False}),
                             ("goals", {"goal": "Join a weekend hike with friends"})]:
@@ -289,7 +289,7 @@ def start_short(session, start):
         call("log", date="2026-12-19", type="dance", minutes=25)
         write_csv(session, 10)
         return {}
-    call("setup")
+    call("setup", record_id="new")
     walk = dict(type="walk", intensity="moderate", minutes=30, schedule="evening")
     if start == "adjacent-weeks":
         call("log", date="2026-12-08", type="walk", minutes=20)

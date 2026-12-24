@@ -4,12 +4,10 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-import imports
 import progress
 import record
 import workspace
@@ -53,40 +51,28 @@ def export(root: Path) -> dict:
         return {"path": path, "files": files}
 
 
-def _inventory(root, base):
-    paths = list(workspace.markdown_paths(base))
-    # No cooperating writer can still be using these files under the lock.
-    for directory in (base, base / "weeks", base / "reflections", base / "exports"):
-        for path in directory.glob(workspace.PENDING["prefix"] + "?*" + workspace.PENDING["suffix"]):
-            if path.is_file():
-                paths.append(str(path.relative_to(base)))
-    for path in (base / "imports").rglob("*"):
-        name = str(path.relative_to(base))
-        target = workspace.managed_path(root, name)
-        if target.is_file() and imports.managed_import(target):
-            paths.append(name)
-    for path in (base / "exports").glob("coaching-*.zip"):
-        if re.fullmatch(r"coaching-[0-9a-f]{32}\.zip", path.name) and path.is_file():
-            paths.append(f"exports/{path.name}")
+def _inventory(root, record_id):
     digests = {name: sha256(workspace.managed_path(root, name).read_bytes()).hexdigest()
-               for name in sorted(paths)}
-    version = sha256(json.dumps(digests).encode()).hexdigest()
+               for name in sorted(workspace.managed_paths(root))}
+    version = sha256(json.dumps([record_id, digests]).encode()).hexdigest()
     return digests, version
 
 
 def deletion_preview(root: Path) -> dict:
-    with workspace.locked(root) as base:
-        digests, version = _inventory(root, base)
+    with workspace.locked(root):
+        digests, version = _inventory(root, workspace.identity(root)["record_id"])
         return {"paths": list(digests), "version": version}
 
 
-def delete_record(root: Path, *, version: str, confirmed: bool) -> dict:
-    if confirmed is not True:
-        return {"error": "unconfirmed"}
-    with workspace.locked(root) as base:
-        digests, current = _inventory(root, base)
+def delete_record(root: Path, *, record_id: str, version: str, confirmed: bool) -> dict:
+    with workspace.locked(root):
+        state = workspace.require_record(root, record_id)
+        if confirmed is not True or state == "new":
+            return {"error": "unconfirmed"}
+        digests, current = _inventory(root, record_id)
         if version != current:
             return {"error": "conflict"}
+        workspace.revoke(root, record_id)
         deleted = []
         for name, digest in digests.items():
             try:

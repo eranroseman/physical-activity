@@ -18,7 +18,7 @@ def root(tmp_path):
 
 
 @pytest.fixture
-def call(root):
+def raw_call(root):
     def run(op: str, **fields) -> dict:
         result = subprocess.run(
             [sys.executable, "-B", SCRIPTS / "activity.py", op],
@@ -29,6 +29,22 @@ def call(root):
         assert isinstance(response, dict)
         assert (result.returncode != 0) == ("error" in response), response
         return response
+
+    return run
+
+
+@pytest.fixture
+def call(raw_call):
+    record_id = "new"
+
+    def run(op: str, **fields) -> dict:
+        nonlocal record_id
+        if op in {"setup", "delete_record"}:
+            fields.setdefault("record_id", record_id)
+        result = raw_call(op, **fields)
+        if op == "setup" and "error" not in result:
+            record_id = result["record_id"]
+        return result
 
     return run
 

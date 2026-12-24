@@ -23,7 +23,9 @@ os.replace = lambda *_: os._exit(61)
 activity.main()
 """, scripts, operation], input=json.dumps(fields), text=True, cwd=root)
     assert interrupted.returncode == 61
-    abandoned, = [p for p in record.rglob("*") if p.is_file() and p != record / saved["path"]]
+    marker = record / ".physical-activity-state"
+    assert json.loads(marker.read_text()) == {"record_id": call("status")["record_id"], "state": "active"}
+    abandoned, = [p for p in record.rglob("*") if p.is_file() and p not in (record / saved["path"], marker)]
     if operation == "export":
         with ZipFile(abandoned) as z:
             assert b"By the river" in z.read(saved["path"])
@@ -99,7 +101,8 @@ def test_delete_scope(root, record, call):
     assert all(not (record / path).exists() for path in managed)
     assert all((record / path).read_text() == "keep" for path in keep)
     assert (root / "unrelated.txt").read_text() == "keep"
-    assert call("status") == {"protected": True, "initialized": False}
+    status = call("status")
+    assert status["protected"] and not status["initialized"] and status["state"] == "revoked"
 
 
 @pytest.mark.parametrize("filename", ["watch", "watch.txt"])
@@ -124,24 +127,43 @@ def test_delete_includes_import_by_header(record, call, filename):
     assert all((record / name).read_bytes() == data for name, data in keep.items())
 
 
-def test_delete_interrupted(root, record, call, monkeypatch):
+@pytest.mark.parametrize("retry", [True, False])
+def test_delete_interrupted(root, record, call, monkeypatch, retry):
     import archive
 
     for path in ("goals.md", "profile.md", "preferences.md"):
         (record / path).write_text("A note")
     preview = call("deletion_preview")
+    old = call("status")["record_id"]
     unlink = Path.unlink
 
     def fail_second(path):
+        assert json.loads((record / ".physical-activity-state").read_text())["state"] == "revoked"
         if path == record / "preferences.md":
             raise PermissionError
         unlink(path)
 
     monkeypatch.setattr(Path, "unlink", fail_second)
-    result = archive.delete_record(root, version=preview["version"], confirmed=True)
+    result = archive.delete_record(root, record_id=old, version=preview["version"], confirmed=True)
     assert result["error"] == "interrupted"
     assert result["deleted"] == ["goals.md"]
-    assert result["remaining"] == call("deletion_preview")["paths"] == ["preferences.md", "profile.md"]
+    closed = call("status")
+    assert closed["state"] == "revoked" and closed["record_id"] != old
+    assert closed["initialized"]
+    fresh = call("deletion_preview")
+    assert result["remaining"] == fresh["paths"] == ["preferences.md", "profile.md"]
+    if retry:
+        assert call("delete_record", record_id=closed["record_id"], version=fresh["version"],
+                    confirmed=True) == {"deleted": fresh["paths"], "remaining": []}
+        retried = call("status")
+        assert retried["state"] == "revoked" and retried["record_id"] != closed["record_id"]
+    else:
+        resumed = call("setup", record_id=closed["record_id"], restart=True)
+        assert resumed["record_id"] not in (old, closed["record_id"])
+        assert call("status")["state"] == "active"
+        assert call("deletion_preview")["paths"] == fresh["paths"]
+        assert all((record / name).read_text() == "A note" for name in fresh["paths"])
+    assert not (record / "goals.md").exists()
 
 
 def test_unrelated_markdown_preserved_after_deletion(record, call):
@@ -183,3 +205,45 @@ def test_archive_rechecks_protection(root, record, call, unsafe):
     assert call("delete_record", version=preview["version"], confirmed=True) == {"error": "unsafe_workspace"}
     assert not list(outside.iterdir())
     assert (record / "profile.md").read_text() == "A note"
+
+
+def test_deletion_consent_expires_when_identical_record_recreated(record, call, raw_call):
+    old = call("status")["record_id"]
+    path = record / "profile.md"
+    path.write_text("A note")
+    preview = call("deletion_preview")
+    request = {"version": preview["version"], "confirmed": True}
+    assert raw_call("delete_record", **request)["error"] == "invalid_input"
+    assert call("delete_record", record_id="bad", **request)["error"] == "invalid_input"
+    assert call("delete_record", **request)["deleted"] == ["profile.md"]
+    closed = call("status")["record_id"]
+    assert call("setup", record_id=closed, restart=1) == {"error": "invalid_input"}
+    current = call("setup", record_id=closed, restart=True)["record_id"]
+    path.write_text("A note")
+    assert call("delete_record", **request) == {"error": "conflict"}
+    fresh = call("deletion_preview")
+    assert call("delete_record", record_id=old, version=fresh["version"], confirmed=True) == {"error": "conflict"}
+    assert call("status")["record_id"] == current
+    assert path.read_text() == "A note"
+
+
+def test_failed_revocation_preserves_record(root, record, call, monkeypatch):
+    import os
+    import archive
+
+    note = record / "profile.md"
+    note.write_text("A note")
+    before = {p: p.read_bytes() for p in record.iterdir() if p.is_file()}
+    version = call("deletion_preview")["version"]
+    old = call("status")["record_id"]
+
+    def fail(source, target):
+        assert source.parent == target.parent == record
+        assert target.name == ".physical-activity-state"
+        raise OSError
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        archive.delete_record(root, record_id=old, version=version, confirmed=True)
+    assert {p: p.read_bytes() for p in record.iterdir() if p.is_file()} == before
+    assert call("status")["state"] == "active"
