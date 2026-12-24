@@ -12,7 +12,7 @@ log needs no interview.
 1. Use [the record commands](../../references/commands.md) from the person's
    workspace. Run `status`. If uninitialized, **tell them before saving** that
    editable Markdown stays under `coaching/` here, setup excludes it from Git,
-   and the configured AI provider processes what Codex receives, including
+   and the configured AI provider processes what they share here, including
    record details used in conversation. For a revoked record, follow the
    restart steps and obtain fresh agreement first. Pass the `record_id`
    from `status` to `setup`. Require `protected: true` and use the returned ID

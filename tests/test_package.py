@@ -50,6 +50,19 @@ def test_portable_log_skill():
     assert (skill_dir / "../../references/commands.md").is_file()
 
 
+def test_claude_catalog():
+    root = MARKETPLACE.parent
+    catalog = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+    entry, = catalog["plugins"]
+    assert f"{entry['name']}@{catalog['name']}" == smoke_install.PLUGIN_ID
+    plugin = root / entry["source"]
+    assert plugin.resolve() == MARKETPLACE / "plugins/physical-activity"
+    manifest = json.loads((plugin / "plugin.json").read_text())
+    assert entry["description"] == manifest["description"]
+    # The shared manifest is the only place that sets a version.
+    assert "version" not in entry
+
+
 def test_demo_is_reproducible(tmp_path, root, call):
     source = MARKETPLACE.parent / "examples/coaching"
 

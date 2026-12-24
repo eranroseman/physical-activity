@@ -1,10 +1,16 @@
 # Physical activity plugin design
 
-`physical-activity` is a personal Codex plugin. The person can talk to `coach` in ordinary language or invoke a focused skill directly. Both routes use the same [coaching method](coaching.md) and [domain vocabulary](../GLOSSARY.md).
+`physical-activity` is a personal plugin for Codex and Claude Code. The person can talk to `coach` in ordinary language or invoke a focused skill directly. Both routes use the same [coaching method](coaching.md) and [domain vocabulary](../GLOSSARY.md).
 
 ## Runtime and development dependencies
 
-The installed plugin uses Codex and the [shared Python scripts](adr/0004-shared-record-operations.md), which depend only on the standard library. Keep pytest, Promptfoo and their configuration outside the distributed plugin. Verify the packaged plugin can log an activity and report progress in a clean workspace without either development tool installed.
+The installed plugin uses its host (Codex or Claude Code) and the [shared Python scripts](adr/0004-shared-record-operations.md), which depend only on the standard library. Keep pytest, Promptfoo and their configuration outside the distributed plugin. Verify the packaged plugin can log an activity and report progress in a clean workspace without either development tool installed.
+
+## Hosts
+
+Codex and Claude Code install the same package. Each host reads its own catalog: `marketplace/.agents/plugins/marketplace.json` for Codex and `.claude-plugin/marketplace.json` at the repository root for Claude Code. The Claude Code catalog lives at the root so that the plugin can also be installed directly from GitHub. The package has one `plugin.json`, which holds the version. Instructions name a host only where its scheduler differs.
+
+The [live evaluations](../evals/README.md) run on Codex only, so conversations in Claude Code have no evaluation evidence yet.
 
 ## Skills
 
@@ -30,7 +36,7 @@ The references use original guidance on motivational interviewing, goal setting,
 
 ## The coaching record
 
-The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. Git exclusion takes effect before anything personal is saved. The person can review, correct, export and delete their record. The plugin adds no telemetry, external storage or fitness-service connections. Before the first save, even during a quick log, the coach explains local storage and how the configured AI provider processes information supplied to Codex.
+The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. Git exclusion takes effect before anything personal is saved. The person can review, correct, export and delete their record. The plugin adds no telemetry, external storage or fitness-service connections. Before the first save, even during a quick log, the coach explains local storage and how the configured AI provider processes information shared in the conversation.
 
 | Path under `coaching/` | Contents |
 | --- | --- |

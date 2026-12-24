@@ -1,0 +1,14 @@
+{
+  "name": "activity-local",
+  "description": "A personal physical activity coach.",
+  "owner": {
+    "name": "Eran Roseman"
+  },
+  "plugins": [
+    {
+      "name": "physical-activity",
+      "source": "./marketplace/plugins/physical-activity",
+      "description": "Keep a personal physical activity coaching record in your workspace."
+    }
+  ]
+}

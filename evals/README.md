@@ -19,7 +19,7 @@ personal Codex home.
 export ACTIVITY_EVAL_CODEX_HOME="$HOME/.codex-physical-activity-evals"
 CODEX_HOME="$ACTIVITY_EVAL_CODEX_HOME" codex login status
 npm ci --prefix evals
-python3 tests/smoke_install.py
+python3 tests/smoke_install.py codex
 python3 -m evals.run week45 --route coach
 python3 -m evals.run week45 --route focused
 ```

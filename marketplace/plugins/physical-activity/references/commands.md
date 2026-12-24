@@ -10,8 +10,8 @@ stdin and read one JSON object from stdout. Record paths are relative to
 
 Start new record work with `status`. Before the first save, even a quick log,
 explain that the editable Markdown stays in this workspace, setup excludes
-it from Git and the configured AI provider processes information sent to
-Codex. For a revoked record, follow [restart](#restart-after-deletion)
+it from Git and the configured AI provider processes information shared in
+this conversation. For a revoked record, follow [restart](#restart-after-deletion)
 even if `initialized` is true.
 
 Pass the `record_id` from `status` to `setup`. For a new workspace it is
@@ -252,7 +252,7 @@ CSV header, even without an extension or before import. Interrupted saves
 and exports can leave `.physical-activity-pending-*.tmp` files. The preview
 includes them in the record root, `weeks/`, `reflections/` and `exports/`.
 Explain that the command leaves unrelated files and Git exclusion
-in place. It cannot remove copies elsewhere, backups, Git history, Codex
+in place. It cannot remove copies elsewhere, backups, Git history,
 conversations, provider records or scheduled tasks.
 
 Only the person can authorize deleting those files. After explicit confirmation

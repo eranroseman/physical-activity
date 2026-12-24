@@ -1,8 +1,9 @@
 # Where your data goes
 
 Your coaching record stays on your computer, but coaching conversations
-don't. Codex sends your messages, and any record details used in the
-conversation, to the AI provider you configured. The plugin itself adds no
+don't. Codex or Claude Code sends your messages, and any record details used
+in the conversation, to the AI provider you configured. The app can also keep
+its own conversation history or memory outside your workspace. The plugin itself adds no
 telemetry, chat archive, external storage or fitness-service connection.
 
 ## What Git exclusion protects

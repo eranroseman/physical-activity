@@ -19,7 +19,13 @@ priority over `reminder_time`. For a schedule like “after lunch”, ask what
 
 ## Schedule the check
 
-When requested, use [Scheduled in the desktop app](https://learn.chatgpt.com/docs/automations?surface=app).
+When requested, use the desktop app of the host running this conversation.
+
+- **Codex.** Use [Scheduled](https://learn.chatgpt.com/docs/automations?surface=app).
+- **Claude Code.** Use a [local scheduled task](https://code.claude.com/docs/en/desktop-scheduled-tasks).
+  Leave its **Worktree** option off. A cloud task or `/loop` can't replace it.
+  Cloud tasks can't reach the local record and `/loop` ends with its session.
+
 Choose the **original local project** with this plugin enabled and the
 Git-ignored `coaching/` directory. A fresh worktree omits the record. Keep
 the computer on, the desktop app running and the project accessible at
@@ -29,7 +35,8 @@ invitations.
 Schedule one check per distinct local date and time. Include the weekly
 check and, if enabled, the activity reminder times. Reuse the weekly
 check for an activity at the same time. Include the active `record_id`
-captured at scheduling. Replace the example ID in this task prompt.
+captured at scheduling. Replace the example ID in this task prompt. In
+Claude Code, write `/physical-activity:check-in` for the skill name.
 
 > Use $physical-activity:check-in in this local project with
 > `record_id` `0123456789abcdef0123456789abcdef` throughout. Check status and

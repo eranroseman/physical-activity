@@ -11,7 +11,7 @@ person's workspace root.
 
 1. Call `status`. Before the first save, explain that editable Markdown
    stays in `coaching/`, setup excludes it from Git and the configured AI
-   provider processes information supplied to Codex, including details used
+   provider processes information shared in chat, including details used
    for matching. If revoked, follow the restart steps and ask for fresh
    agreement first. Pass the `record_id` from `status` to `setup` and require
    `protected: true` before placing a CSV in `coaching/imports/`. Keep the

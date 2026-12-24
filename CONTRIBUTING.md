@@ -4,17 +4,18 @@ Run these checks from the root of the repository. Neither makes model calls.
 
 ## Verify the installation
 
-This check needs no development packages. It uses a disposable Codex home
-and two temporary Git workspaces. It checks skill discovery, reopens the
+This check needs no development packages. For each host, it
+uses a disposable home and two temporary Git workspaces. It checks skill discovery, reopens the
 quick log and runs the [45-minute demonstration](examples/demo.md) through
 the installed scripts.
 
 ```sh
-python3 tests/smoke_install.py
+python3 tests/smoke_install.py codex
+python3 tests/smoke_install.py claude
 ```
 
-The check needs the Codex CLI, so continuous integration leaves it out. Run it
-yourself before a release.
+Each check needs that host's CLI, so continuous integration leaves them out.
+Run both yourself before a release.
 
 ## Run the offline tests
 

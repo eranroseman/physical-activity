@@ -21,9 +21,11 @@ demo="$(mktemp -d)" &&
   (cd "$demo" && printf '%s\n' '{"record_id":"new"}' | python3 -B "$script" setup) &&
   git -C "$demo" check-ignore -q -- coaching/profile.md &&
   cp -R examples/coaching/. "$demo/coaching/" &&
-  cd "$demo" &&
-  codex
+  cd "$demo"
 ```
+
+Start `codex` or `claude` there. In Claude Code, type `/` instead of `$`
+before each skill name.
 
 Use the dates below even if you're trying this on a different day. The
 scripted review uses Sunday, December 20, 2026 at 6 PM local time (UTC−06:00).
@@ -106,10 +108,11 @@ a CSV replay and a walk without a recorded duration.
 From the [repository root](../README.md#install-locally), run this command.
 
 ```sh
-python3 tests/smoke_install.py
+python3 tests/smoke_install.py codex
 ```
 
-The check installs the local plugin in a temporary Codex home. It tests
+For Claude Code, use `claude` instead of `codex`. The check installs the local
+plugin in a temporary home. It tests
 a 20-minute quick log in one new Git workspace, then runs Sam's week in
 another. It verifies Git exclusion before copying the fictional
 [profile](coaching/profile.md) and [preferences](coaching/preferences.md).

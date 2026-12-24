@@ -1,4 +1,4 @@
-# Physical activity coach for Codex
+# Physical activity coach for Codex and Claude Code
 
 Log a walk, plan a week or talk through a setback. Seven skills share one
 editable coaching record in your workspace. You can start with a
@@ -8,41 +8,60 @@ and habits. Diagnosis and treatment are outside its scope.
 
 ## Install locally
 
-Use a POSIX system with Python 3.10 or newer, Git and a Codex CLI that
-supports `codex plugin`. The scripts use the standard library, including
+Use a POSIX system with Python 3.10 or newer, Git, and either Codex or Claude
+Code with plugin support. The scripts use the standard library, including
 `fcntl` for file locking. Native Windows Python lacks `fcntl`. The installation
-check used Linux, Python 3.12, Git 2.43 and Codex CLI 0.175.0. For conversations,
-configure Codex with your chosen model provider and allow workspace writes.
+check used Linux, Python 3.12, Git 2.43, Codex CLI 0.175.0 and Claude Code
+2.1.310.
 
-Start at the root of a clean checkout of this repository. Codex remembers
-the marketplace path and copies files from it, including untracked files.
-Keep the checkout in place and use a separate private directory for coaching.
-The commands below register the local marketplace in your current Codex
-home and install the plugin from its absolute path.
+Start at the root of a clean checkout of this repository. Both hosts remember
+its path, so keep the checkout in place. Codex also copies untracked files
+from it.
+
+**Codex**
 
 ```sh
-marketplace="$(pwd -P)/marketplace"
-cd "$HOME"
-codex plugin marketplace add "$marketplace" --json
+codex plugin marketplace add "$(pwd -P)/marketplace" --json
 codex plugin add physical-activity@activity-local --json
 codex plugin list --json
 ```
 
 Look for `physical-activity@activity-local` with `installed` and `enabled`
-both true. Start a new Codex session in your private workspace. To create
-one from scratch, run the following once.
+both true. Configure Codex with your chosen model provider and allow
+workspace writes.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add "$(pwd -P)"
+claude plugin install physical-activity@activity-local
+claude plugin list
+```
+
+Look for `physical-activity@activity-local` with an enabled status. To install
+without a checkout, use `eranroseman/physical-activity` in place of
+`"$(pwd -P)"`. Claude Code can ask before it runs the plugin's Python script
+or edits `.gitignore`.
+
+## Open a private workspace
+
+Use a separate private directory for coaching. To create one, run the
+following once.
 
 ```sh
 mkdir -m 700 "$HOME/activity-journal" &&
   cd "$HOME/activity-journal" &&
-  git init -q &&
-  codex
+  git init -q
 ```
 
-Type `$physical-activity:` to find `coach`, `onboard`, `plan`, `log`,
-`check-in`, `progress` and `import`. Reopen the same workspace in future
-sessions. Use `$physical-activity:coach` for an open conversation or choose
-one of the focused skills.
+Start a new `codex` or `claude` session there, and reopen the same workspace
+in future sessions.
+
+Type `$physical-activity:` in Codex or `/physical-activity:` in Claude Code
+to find `coach`, `onboard`, `plan`, `log`, `check-in`, `progress` and `import`.
+Use `coach` for an open conversation or choose one of the focused skills.
+**Examples in these docs use the Codex form. In Claude Code, type `/` instead
+of `$`.**
 
 To check the package without a model call, see
 [Verify the installation](CONTRIBUTING.md#verify-the-installation).
@@ -50,7 +69,7 @@ To check the package without a model call, see
 ## Log a walk
 
 The plugin keeps editable Markdown locally in `coaching/`.
-**Your configured AI provider processes what Codex sends**, including
+**Your configured AI provider processes what the app sends**, including
 your messages and any record details used in the conversation.
 See [where your data goes](docs/privacy.md).
 

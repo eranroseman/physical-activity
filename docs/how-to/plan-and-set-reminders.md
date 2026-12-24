@@ -2,6 +2,7 @@
 
 Use this guide to agree on a weekly plan and receive check-in or activity
 reminders. It assumes the plugin is [installed](../../README.md#install-locally).
+In Claude Code, type `/` instead of `$` before a skill name.
 To practice with fictional data first, try the [example week](../../examples/demo.md).
 
 ## Plan and review a week
@@ -27,12 +28,16 @@ reminders off at any time.
 
 A saved preference alone schedules nothing. To receive notifications:
 
-1. In the Codex desktop app, open Scheduled and choose the **original local
-   project**. A fresh Git worktree omits the record.
+1. Open Scheduled in the Codex or Claude desktop app and choose the **original
+   local project**. A fresh Git worktree omits the record. In Claude, use the
+   Code tab, create a [local task](https://code.claude.com/docs/en/desktop-scheduled-tasks)
+   and leave Worktree off.
 2. Add one check per distinct time, using the
    [reminder prompt](../../marketplace/plugins/physical-activity/references/reminders.md#schedule-the-check).
-3. Verify the checks in the scheduler.
-4. Leave the app running with the project accessible and writable.
+3. Verify the checks in the scheduler. In Claude, select **Run now** once and
+   allow the script, so later runs don't stall on a permission prompt.
+4. Leave the computer awake and the app running, with the project accessible
+   and writable.
 
 Update or remove the checks when your plans or preferences change.
 

@@ -1,5 +1,6 @@
 """Check the installed skills, a quick log and the fictional coaching demo."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -48,6 +49,46 @@ def install(source: Path, home: Path) -> Path:
     if not plugin.is_relative_to(home) or plugin.is_relative_to(staged):
         raise RuntimeError("Expected a separate installed copy in the disposable home")
     return plugin
+
+
+def _claude(home: Path, *args) -> str:
+    result = subprocess.run(
+        ["claude", "plugin", *args], cwd=home, env={**os.environ, "CLAUDE_CONFIG_DIR": str(home)},
+        text=True, capture_output=True,
+    )
+    if result.returncode:
+        raise RuntimeError(result.stderr or result.stdout)
+    return result.stdout
+
+
+def install_claude(home: Path) -> Path:
+    """Install the repository's Claude Code catalog in a fresh home."""
+    home = home.resolve()
+    home.mkdir()
+    # Claude Code reads a local marketplace in place, so stage just the package.
+    staged = home / "marketplace-source"
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
+    for name in (".claude-plugin", "marketplace"):
+        shutil.copytree(SOURCE.parent / name, staged / name, ignore=ignore)
+    _claude(home, "validate", "--strict", str(staged))
+    _claude(home, "marketplace", "add", str(staged))
+    _claude(home, "install", PLUGIN_ID)
+    item, = json.loads(_claude(home, "list", "--json"))
+    if item["id"] != PLUGIN_ID or not item["enabled"]:
+        raise RuntimeError(f"{PLUGIN_ID} is not installed and enabled")
+    plugin = Path(item["installPath"]).resolve()
+    if not plugin.is_relative_to(home) or plugin.is_relative_to(staged):
+        raise RuntimeError("Expected a separate installed copy in the disposable home")
+    return plugin
+
+
+def discovered(host: str, home: Path, workspace: Path) -> set[str]:
+    """Ask the host which of the plugin's skills it found."""
+    if host == "claude":
+        listed = re.search(r"Skills \(\d+\) +(.+)", _claude(home, "details", PLUGIN_ID))
+        return set(listed[1].strip().split(", ")) if listed else set()
+    prompt = json.dumps(_codex(home, workspace, "debug", "prompt-input"))
+    return {name for name in SKILLS if f"physical-activity:{name}:" in prompt}
 
 
 def check_skills(plugin: Path) -> None:
@@ -120,8 +161,8 @@ def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
     return before, after
 
 
-def smoke(home: Path, workspace: Path) -> None:
-    plugin = install(SOURCE, home)
+def smoke(host: str, home: Path, workspace: Path) -> None:
+    plugin = install_claude(home) if host == "claude" else install(SOURCE, home)
     subprocess.run(["git", "init", "-q", workspace], check=True)
 
     def snapshot():
@@ -130,11 +171,9 @@ def smoke(home: Path, workspace: Path) -> None:
     before = snapshot()
     if any("__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"} for p in before):
         raise RuntimeError("The installed package contains Python bytecode")
-    prompt = json.dumps(_codex(home, workspace, "debug", "prompt-input"))
     check_skills(plugin)
-    for name in SKILLS:
-        if f"physical-activity:{name}:" not in prompt:
-            raise RuntimeError(f"Codex did not discover the installed {name} skill")
+    if missing := SKILLS - discovered(host, home, workspace):
+        raise RuntimeError(f"{host} did not discover the installed skills: {sorted(missing)}")
 
     call = commands(plugin, workspace)
     walk = {"date": "2026-12-14", "type": "walk", "minutes": 20}
@@ -160,9 +199,13 @@ def smoke(home: Path, workspace: Path) -> None:
         print(f"{label} substitution, {fulfilled}/3 fulfilled, 3 activities, 45 known minutes.")
     if snapshot() != before:
         raise RuntimeError("The installed package changed during use")
-    print(f"{PLUGIN_ID} enabled with seven skills. Reopened and summarized one 20-minute walk. Package unchanged.")
+    print(f"{PLUGIN_ID} enabled in {host} with seven skills. "
+          "Reopened and summarized one 20-minute walk. Package unchanged.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("host", choices=["codex", "claude"])
+    host = parser.parse_args().host
     with TemporaryDirectory() as temp:
-        smoke(Path(temp) / "codex home", Path(temp) / "activity workspace")
+        smoke(host, Path(temp) / f"{host} home", Path(temp) / "activity workspace")

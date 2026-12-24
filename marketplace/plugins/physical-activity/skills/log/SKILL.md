@@ -12,7 +12,7 @@ directory at the person's workspace root.
 1. Run `status`. If `initialized` is false, explain **before the first save**
    that the editable Markdown record lives under `coaching/` in this workspace,
    that setup excludes it from Git, and that the configured AI provider
-   processes information sent to Codex, including record details used in chat.
+   processes information shared in chat, including any record details used.
 2. If the record is revoked, follow the restart steps and get fresh
    agreement first. Pass the `record_id` from `status` to `setup`. Require
    `protected: true` and carry the returned ID through every write. On error,

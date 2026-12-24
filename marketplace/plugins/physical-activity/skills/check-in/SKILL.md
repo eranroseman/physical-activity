@@ -19,7 +19,7 @@ person's workspace root.
    can request a review at any time.
 2. Use `status`. Before a first save explain local Markdown under
    `coaching/`, Git exclusion and configured AI provider processing of
-   information sent to Codex. For a revoked record, follow the restart
+   information shared in chat. For a revoked record, follow the restart
    steps and get fresh agreement first. Pass the `record_id` from `status`
    to `setup`. Require `protected: true` and use its ID for review writes.
    Use the requested or invited Monday–Sunday week. With `read` on
