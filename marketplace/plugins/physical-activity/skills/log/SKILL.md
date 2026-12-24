@@ -1,6 +1,6 @@
 ---
 name: log
-description: Save a completed physical activity and any self-reflection the person shares, or correct an earlier entry. Use for quick reports like “I walked for 20 minutes today.”
+description: Log a completed physical activity, save any self-reflection the person shares, or correct an earlier entry. Use for quick reports like “I walked for 20 minutes today.”
 ---
 
 # Log a completed activity
@@ -17,7 +17,7 @@ directory at the person's workspace root.
    agreement first. Pass the `record_id` from `status` to `setup`. Require
    `protected: true` and carry the returned ID through every write. On error,
    explain what prevented the save. Never refresh a stale ID to replay it.
-3. Save each newly reported activity once right away with `log`. For a
+3. Use `log` once, right away, for each newly reported activity. For a
    correction to an existing entry, use `correct` as described below.
    Resolve relative dates locally. Ask only for missing essentials like
    an unclear date or activity. Keep unreported minutes `null`. Two distinct
@@ -37,15 +37,15 @@ When a plan may apply, use `week` to identify the active commitment and
 even if the person stopped early. Use the matching type and the default
 `attempt` basis for an ordinary attempt. When they report using the agreed
 fallback because its condition applied, use the fallback's type and its
-exact condition as `basis`. Save the actual minutes in both cases.
+exact condition as `basis`. Log the actual minutes in both cases.
 
-If uncertain, save separately. A `needs_decision` receipt means the report
-was saved separately. Clarify the existing skip or substitution before
+If uncertain, log it separately. A `needs_decision` receipt means the report
+was logged separately. Clarify the existing skip or substitution before
 changing it. After clarifying an attempt, use `decide` with `link`, both
 IDs and one `versions` map combining the active week's full map with the
 completed file's version from `read`. If a shared version differs, discard
 the proposal and reread both sources before asking again.
-If `outcomes.incompatible` flags a previous attempt, save the
+If `outcomes.incompatible` flags a previous attempt, log the
 new activity separately and clarify the old link first. A different
 activity needs a [substitution decision](../plan/SKILL.md).
 Leave unreported outcomes unknown. Never count a different activity for
@@ -69,4 +69,4 @@ duration alone leaves an attempt linked and settles its daily follow-up.
 For a self-reflection about an activity, call `reflect` once with the person's
 own words, local date and saved `activity_id`. For a weekly self-reflection,
 omit the activity ID. Keep the coach's reflections in the conversation.
-Acknowledge the returned text so they can correct it. If this fails, the successful activity save still stands.
+Acknowledge the returned text so they can correct it. If this fails, the logged activity still stands.

@@ -69,7 +69,7 @@ separately.
 Check the [three commitments](week/plan.json), then confirm that exact plan.
 The coach should save them in `coaching/weeks/2026-W51.md`.
 
-### Record what happened
+### Log what happened
 
 > $physical-activity:log On Monday the 14th I did the 10-minute indoor
 > fallback because it rained. On Wednesday the 16th I stopped after 10

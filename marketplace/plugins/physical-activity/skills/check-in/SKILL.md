@@ -25,7 +25,7 @@ person's workspace root.
    Use the requested or invited Monday–Sunday week. With `read` on
    `weeks/YYYY-Www.md`, resume from the saved review's `answers`.
 3. Handle explicit skips and substitution decisions through
-   [plan](../plan/SKILL.md). For “keep it separate” record the declined
+   [plan](../plan/SKILL.md). For “keep it separate” save the declined
    pairing with `decide`. Send the full `versions` map from `week` including
    the completed activity's file version from `read`. If the reads disagree,
    discard the proposal and reread both sources. Check `outcomes` on reopening

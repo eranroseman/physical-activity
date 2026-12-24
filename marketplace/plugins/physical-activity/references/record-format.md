@@ -80,7 +80,7 @@ For example, this entry in `reflections/2026-12-14.md` uses the optional
 ## Weekly plans
 
 A planned activity keeps its identifier and its place in the original
-weekly file. This example in `weeks/2026-W53.md` records an agreed move
+weekly file. This example in `weeks/2026-W53.md` shows an agreed move
 from Sunday to Monday. The walk is now active in `2027-W01`.
 
 ```markdown
@@ -117,12 +117,12 @@ to clear just `planned_id` and `basis` before linking another attempt.
 
 The original planned entry holds these optional decisions.
 
-* `skipped: true` records an explicit skip.
+* `skipped: true` marks an explicit skip.
 * `declined` is a JSON list of completed activity identifiers the person
   declined to count as substitutions for this commitment.
 * `activity_id` identifies the one existing completed activity accepted as a
   substitution. Accepting it removes that pairing from `declined`.
-* `activity_version` records a fingerprint of that activity's ID, date,
+* `activity_version` holds a fingerprint of that activity's ID, date,
   type, minutes, intensity and start time. Changing notes or attaching
   a CSV keeps the approval. If the fingerprint is missing or no longer
   matches, including after a manual edit, the outcome stays unknown and
@@ -135,7 +135,7 @@ The completed activity retains its own date, type and minutes.
 ## Imported activities
 
 Each completed activity can have a `provenance` bullet containing a JSON
-list. Each item records a `source`, optional `source_id`, a `fingerprint` of
+list. Each item has a `source`, optional `source_id`, a `fingerprint` of
 the normalized CSV fields and an `occurrence` number. Without a source ID,
 the number distinguishes identical rows in one export. For example, two
 confirmed walks can share a fingerprint with occurrences 1 and 2.
@@ -156,7 +156,7 @@ delivery in `reservations`. Turning off daily reminders clears their
 postponements and reservations. Weekly invitations keep their own status.
 
 A week can have one review. The `answers` object holds confirmed answers by
-topic. The `complete` flag records whether the person finished the check-in.
+topic. The `complete` flag shows whether the person finished the check-in.
 
 ```markdown
 ### Review [r-7a0f8e25-90e9-4250-b366-7fcabba01bb7]

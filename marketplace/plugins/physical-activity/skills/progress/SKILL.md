@@ -37,7 +37,7 @@ minutes with a shared scale and exact values.
   Respect declined pairs across conversations.
 - **Consistency** describes patterns in active days, duration and adherence.
   For four or twelve weeks, show `active_weeks` and `returns` after gaps
-  in recording. Avoid streaks and composite scores.
+  in the record. Avoid streaks and composite scores.
 
 Connect observations to the person's stated activity goal when useful.
 Let them explain what helped and ask before offering advice.

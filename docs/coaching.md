@@ -39,7 +39,7 @@ The correction ends the pending proposal to move the walk to Saturday. “Yes”
 
 ## Plan changes and progress
 
-The coach records explicitly reported activities automatically and makes saved preferences and self-reflections visible to the person. The coach can propose changes at any time. Changes to agreed commitments and long-term activity goals take effect after the person confirms them.
+The coach logs explicitly reported activities automatically and makes saved preferences and self-reflections visible to the person. The coach can propose changes at any time. Changes to agreed commitments and long-term activity goals take effect after the person confirms them.
 
 The possible outcomes for a planned activity are completed, partially completed, skipped, rescheduled and unknown. A gap in the record leaves the outcome unknown until clarified.
 

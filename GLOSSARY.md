@@ -25,7 +25,7 @@ The activities the person chooses for a particular week in pursuit of an activit
 _Avoid_: Activity goal, workout prescription
 
 **Planning history**:
-The weeks covered by the original weekly records, the latest agreed dates of planned activities and the dates of completed activities after corrections. A walk moved from week 52 to week 50 and back counts only toward week 52.
+The weeks covered by the original weekly files, the latest agreed dates of planned activities and the dates of completed activities after corrections. A walk moved from week 52 to week 50 and back counts only toward week 52.
 
 **Planned activity**:
 An activity the person intends to do as part of a weekly plan, such as a walk after lunch on Wednesday.
@@ -43,6 +43,10 @@ A coping plan that specifies an alternative activity for a particular barrier, s
 
 **Completed activity**:
 An activity the person actually did, whether or not it was in the weekly plan.
+
+**Log**:
+To save a completed activity to the coaching record, such as a walk the person just mentioned. A quick log is a request that ends once the activity is saved.
+_Avoid_: Record (as a verb)
 
 **Import match**:
 A possible link between an imported row and a completed activity already in the coaching record. Confirming the match means both describe the same activity.
@@ -64,7 +68,7 @@ _Avoid_: Total physical activity
 A question about what happened to a planned activity. Reporting a walk without its duration can settle that question, while correcting an accepted substitution can reopen it.
 
 **Total physical activity**:
-All physical activity the person did, including movement at work, household chores, active travel and leisure, whether planned or unplanned. The coach can summarize only what the person recorded.
+All physical activity the person did, including movement at work, household chores, active travel and leisure, whether planned or unplanned. The coach can summarize only the activities in the coaching record.
 
 **Consistency**:
 How regularly the person is active over time, including how they return after interruptions.

@@ -13,7 +13,7 @@ The installed plugin uses Codex and the [shared Python scripts](adr/0004-shared-
 | `coach` | “I keep meaning to go out after work, but I’m exhausted.” | Explore the situation and bring in a focused skill when useful. |
 | `onboard` | “Help me get started.” | Explore motivations, barriers and activity goals, then agree on a first weekly plan. |
 | `plan` | “Could we move my Wednesday walk?” | Propose or revise a weekly plan and confirm changes to commitments. |
-| `log` | “I went dancing yesterday and really enjoyed it.” | Record completed activities and self-reflections. |
+| `log` | “I went dancing yesterday and really enjoyed it.” | Log completed activities and save self-reflections. |
 | `check-in` | “How did this week go?” | Review the week together and agree on the next weekly plan. |
 | `progress` | “How does this month compare with last month?” | Present trends and personalized observations. |
 | `import` | “Here’s my activity CSV.” | Read documented CSV rows, identify duplicates and resolve uncertain matches with the person. |
@@ -30,7 +30,7 @@ The references use original guidance on motivational interviewing, goal setting,
 
 ## The coaching record
 
-The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. Git exclusion takes effect before the first personal record is created. The person can review, correct, export and delete their records. The plugin adds no telemetry, external storage or fitness-service connections. Before the first save, even during a quick log, the coach explains local storage and how the configured AI provider processes information supplied to Codex.
+The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. Git exclusion takes effect before anything personal is saved. The person can review, correct, export and delete their record. The plugin adds no telemetry, external storage or fitness-service connections. Before the first save, even during a quick log, the coach explains local storage and how the configured AI provider processes information supplied to Codex.
 
 | Path under `coaching/` | Contents |
 | --- | --- |
@@ -54,7 +54,7 @@ The [comparison of coaching plugins](research/similar-plugins.md) and [review of
 
 | Skills | Behavior | How to verify it |
 | --- | --- | --- |
-| `coach`, `log` | Save the reported activity before offering a missed review. If the person only wants to log, end after confirming the save. | Reopen after a gap. One walk is saved, with no forced interview or inferred skips. |
+| `coach`, `log` | Log the reported activity before offering a missed review. If the person only wants to log, end after confirming the save. | Reopen after a gap. One walk is logged, with no forced interview or inferred skips. |
 | `onboard` | Separate first-use privacy and workspace setup from the coaching interview. Create only missing files and resume from answered topics. | In a temporary Git repository, verify exclusion before writing personal data. Repeat setup after a manual edit and compare the profile byte for byte. |
 | `check-in` | Combine coincident reminders, remember a postponement and resume from confirmed answers. | Trigger both reminders, postpone the review and reopen the conversation. There is one invitation, no repeat before the agreed time and no plan change. |
 | `plan` | Show the observation behind one proposed change. Withdraw it if the person corrects the observation or declines. | After a correction, a bare “yes” cannot revive the old proposal even when the file version still matches. |

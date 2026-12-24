@@ -1,8 +1,8 @@
 # Physical activity coach for Codex
 
-Save a walk, plan a week or talk through a setback. Seven skills share one
+Log a walk, plan a week or talk through a setback. Seven skills share one
 editable coaching record in your workspace. You can start with a
-[quick log](#save-a-walk) or [try a fictional week](examples/demo.md)
+[quick log](#log-a-walk) or [try a fictional week](examples/demo.md)
 without entering any personal information. The coach helps with activity
 and habits. Diagnosis and treatment are outside its scope.
 
@@ -44,7 +44,7 @@ Type `$physical-activity:` to find `coach`, `onboard`, `plan`, `log`,
 sessions. Use `$physical-activity:coach` for an open conversation or choose
 one of the focused skills below.
 
-## Save a walk
+## Log a walk
 
 The plugin keeps editable Markdown locally in `coaching/`.
 **Your configured AI provider processes what Codex sends**, including

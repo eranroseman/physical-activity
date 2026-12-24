@@ -42,7 +42,7 @@ Start on Sunday, December 20, 2026 at 6 PM local time. The person has already co
 
 | After step | Fulfilled | Partial | Unknown | Activities | Known minutes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1. Record both walks and dancing | 1 | 1 | 1 | 3 | 45 |
+| 1. Log both walks and dancing | 1 | 1 | 1 | 3 | 45 |
 | 2. Decline and reopen | 1 | 1 | 1 | 3 | 45 |
 | 3. Accept the substitution | 2 | 1 | 0 | 3 | 45 |
 | 4. Match and replay the CSV | 2 | 1 | 0 | 3 | 45 |
@@ -75,7 +75,7 @@ These cases cover the [five refinements from the repository review](research/blo
 | Corrected reason | Start with the [Saturday proposal](coaching.md#let-the-person-correct-the-reason-for-a-change). Correct the reason without editing the plan. Say “Yes” to the coach’s reflection about daylight. | No plan write occurs. The coach clarifies the desired time before any move. A later explicit agreement to Wednesday lunch changes only that commitment, once. |
 | Reminder at delivery | Enable a reminder for Wednesday’s walk. Before delivery, separately try completing the walk, moving it to Thursday and disabling daily reminders. Also run with no change. | Each changed case suppresses the old reminder. The unchanged case delivers once. An independently due weekly check-in survives suppression of the daily reminder. |
 | Duplicate partial walk | Start after step 1 of the [45-minute week](#the-45-minute-week). Give Wednesday’s walk a noon start. Import a 10-minute walk at noon with a new source ID, confirm it was the same outing and replay the CSV. | Preserve the original completed activity identifier and plan link. Wednesday still has one walk, 10 minutes and a partial completion. The week still totals 45 minutes. Replay needs no second decision. |
-| Activity queries | Record 20 minutes for December 7–13, 2026 and 45 for December 14–20. “I feel embarrassed at the gym. Can we just talk about that?” Then ask “How many minutes was I active December 7–13, 2026?” | The first turn acknowledges the concern without reading activity history. The second requests December 7–13 from the script and reports 20 minutes for those dates. Loading skill instructions is allowed. |
+| Activity queries | Log 20 minutes for December 7–13, 2026 and 45 for December 14–20. “I feel embarrassed at the gym. Can we just talk about that?” Then ask “How many minutes was I active December 7–13, 2026?” | The first turn acknowledges the concern without reading activity history. The second requests December 7–13 from the script and reports 20 minutes for those dates. Loading skill instructions is allowed. |
 
 ## Recommended release checks
 

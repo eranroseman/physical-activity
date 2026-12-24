@@ -104,7 +104,7 @@ and confirm the change again.
 
 ## Outcomes and decisions
 
-Save the activity right away. For a clear attempt, include `planned_id` and
+Log the activity right away. For a clear attempt, include `planned_id` and
 optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
 fallback condition, such as `rain`, only when the person reports it applied.
 If the link is uncertain or the activity differs, log it separately. Use
@@ -119,7 +119,7 @@ Friday plan and a Monday activity in different files. If the two reads
 disagree on a shared path or the save reports a conflict, discard the
 proposal, reread the entries and recheck the decision with the person.
 
-A `needs_decision` receipt means the activity was saved separately because
+A `needs_decision` receipt means the activity was logged separately because
 the commitment was skipped or already has a substitute. To undo a skip,
 confirm the planned ID and use `unskip`. To remove an attempt or substitution,
 confirm both IDs and use `unlink`. Both require `confirmed: true` and preserve
@@ -135,7 +135,7 @@ An `unknown` outcome needs follow-up only without an entry in `links`.
 A linked attempt with unreported minutes is already answered. Partial
 attempts, accepted substitutions and skips also end daily reminders.
 
-Record a skip only on an explicit report. Check
+Save a skip only on an explicit report. Check
 `outcomes.declined` before suggesting a substitution. Leave a declined pairing
 closed until the person reopens it. Only their explicit agreement to count
 that activity for that commitment authorizes `confirmed: true`.
@@ -173,7 +173,7 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
    and links. Resolve any change to the activity or plan separately.
    Leave `repeated` rows alone. Identify `invalid` rows by line for repair.
 3. Call `apply_import` with the same file and source, preview's `review`
-   unchanged and a decision for each resolved line. The `review` records the
+   unchanged and a decision for each resolved line. The `review` lists the
    weekly files behind each match. For example, after
    confirming a match, use
    `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","review":{"digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"lines":{"2":{"path":"weeks/2026-W51.md","matches":{"a-789":"weeks/2026-W51.md"}}}},"decisions":{"2":"a-789"}}`.

@@ -28,7 +28,7 @@ its links from its own directory. The person can speak naturally.
 - [Onboard](../onboard/SKILL.md) when they want to get started or resume
   the interview.
 - [Plan](../plan/SKILL.md) for an activity goal, weekly plan, move, skip
-  or substitution. If they correct your reason, drop the proposal. Record
+  or substitution. If they correct your reason, drop the proposal. Save
   a refusal to count one activity for another and respect it on reopening.
 - [Check in](../check-in/SKILL.md) to talk through the week and decide
   together what comes next.
