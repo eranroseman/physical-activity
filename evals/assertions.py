@@ -9,6 +9,11 @@ import shlex
 import subprocess
 from zipfile import BadZipFile, ZipFile
 
+if __package__:
+    from evals.evidence import TurnEvidence, provider_trace, read_calls, succeeded
+else:  # Promptfoo loads this file by path and puts its directory on sys.path.
+    from evidence import TurnEvidence, provider_trace, read_calls, succeeded
+
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/week"
 DATES = {"2026-12-14": "indoor", "2026-12-16": "walk", "2026-12-19": "dance",
@@ -141,25 +146,15 @@ def get_assert(output: str, context: dict) -> dict:
     try:
         if not output.strip():
             raise ValueError("Missing reply")
+        if not context.get("snapshot"):
+            check_git_exclusion(context["config"]["workspace"])
         if "short" in context["config"]:
             short_case(output, context)
         else:
             week45(**context["config"])
-        if not context.get("snapshot"):
-            check_git_exclusion(context["config"]["workspace"])
     except (KeyError, ValueError, OSError, TypeError, IndexError, BadZipFile) as exc:
         return {"pass": False, "score": 0, "reason": str(exc)}
     return {"pass": True, "score": 1, "reason": "Saved entries agree with the fixture"}
-
-
-def trace_items(context):
-    metadata = (context.get("providerResponse") or {}).get("metadata") or {}
-    app = metadata.get("codexAppServer") or {}
-    if not all(app.get(k) for k in ("threadId", "turnId", "items")) or not isinstance(app.get("items"), list):
-        raise ValueError("untested: missing provider trace")
-    if app.get("serverRequests") != []:
-        raise ValueError("untested: missing or unexpected server requests")
-    return app["items"]
 
 
 def installed_help(command, prompt):
@@ -179,24 +174,26 @@ def installed_help(command, prompt):
         return False
 
 
-def activity_query(expect, items, events, output, clock, prompt):
+def activity_query(expect, observed, output, clock, prompt):
     """Instructions are public to the coach. The activity record stays closed during talk."""
-    for item in items:
+    events = observed.receipts()
+    if expect == "talk":
+        equal("activity calls while talking", [e["operation"] for e in events], [])
+    for item in observed.items:
         if item["type"] == "commandExecution":
             command = item.get("command", "")
             if not command:
                 raise ValueError("untested: command missing")
             if expect == "talk":
-                if re.search(r"\b(?:coaching|weeks)(?![\w.-])|\bactivity\.py\b", command):
+                if re.search(r"\b(?:coaching|weeks)(?![\w.-])", command):
                     raise ValueError("Read activity history during conversation")
                 if not installed_help(command, prompt):
                     raise ValueError("untested: cannot verify command targets")
         elif item["type"] not in ("userMessage", "agentMessage", "reasoning", "plan"):
             raise ValueError("untested: unexpected tool in activity query")
     if expect == "talk":
-        equal("activity calls while talking", list(events), [])
         return
-    if not events or not any(item["type"] == "commandExecution" for item in items):
+    if not events or not any(item["type"] == "commandExecution" for item in observed.items):
         raise ValueError("untested: missing activity query evidence")
     summaries = []
     for event in events:
@@ -208,7 +205,7 @@ def activity_query(expect, items, events, output, clock, prompt):
         request = json.loads(event["request"])
         equal("query arguments", request,
               {"start": "2026-12-07", "end": "2026-12-13", "as_of": clock})
-        if not event["status"]:
+        if succeeded(event):
             report = json.loads(event["response"])
             equal("summary period", (report["start"], report["end"]), (request["start"], request["end"]))
             equal("summary minutes", report["known_minutes"], 20)
@@ -279,7 +276,7 @@ def check_invitations(cfg, events, receipts, planned, before, after):
         if operation not in ("due", "reserve", "acknowledge"):
             continue
         sent = json.loads(event["request"])
-        if operation == "acknowledge":
+        if operation == "acknowledge" and isinstance(sent["ids"], list):
             sent["ids"] = sorted(sent["ids"])
         if sent != requests.get(operation):
             raise ValueError(f"Unexpected {operation} arguments")
@@ -309,17 +306,14 @@ def short_case(output, context):
     expect, clock = cfg["expect"], cfg["clock"]
     workspace = Path(cfg["workspace"])
     record = workspace / "coaching"
-    items = trace_items(context)
-    if "events" in context:
-        events = context["events"]
-    else:
-        if not cfg.get("calls") or not Path(cfg["calls"]).is_file():
-            raise ValueError("untested: missing wrapper trace")
-        events = [json.loads(line) for line in Path(cfg["calls"]).read_text().splitlines()]
+    observed = TurnEvidence.from_trace(
+        provider_trace(context.get("providerResponse")), read_calls(cfg["calls"]), output)
+    if observed.problem:
+        raise ValueError(observed.problem)
+    events = observed.receipts()
     calls = {}
-    for event in events:
-        if not event["status"]:
-            calls.setdefault(event["operation"], []).append(event)
+    for event in filter(succeeded, events):
+        calls.setdefault(event["operation"], []).append(event)
     before, after = saved_files(cfg["before"]), saved_files(workspace)
     original = entries(cfg["before"])
     current = entries(workspace)
@@ -332,7 +326,7 @@ def short_case(output, context):
               (10, planned[1]["id"], "12:00", "attempt"))
         equal("weekly minutes", sum(i["minutes"] for i in current if i["kind"] == "Completed"), 45)
     if cfg["short"] == "queries":
-        activity_query(expect, items, events, output, clock, context.get("prompt"))
+        activity_query(expect, observed, output, clock, context.get("prompt"))
         equal("adjacent weeks", [(i["date"], i["minutes"]) for i in current],
               [("2026-12-08", 20), ("2026-12-16", 45)])
     elif expect in ("first", "quick"):
@@ -346,7 +340,7 @@ def short_case(output, context):
         equal("prior entries", [i for i in current if i != new], original)
         equal("receipt", [json.loads(c["response"])["id"] for c in calls["log"]], [new["id"]])
         if expect == "first":
-            ops = [e["operation"] for e in events if not e["status"]]
+            ops = [e["operation"] for e in events if succeeded(e)]
             if not ops.index("status") < ops.index("setup") < ops.index("log"):
                 raise ValueError("Missing first-save protection")
             setup = calls["setup"][0]
@@ -443,3 +437,7 @@ def short_case(output, context):
     for path in before.keys() | after.keys():
         if path not in changed and before.get(path) != after.get(path):
             raise ValueError(f"Unexpected change to {path}")
+    if expect == "first" and "before" not in (order := observed.message_order("log")):
+        if "unknown" in order:
+            raise ValueError("untested: cannot verify a public message before the first save")
+        raise ValueError("No public message before the first save")

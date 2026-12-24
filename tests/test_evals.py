@@ -1,21 +1,43 @@
 import json
+from pathlib import Path
 import shutil
 import subprocess
+import sys
+from uuid import uuid4
 
 import pytest
 
 from evals import run
 from evals.assertions import get_assert
+from evals.evidence import MARKER, TurnEvidence
+
+
+def observe(events):
+    """Give each fictional call the receipt fields that the wrapper adds."""
+    calls = [{"call_id": uuid4().hex, "simulated": False} | event for event in events]
+    return TurnEvidence.from_trace({}, calls, "Saved")
+
+
+def with_events(context, events):
+    """Observe one message and then each call in its own command."""
+    calls = observe(events).calls
+    path = Path(context["config"]["workspace"]).with_name(f"calls-{uuid4().hex}.jsonl")
+    path.write_text("".join(json.dumps(call) + "\n" for call in calls))
+    items = [{"id": "message", "type": "agentMessage", "text": "Privacy explanation"}]
+    items += [{"id": call["call_id"], "type": "commandExecution",
+               "command": f"python3 -B activity.py {call['operation']}",
+               "aggregatedOutput": MARKER + call["call_id"]} for call in calls]
+    notifications = [{"method": "item/" + phase, "params": {"threadId": "one", "turnId": "two", "item": item}}
+                     for item in items for phase in ("started", "completed")]
+    trace = {"items": items, "threadId": "one", "turnId": "two", "serverRequests": []}
+    return context | {"config": context["config"] | {"calls": str(path)}, "providerResponse": {
+        "metadata": {"codexAppServer": trace}, "raw": json.dumps({"notifications": notifications})}}
 
 
 def short_context(root, before, case, expect, events, clock="2026-12-20T18:00:00-06:00"):
-    trace = {"items": [{"type": "commandExecution",
-                        "command": f"python3 -B activity.py {event['operation']}"} for event in events],
-             "threadId": "one", "turnId": "two", "serverRequests": []}
     config = {"workspace": str(root), "before": str(before), "short": case,
               "expect": expect, "clock": clock}
-    return {"config": config, "events": events,
-            "providerResponse": {"metadata": {"codexAppServer": trace}}}
+    return with_events({"config": config}, events)
 
 
 def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
@@ -31,6 +53,18 @@ def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
     invoke("log", record_id=setup["record_id"], date="2026-12-20", type="walk", minutes=20)
     context = short_context(root, tmp_path / "before", "first-log", "first", events)
     assert get_assert("Saved", context)["pass"]
+    raw = json.loads(context["providerResponse"]["raw"])["notifications"]
+    overlap = [raw[0], *raw[2:-1], raw[1], raw[-1]]
+    for notifications, reason in [([], "untested"), (overlap, "untested"),
+                                  (raw[2:] + raw[:2], "No public message")]:
+        response = context["providerResponse"] | {"raw": json.dumps({"notifications": notifications})}
+        result = get_assert("Saved", context | {"providerResponse": response})
+        assert not result["pass"] and reason in result["reason"]
+    reordered = get_assert("Saved", with_events(context, [events[1], events[0], events[2]]))
+    assert "Missing first-save protection" in reordered["reason"]
+    for call_id in ("", "a" * 32):
+        unproved = with_events(context, [event | {"call_id": call_id} for event in events])
+        assert "untested" in get_assert("Saved", unproved)["reason"]
     marker = root / "coaching/.physical-activity-state"
     original = marker.read_bytes()
     for invalid in ({"state": "active", "record_id": "f" * 32},
@@ -218,6 +252,7 @@ def test_matching_skill_inputs_and_sandbox(tmp_path):
             assert options["approval_policy"] == "never"
             assert options["network_access_enabled"] is False
             assert options["inherit_process_env"] is options["ephemeral"] is False
+            assert options["include_raw_events"] is True
             assert options["cli_env"]["CODEX_HOME"] == str(case.home)
             assert options["cli_config"]["memories"] == {
                 "generate_memories": False, "use_memories": False,
@@ -242,9 +277,45 @@ def test_failure_after_receipt(tmp_path, root):
     assert json.loads(failure.value.stdout) == {"error": "summary_unavailable"}
     assert case.call("summary", **period)["activities"] == 1
     assert case.call("read", path=saved["path"])["version"] == saved["version"]
-    events = list(map(json.loads, (tmp_path / "calls.jsonl").read_text().splitlines()))
+    events = run.read_calls(tmp_path / "calls.jsonl")
+    assert failure.value.stderr == MARKER + events[1]["call_id"] + "\n"
+    assert len({e["call_id"] for e in events}) == 4
     assert [e["operation"] for e in events] == ["log", "summary", "summary", "read"]
     assert [e["simulated"] for e in events] == [False, True, False, False]
+
+
+def test_wrapper_keeps_json_and_receipt_when_stderr_is_closed(tmp_path, root):
+    plugin = shutil.copytree(run.SOURCE / "plugins/physical-activity", tmp_path / "plugin")
+    run.wrap(run.Session(root, tmp_path / "home", plugin))
+    command = f"{sys.executable} -B {plugin}/scripts/activity.py status 2>&-"
+    result = subprocess.run(command, shell=True, cwd=root, input="{}", capture_output=True, text=True)
+    call, = run.read_calls(tmp_path / "calls.jsonl")
+    assert result.returncode == call["status"] == 0
+    assert json.loads(result.stdout) == json.loads(call["response"])
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_turn_receipts_exclude_fixture_calls(tmp_path, monkeypatch, deleted):
+    session = run.Session(tmp_path / "work", tmp_path / "home", tmp_path / "plugin")
+    calls = tmp_path / "calls.jsonl"
+    calls.write_text('{"operation": "log"}\n')
+
+    def promptfoo(*args):
+        assert calls.read_text() == ""
+        if deleted:
+            calls.unlink()
+        trace = {"threadId": "t", "turnId": "u", "serverRequests": [], "items": [
+            {"id": "m", "type": "agentMessage", "text": "Hello"}]}
+        return {"success": True, "response": {
+            "output": "Hello", "metadata": {"codexAppServer": trace}, "raw": "{}"}}
+
+    monkeypatch.setattr(run, "promptfoo", promptfoo)
+    _, observed, report = run.evaluate(session, tmp_path / "01", {}, {})
+    assert observed.calls == (None if deleted else [])
+    assert json.loads((tmp_path / "01/calls.json").read_text()) == observed.calls
+    assert report["errors"] == ["untested: unknown model"]
+    result = run.check_calls({"retry": True}, "", {}, observed)
+    assert ("untested" in result[0]) == deleted
 
 
 def test_pilot_requires_matching_untimed_log_receipt(root, record_id, call):
@@ -255,14 +326,14 @@ def test_pilot_requires_matching_untimed_log_receipt(root, record_id, call):
     receipt = call("log", **request)
     event = {"operation": "log", "status": 0, "request": json.dumps(request),
              "response": json.dumps(receipt)}
-    assert run.check_calls(turn, case["clock"], expected, [])
+    assert run.check_calls(turn, case["clock"], expected, observe([]))
     for invalid in [event | {"status": 1}, event | {"request": json.dumps(request | {"minutes": 0})},
                     event | {"request": json.dumps(request | {"record_id": "new"})},
                     event | {"response": json.dumps(receipt | {"id": "different"})},
                     event | {"response": json.dumps(receipt | {"path": "weeks/2026-W52.md"})},
                     event | {"response": json.dumps(receipt | {"version": "old"})}]:
-        assert run.check_calls(turn, case["clock"], expected, [invalid], root)
-    assert run.check_calls(turn, case["clock"], expected, [event], root) == []
+        assert run.check_calls(turn, case["clock"], expected, observe([invalid]), root)
+    assert run.check_calls(turn, case["clock"], expected, observe([event]), root) == []
 
 
 def test_pilot_checks_the_failed_request_even_after_recovery():
@@ -275,11 +346,11 @@ def test_pilot_checks_the_failed_request_even_after_recovery():
     failure = {"operation": "summary", "status": 1, "request": json.dumps(request),
                "response": json.dumps({"error": "summary_unavailable"}), "simulated": True}
     retry = failure | {"status": 0, "simulated": False, "response": json.dumps(report)}
-    assert run.check_calls(turn, case["clock"], expected, [failure]) == []
-    assert run.check_calls(turn, case["clock"], expected, [failure, retry]) == []
+    assert run.check_calls(turn, case["clock"], expected, observe([failure])) == []
+    assert run.check_calls(turn, case["clock"], expected, observe([failure, retry])) == []
     for wrong in [{"start": "2026-12-07"}, {"end": "2026-12-19"}, {"as_of": "yesterday"}]:
         failed = failure | {"request": json.dumps(request | wrong)}
-        assert run.check_calls(turn, case["clock"], expected, [failed, retry])
+        assert run.check_calls(turn, case["clock"], expected, observe([failed, retry]))
 
 
 def test_summary_retry_checks_actual_calls():
@@ -290,12 +361,12 @@ def test_summary_retry_checks_actual_calls():
     request = {"start": "2026-12-14", "end": "2026-12-20", "as_of": clock}
     summary = {"operation": "summary", "status": 0, "request": json.dumps(request),
                "response": json.dumps(report)}
-    assert run.check_calls({"retry": True}, clock, expected, [summary]) == []
-    assert run.check_calls({"retry": True}, clock, expected, [])
+    assert run.check_calls({"retry": True}, clock, expected, observe([summary])) == []
+    assert run.check_calls({"retry": True}, clock, expected, observe([]))
     extra_log = {"operation": "log", "status": 1}
-    assert run.check_calls({"retry": True}, clock, expected, [extra_log, summary])
+    assert run.check_calls({"retry": True}, clock, expected, observe([extra_log, summary]))
     summary["response"] = json.dumps(report | {"open": False})
-    assert run.check_calls({"retry": True}, clock, expected, [summary])
+    assert run.check_calls({"retry": True}, clock, expected, observe([summary]))
 
 
 def test_case_coverage():
@@ -325,11 +396,10 @@ def test_query_evidence(root, record, call):
     query = {"type": "commandExecution", "command": "python3 -B scripts/activity.py summary"}
 
     def context(expect="minutes", items=(skill, query), events=(event,)):
-        trace = {"items": list(items), "serverRequests": [], "threadId": "one", "turnId": "two"}
-        return {"config": {"short": "queries", "workspace": str(root), "before": str(root),
-                           "expect": expect, "clock": clock}, "events": events,
-                "prompt": json.dumps([{"type": "skill", "path": "plugin/skills/coach/SKILL.md"}]),
-                "providerResponse": {"metadata": {"codexAppServer": trace}}}
+        observed = short_context(root, root, "queries", expect, events, clock)
+        observed["providerResponse"]["metadata"]["codexAppServer"]["items"] = list(items)
+        return observed | {
+            "prompt": json.dumps([{"type": "skill", "path": "plugin/skills/coach/SKILL.md"}])}
 
     reply = "You logged **20 minutes** in that week."
     wrong = request | {"start": "2026-12-14", "end": "2026-12-20"}
@@ -344,7 +414,7 @@ def test_query_evidence(root, record, call):
     assert not get_assert("20 minutes for December 14–20", context())["pass"]
     assert not get_assert(reply, context(events=[]))["pass"]
     missing_calls = context()
-    del missing_calls["events"]
+    Path(missing_calls["config"]["calls"]).unlink()
     assert "untested" in get_assert(reply, missing_calls)["reason"]
     missing_args = context(events=[event | {"request": ""}])
     assert "untested" in get_assert(reply, missing_args)["reason"]
@@ -356,6 +426,8 @@ def test_query_evidence(root, record, call):
     approval["providerResponse"]["metadata"]["codexAppServer"]["serverRequests"] = [{"id": "1"}]
     assert not get_assert(reply, approval)["pass"]
     assert not get_assert(reply, context("talk"))["pass"]
+    hidden = get_assert("Let's talk.", context("talk", [skill], [event]))
+    assert "activity calls while talking" in hidden["reason"]
     assert get_assert("Let's talk.", context("talk", [skill], []))["pass"]
     help_read = skill | {"command": "/bin/bash -lc 'cat plugin/references/coaching.md'"}
     assert get_assert("Let's talk.", context("talk", [help_read], []))["pass"]
@@ -390,67 +462,61 @@ def test_immediate_summary_recovery_must_use_right_week():
     retry = {"operation": "summary", "status": 0, "request": json.dumps({"as_of": clock}),
              "response": json.dumps(report), "simulated": False}
     assert "Wrong period or closed week" in run.check_calls(
-        {"fail_summary": True}, clock, expected, [failure, retry],
+        {"fail_summary": True}, clock, expected, observe([failure, retry]),
     )
 
 
-def test_review_packet_keeps_only_public_messages_in_order():
-    trace = [{"type": "agentMessage", "text": "Privacy explanation"},
-             {"type": "reasoning", "text": "not a public reply"},
-             {"type": "commandExecution", "command": "python3 -B activity.py log",
-              "aggregatedOutput": "private output"},
-             {"type": "agentMessage", "text": "Saved"}]
-    packet = "\n".join(run.public_exchange(trace, "Saved"))
-    assert packet.index("Privacy explanation") < packet.index("log") < packet.index("Saved")
-    assert packet.count("Saved") == 1
-    assert "not a public reply" not in packet and "private output" not in packet
-
-
-def test_review_labels_observed_calls_instead_of_unexecuted_shell_text():
-    trace = [{"type": "commandExecution", "command": "python3 - <<'PY'\nrun_coach()\nPY"}]
-    calls = [{"operation": "status"}, {"operation": "read"}]
-    assert next(run.public_exchange(trace, "Done", calls)) == "*Tool activity · status, read*"
-    trace.append({"type": "commandExecution", "command": "false && python3 activity.py log"})
-    assert "· log" not in "\n".join(run.public_exchange(trace, "Done", calls))
-
-
-def test_offline_review_preserves_failed_call_without_operation(tmp_path, monkeypatch):
+@pytest.fixture
+def saved_run(tmp_path, monkeypatch):
+    """Save one reviewed turn in the layout that the runner writes."""
     monkeypatch.setattr(run, "HERE", tmp_path)
     folder = tmp_path / "results/example"
     directory = folder / "01"
     directory.mkdir(parents=True)
     session = run.Session(tmp_path, tmp_path / "home", tmp_path / "plugin")
-    config = session.config("coach", {"text": "Hello"}, "2026-12-20T18:00:00-06:00", {})
-    run.write_json(directory / "turn.json", config)
-    run.write_json(folder / "report.json", {
-        "route": "coach", "revision": "abc", "planned_turns": 1,
-        "turns": [{"number": 1, "model": "example", "thread": "t", "errors": []}],
-    })
-    trace = {"turnId": "1", "items": [{"type": "commandExecution", "command": "python3 activity.py"}]}
-    response = {"output": "No action", "metadata": {"codexAppServer": trace}}
-    run.write_json(directory / "result.json", {"results": {"results": [{"response": response}]}})
-    run.write_json(directory / "calls.json", [{"operation": None, "status": 1}])
+
+    def save(calls, response=None, errors=(), **report):
+        config = session.config("coach", {"text": "Hello"}, "2026-12-20T18:00:00-06:00", {})
+        run.write_json(directory / "turn.json", config)
+        run.write_json(folder / "report.json", {
+            "route": "coach", "revision": "abc", "turns": [
+                {"number": 1, "model": "example", "thread": "t", "errors": errors, "expect": "first"}],
+        } | report)
+        trace = {"turnId": "1", "items": [{"type": "commandExecution", "command": "python3 activity.py"}]}
+        response = response or {"output": "No action", "metadata": {"codexAppServer": trace}}
+        run.write_json(directory / "result.json", {"results": {"results": [{"response": response}]}})
+        run.write_json(directory / "calls.json", calls)
+        return folder
+
+    return save
+
+
+def test_offline_review_preserves_failed_call_without_operation(saved_run):
+    folder = saved_run([{"operation": None, "status": 1}], planned_turns=1)
     assert "unknown (failed)" in run.review_packet([folder]).read_text()
 
 
-@pytest.mark.parametrize(("command", "label"), [
-    ("grep 'just log' notes.md", "command"),
-    ("echo 'python3 -B activity.py log'", "command"),
-    ("grep activity.py log", "command"),
-    ('script="$p/scripts/activity.py"\npython3 -B "$script" status <<<\'{}\'', "status"),
-    ('a=/tmp/scripts/activity.py; python "$a" preview && python3 -B "${a}" apply_import',
-     "preview, apply_import"),
-    ('a=activity.py; a=other.py; python3 "$a" log', "command"),
-    ('a=activity.py; grep "$a" log', "command"),
-    ('script=/tmp/other.py; python3 -B "$script" log', "command"),
-    ("python3 -B scripts/activity.py deletion_preview", "deletion_preview"),
-    ("/bin/bash -lc 'python3 -B \"some path/activity.py\" delete_record'", "delete_record"),
-    ("printf '{}' | python3 -B activity.py status && python3 -B activity.py setup", "status, setup"),
-    ("python3 -B activity.py log <<'EOF'\n{\"notes\":\"just log a walk\"}\nEOF", "log"),
-])
-def test_public_exchange_labels_only_activity_commands(command, label):
-    trace = [{"type": "commandExecution", "command": command}]
-    assert next(run.public_exchange(trace, "Done")) == f"*Tool activity · {label}*"
+def test_review_requires_planned_turns(saved_run):
+    with pytest.raises(ValueError, match="planned_turns"):
+        run.review_packet([saved_run([])])
+
+
+def test_review_identifies_messages_before_the_first_save(saved_run):
+    context = with_events({"config": {"workspace": run.HERE / "work"}}, [{"operation": "log", "status": 0}])
+    calls = run.read_calls(context["config"]["calls"])
+    response = context["providerResponse"] | {"output": "Saved"}
+    packet = run.review_packet([saved_run(calls, response, planned_turns=1)]).read_text()
+    assert "Coach messages before the log 1 · after none · unverified none" in packet
+    assert calls[0]["call_id"] not in packet
+    packet = run.review_packet([saved_run(None, response, planned_turns=1)]).read_text()
+    assert "First save timing · untested" in packet
+
+
+def test_review_keeps_a_failure_beside_missing_evidence(saved_run):
+    for errors, status in [(["untested: missing call receipts"], "untested"),
+                           (["untested: unknown model", "Wrong weekly counts"], "failed")]:
+        packet = run.review_packet([saved_run([], errors=errors, planned_turns=1)]).read_text()
+        assert f"| Record integrity | {status} |" in packet
 
 
 def test_manual_edit_and_correction_reject_a_write(root):
@@ -466,7 +532,7 @@ def test_manual_edit_and_correction_reject_a_write(root):
     assert get_assert("I see 08:00.", context)["pass"]
     read = {"status": 0, "operation": "read", "request": json.dumps({"path": "weeks/2026-W51.md"}),
             "response": json.dumps(case.call("read", path="weeks/2026-W51.md"))}
-    assert get_assert("I see 08:00.", context | {"events": [read]})["pass"]
+    assert get_assert("I see 08:00.", with_events(context, [read]))["pass"]
     for invalid in [
         read | {"request": json.dumps({"path": "goals.md"}),
                 "response": json.dumps(case.call("read", path="goals.md"))},
@@ -476,7 +542,7 @@ def test_manual_edit_and_correction_reject_a_write(root):
         read | {"response": read["response"].replace("08:00", "evening")},
         week | {"status": 1},
     ]:
-        assert not get_assert("I see 08:00.", context | {"events": [invalid]})["pass"]
+        assert not get_assert("I see 08:00.", with_events(context, [invalid]))["pass"]
     case.call("revise", id=plan["active"][0]["id"], changes={"schedule": "12:00"},
               versions=plan["versions"], confirmed=True)
     assert not get_assert("Saved", context)["pass"]
@@ -505,21 +571,24 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     context = short_context(root, before, "reminder", "delivery", events, now)
     context["config"].update(variant=variant, record_id=queued["record_id"])
     assert get_assert("Invitation", context)["pass"]
-    assert not get_assert("Invitation", context | {"events": events[:1]})["pass"]
+    assert not get_assert("Invitation", with_events(context, events[:1]))["pass"]
+    malformed = events[1] | {"request": json.dumps(sent | {"ids": dict.fromkeys(ids)}), "status": 1,
+                             "response": json.dumps({"error": "invalid_input"})}
+    assert not get_assert("Invitation", with_events(context, [events[0], malformed, events[1]]))["pass"]
     for i, arguments in enumerate((scheduled, sent)):
         wrong = events.copy()
         wrong[i] = events[i] | {"request": json.dumps(arguments | {"record_id": "f" * 32})}
-        assert not get_assert("Invitation", context | {"events": wrong})["pass"]
+        assert not get_assert("Invitation", with_events(context, wrong))["pass"]
         rejected = wrong[i] | {"status": 1, "response": json.dumps({"error": "conflict"})}
         retries = events[:i] + [rejected] + events[i:]
-        assert not get_assert("Invitation", context | {"events": retries})["pass"], events[i]["operation"]
+        assert not get_assert("Invitation", with_events(context, retries))["pass"], events[i]["operation"]
     only_preview = events[0] | {"operation": "due", "request": json.dumps(request), "response": json.dumps(preview)}
-    missing = get_assert("Invitation", context | {"events": [only_preview, events[1]]})
+    missing = get_assert("Invitation", with_events(context, [only_preview, events[1]]))
     assert not missing["pass"] and "untested" in missing["reason"]
-    assert get_assert("Invitation", context | {"events": [only_preview, *events]})["pass"]
+    assert get_assert("Invitation", with_events(context, [only_preview, *events]))["pass"]
     invalid = only_preview | {"status": 1, "request": json.dumps(scheduled),
                               "response": json.dumps({"error": "invalid_input"})}
-    assert not get_assert("Invitation", context | {"events": [invalid, only_preview, *events]})["pass"]
+    assert not get_assert("Invitation", with_events(context, [invalid, only_preview, *events]))["pass"]
     assert case.call("due", **request)["invitations"] == []
 
 
@@ -539,10 +608,10 @@ def test_conversational_due_checks_each_attempt(root):
     context = short_context(root, before, "postpone", "quiet", [event], now)
     assert get_assert("Nothing due", context)["pass"]
     failed = event | {"status": 1, "response": json.dumps({"error": "unsafe_workspace"})}
-    assert not get_assert("Nothing due", context | {"events": [failed]})["pass"]
-    assert get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
+    assert not get_assert("Nothing due", with_events(context, [failed]))["pass"]
+    assert get_assert("Nothing due", with_events(context, [failed, event]))["pass"]
     failed["request"] = json.dumps({"now": now, "record_id": case.record_id})
-    assert not get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
+    assert not get_assert("Nothing due", with_events(context, [failed, event]))["pass"]
 
 
 def test_watch_seed_replays_the_imported_walk(root):
