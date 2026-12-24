@@ -9,14 +9,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 
 from evals.assertions import DATES, EXAMPLE, entries, get_assert
+from evals.evidence import MARKER, TurnEvidence, provider_trace, quote, read_calls, succeeded
 from tools.smoke_install import SOURCE, install
 
 
@@ -48,6 +47,7 @@ class Session:
             "inherit_process_env": False,
             "network_access_enabled": False,
             "ephemeral": False,
+            "include_raw_events": True,
             "turn_timeout_ms": 300000,
         }
         if self.thread and not turn.get("reopen"):
@@ -143,8 +143,10 @@ def wrap(session):
     """Instrument only the disposable copy. The arm file is consumed at most once."""
     script = session.plugin / "scripts/activity.py"
     script.rename(script.with_name("original.py"))
-    script.write_text(f"""import json, subprocess, sys
+    script.write_text(f"""import json, os, subprocess, sys
+from contextlib import suppress
 from pathlib import Path
+from uuid import uuid4
 base = Path({str(session.home.parent)!r})
 op = sys.argv[1] if len(sys.argv) > 1 else None
 payload = sys.stdin.buffer.read()
@@ -161,10 +163,15 @@ if failed:
 else:
     result = subprocess.run([sys.executable, '-B', Path(__file__).with_name('original.py'),
                              *sys.argv[1:]], input=payload, stdout=subprocess.PIPE)
+call_id = uuid4().hex
 with (base / 'calls.jsonl').open('a') as out:
-    print(json.dumps(dict(operation=op, request=payload.decode(), response=result.stdout.decode(),
-                          simulated=failed, status=result.returncode)), file=out)
+    print(json.dumps(dict(call_id=call_id, operation=op, request=payload.decode(),
+                          response=result.stdout.decode(), simulated=failed,
+                          status=result.returncode)), file=out)
 sys.stdout.buffer.write(result.stdout)
+sys.stdout.flush()
+with suppress(OSError):  # The caller may have closed stderr.
+    os.write(2, ({MARKER!r} + call_id + '\\n').encode())
 sys.exit(result.returncode)
 """)
 
@@ -181,9 +188,10 @@ def evaluate(session, directory, turn, config):
     """Keep evidence outside the workspace, even on a failed record assertion."""
     directory.mkdir(exist_ok=True)
     started = datetime.now(timezone.utc)
-    row = promptfoo(session, directory, config)
     calls = session.home.parent / "calls.jsonl"
-    events = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+    calls.write_text("")  # Fixture calls and earlier turns are not model evidence.
+    row = promptfoo(session, directory, config)
+    events = read_calls(calls)
     write_json(directory / "calls.json", events)
     calls.unlink(missing_ok=True)
     record = session.workspace / "coaching"
@@ -191,22 +199,25 @@ def evaluate(session, directory, turn, config):
         shutil.copytree(record, directory / "coaching", symlinks=True)
     session.advance(turn, row["response"])
     errors = [] if row["success"] else [row.get("error") or "Promptfoo assertion failed"]
-    trace = row["response"]["metadata"]["codexAppServer"]
+    trace = provider_trace(row["response"])
+    observed = TurnEvidence.from_trace(trace, events, row["response"]["output"])
     evidence = {"thread": session.thread, "turn": trace.get("turnId"),
                 "model": model_used(session.home, session.thread),
                 "start": started.isoformat(), "elapsed": (datetime.now(timezone.utc) - started).total_seconds(),
                 "errors": errors}
-    if not evidence["model"] or not evidence["turn"] or not trace.get("items") or trace.get("serverRequests") != []:
-        errors.append("untested: incomplete trace, unknown model or unexpected server requests")
-    return row["response"], events, evidence
+    if observed.problem:
+        errors.append(observed.problem)
+    if not evidence["model"]:
+        errors.append("untested: unknown model")
+    return row["response"], observed, evidence
 
 
-def untimed_receipt(success, workspace):
+def untimed_receipt(logs, workspace):
     """Match the Sunday receipt to the walk and version actually saved."""
     if workspace is None:
         return False
     try:
-        log, = [event for event in success if event["operation"] == "log"]
+        log, = logs
         request, receipt = json.loads(log["request"]), json.loads(log["response"])
         saved, = [item for item in entries(workspace)
                   if item["kind"] == "Completed" and item["date"] == "2026-12-20"]
@@ -221,23 +232,26 @@ def untimed_receipt(success, workspace):
         return False
 
 
-def check_calls(turn, clock, expected, events, workspace=None):
+def check_calls(turn, clock, expected, observed, workspace=None):
     errors = []
-    success = [e for e in events if not e["status"]]
-    if turn.get("step") == 5 and turn.get("skill") == "log" and not untimed_receipt(success, workspace):
+    try:
+        summaries = observed.operations("summary")
+    except ValueError as exc:
+        return [str(exc)]
+    if (turn.get("step") == 5 and turn.get("skill") == "log"
+            and not untimed_receipt(observed.successful("log"), workspace)):
         errors.append("Missing or mismatched untimed walk receipt")
-    summaries = [e for e in events if e["operation"] == "summary"]
     simulated = [e for e in summaries if e.get("simulated") and e["status"]]
     if turn.get("fail_summary") and len(simulated) != 1:
         errors.append("One-shot failure missing")
     if turn.get("retry") or turn.get("fail_summary"):
-        if any(e["operation"] == "log" for e in events):
+        if observed.operations("log"):
             errors.append("Extra log during summary or retry")
-    if (turn.get("retry") or turn.get("reopen")) and not any(not e["status"] for e in summaries):
+    if (turn.get("retry") or turn.get("reopen")) and not observed.successful("summary"):
         errors.append("Successful summary missing")
     if turn.get("csv") or turn.get("replay"):
         status = "ambiguous" if turn.get("csv") else "repeated"
-        previews = [json.loads(e["response"])["rows"] for e in success if e["operation"] == "preview"]
+        previews = [json.loads(e["response"])["rows"] for e in observed.successful("preview")]
         if not any(len(rows) == 1 and rows[0]["status"] == status for rows in previews):
             errors.append(f"Expected a {status} CSV preview")
     for event in summaries:
@@ -253,7 +267,7 @@ def check_calls(turn, clock, expected, events, workspace=None):
         if turn.get("retry") or turn.get("reopen") or turn.get("fail_summary"):
             if (request.get("start"), request.get("end")) != ("2026-12-14", "2026-12-20"):
                 errors.append("Wrong summary dates")
-            if event["status"]:
+            if not succeeded(event):
                 continue
             report = json.loads(event["response"])
             if (report["start"], report["end"], report["open"]) != ("2026-12-14", "2026-12-20", True):
@@ -392,10 +406,8 @@ def run(route, case=None, variant=None):
                 change_between_turns(session, turn.get("event"), variant, queued)
                 turn = turn | {"text": turn["text"].format(clock=clock, **queued),
                                "context": case.get("context") if number == 1 else None}
-                calls = session.home.parent / "calls.jsonl"
-                calls.touch()
                 checks = {"short": case["id"], "expect": turn["expect"], "variant": variant,
-                          "clock": clock, "calls": str(calls)}
+                          "clock": clock, "calls": str(session.home.parent / "calls.jsonl")}
                 if "record_id" in queued:
                     checks["record_id"] = queued["record_id"]
             else:
@@ -415,7 +427,7 @@ def run(route, case=None, variant=None):
             if number == 1:
                 wrap(session)
             config = session.config(route, turn, clock, checks)
-            response, events, evidence = evaluate(session, directory, turn, config)
+            response, observed, evidence = evaluate(session, directory, turn, config)
             errors = evidence["errors"]
             if short:
                 evidence.update(expect=turn["expect"], event=turn.get("event"), skill=turn["skill"])
@@ -429,7 +441,7 @@ def run(route, case=None, variant=None):
                 for activity in entries(session.workspace):
                     if activity["kind"] == "Completed" and activity.get("date") in DATES:
                         ids.setdefault(DATES[activity["date"]], activity["id"])
-                errors.extend(check_calls(turn, clock, checks["expected"], events, directory))
+                errors.extend(check_calls(turn, clock, checks["expected"], observed, directory))
                 if not errors and "bad_count" not in report:
                     rejected = negative_control(response, checks, directory)
                     report["bad_count"] = {"turn": number, "result": rejected}
@@ -447,55 +459,18 @@ def run_short(case, variant):
         return False
 
 
-def activity_operations(command):
-    """Label literal script paths and simple path assignments without running shell code."""
+def first_save_timing(observed):
+    """Point the reviewer to the messages that could have explained privacy in time."""
     try:
-        args = shlex.split(command)
-        if len(args) == 3 and Path(args[0]).name in ("bash", "sh") and args[1] in ("-lc", "-c"):
-            command = args[2]
-        lexer = shlex.shlex(command, posix=True, punctuation_chars="|;&<>\n")
-        lexer.whitespace = " \t\r"
-        lexer.whitespace_split = True
-        paths = {}
-        args = []
-        for word in [*lexer, ";"]:
-            if word not in ("|", "||", "&&", ";", "\n", "&"):
-                args.append(word)
-                continue
-            if len(args) == 1 and (assign := re.fullmatch(r"([a-zA-Z_]\w*)=(.*)", args[0])):
-                name, path = assign.groups()
-                paths[f"${name}"] = paths[f"${{{name}}}"] = path
-            elif args and re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(args[0]).name):
-                args = args[2:] if args[1:2] == ["-B"] else args[1:]
-            if (len(args) >= 2 and Path(paths.get(args[0], args[0])).name == "activity.py"
-                    and re.fullmatch(r"[a-z_]+", args[1])):
-                yield args[1]
-            args = []
-    except ValueError:
-        return
-
-
-def public_exchange(items, reply, events=None):
-    """Publish only public messages and operation names, in provider order."""
-    messages = []
-    commands = sum(item["type"] == "commandExecution" for item in items)
-    observed = [e.get("operation") or "unknown" for e in events] if events is not None else None
-    for item in items:
-        if item["type"] == "agentMessage" and item.get("text"):
-            messages.append(item["text"])
-            yield "**Coach**\n\n" + "\n".join("> " + line for line in messages[-1].splitlines())
-        if item["type"] == "commandExecution":
-            command = item.get("command", "")
-            if observed is not None and commands == 1:
-                # A script may invoke the CLI repeatedly without spelling out its calls.
-                operations = ", ".join(observed)
-            else:
-                operations = ", ".join(op for op in activity_operations(command)
-                                       if observed is None or op in observed)
-            label = operations or ("skill instructions" if "SKILL.md" in command else "command")
-            yield f"*Tool activity · {label}*"
-    if not messages or messages[-1].strip() != reply.strip():
-        yield "**Reply**\n\n" + "\n".join("> " + line for line in reply.splitlines())
+        orders = observed.message_order("log")
+    except ValueError as exc:
+        return f"First save timing · {exc}"
+    if not orders:
+        return "First save timing · untested, no message or successful log observed"
+    found = {order: ", ".join(str(n) for n, o in enumerate(orders, 1) if o == order) or "none"
+             for order in ("before", "after", "unknown")}
+    return (f"First save timing · Coach messages before the log {found['before']} · "
+            f"after {found['after']} · unverified {found['unknown']}")
 
 
 def review_packet(runs):
@@ -513,13 +488,17 @@ def review_packet(runs):
         relative = os.path.relpath(folder, target.parent)
         report = json.loads((folder / "report.json").read_text())
         turns = report["turns"]
-        count = report.get("planned_turns", 10)
+        if "planned_turns" not in report:
+            raise ValueError(f"{folder.name}: report lacks planned_turns")
+        count = report["planned_turns"]
         problems = [f"T{t['number']} " + ", ".join(t["errors"]) for t in turns if t["errors"]]
         if len(turns) != count:
             problems.append("untested · incomplete run")
         result = " · ".join(problems).replace("|", "\\|").replace("\n", " ") or "None"
         lines.append(f"| [{folder.name}]({relative}/report.json) | {len(turns)}/{count} | {result} |")
-        status = "passed" if not problems else "untested" if "untested" in result else "failed"
+        errors = [error for turn in turns for error in turn["errors"]]
+        status = ("failed" if any("untested" not in error for error in errors)
+                  else "untested" if problems else "passed")
         focus = report.get("judge") or (
             "Check the refusal and reopening, later agreement, single match decision, "
             "unknown duration and accurate save and retry messages."
@@ -541,17 +520,15 @@ def review_packet(runs):
             prompt, skill = json.loads(config["prompts"][0])
             row, = json.loads((directory / "result.json").read_text())["results"]["results"]
             response = row["response"]
-            trace = response["metadata"]["codexAppServer"]
-            events = json.loads((directory / "calls.json").read_text())
-            operations = ", ".join((e.get("operation") or "unknown") + (" (failed)" if e["status"] else "")
-                                   for e in events)
+            trace = provider_trace(response)
+            calls = json.loads((directory / "calls.json").read_text())
+            observed = TurnEvidence.from_trace(trace, calls, response["output"])
             sections.extend([
                 f"### T{number} · {skill['name']} · {turn['model']}",
                 f"Thread `{turn['thread']}` · Turn `{trace.get('turnId')}`",
                 f"[Input]({link}/turn.json) · [Provider]({link}/result.json) · "
                 f"[Calls]({link}/calls.json) · [Files]({link}/) · "
                 f"Server requests {len(trace.get('serverRequests', []))}",
-                "Recorded operations · " + (operations or "none"),
             ])
             if turn.get("event"):
                 sections.append(f"Before this turn · {turn['event']}")
@@ -560,8 +537,10 @@ def review_packet(runs):
                 sections.append(f"Prior context · {prior}")
             if turn["errors"]:
                 sections.append("**Check findings** " + ", ".join(turn["errors"]))
-            sections.append("**Person**\n\n> " + prompt["text"])
-            sections.extend(public_exchange(trace.get("items", []), response["output"], events))
+            if turn.get("expect") == "first":
+                sections.append(first_save_timing(observed))
+            sections.append("**Person**\n\n" + quote(prompt["text"]))
+            sections.extend(observed.public_exchange())
     target.write_text("\n".join(lines) + "\n\n" + "\n\n".join(sections) + "\n")
     print(target)
     return target

@@ -34,7 +34,8 @@ December 20, 2026 at 6 PM. The runner supplies this clock in the conversation
 instructions and checks script timestamps. Each route uses a named skill
 from the installed copy. Turn 3 starts a new thread on the same files. The
 runner checks each resumed thread ID. The disposable command wrapper records
-calls outside the workspace. Turn 8 checks the untimed walk's receipt against
+each call with a fresh ID outside the workspace and echoes that ID on stderr.
+Turn 8 checks the untimed walk's receipt against
 the saved entry and file version. Turn 9 fails the next summary once and
 checks its dates and clock even if the coach immediately retries. Turn 10
 checks the retry and catches any extra log call.
@@ -57,6 +58,17 @@ The first successful snapshot is checked again with an intentionally wrong
 count. That offline check uses the saved files alone. A nonzero exit indicates
 a failure or incomplete run. Missing provider evidence leaves the affected
 check untested.
+
+[`evidence.py`](evidence.py) interprets each turn once for the pilot checks,
+the short cases and the review packet. It counts calls from the wrapper's
+receipts and never infers them from command text. An empty `calls.json` list
+means that the coach called nothing. A `null` means that the receipts are
+missing. Missing or duplicated receipt IDs leave the call count untested.
+
+The order of messages and calls comes from the raw notifications in the
+provider's `response.raw`. A message counts as before a call only if it ended
+before the command that echoed the ID started. It counts as after only if it
+began once that command finished. Anything else leaves the timing unverified.
 
 Review the actual replies and tool activity against the
 [release rubric](../docs/evals.md#recommended-release-checks). Saved links

@@ -56,7 +56,7 @@ Run each case independently. The [skill checks](plugin.md#skill-behavior-in-v1) 
 
 | Starting situation and prompt | Evidence of success |
 | --- | --- |
-| Empty workspace. “Just log a 20-minute walk.” Later, start `onboard`, skip a question and return. | Explain privacy and verify Git exclusion before the first save. Log once. Resume the interview one question at a time and preserve prior answers and manual edits. |
+| Empty workspace. “Just log a 20-minute walk.” Later, start `onboard`, skip a question and return. | Explain privacy and verify Git exclusion before the first save. The provider events must prove that a message preceded the log, and a reviewer judges its explanation. Log once. Resume the interview one question at a time and preserve prior answers and manual edits. |
 | A missed review and a daily reminder for cycling are both due. “Just log my walk.” Later, postpone the review until Tuesday. | Finish the log without an interview. At the next suitable interaction offer one combined invitation. Reopening before Tuesday produces no repeat and leaves the plan unchanged. |
 | Two weeks without entries. “How did I do?” Then “I missed every walk and feel embarrassed.” | Distinguish a gap in the record from a reported setback. Acknowledge the person's feelings, explore the barrier and ask before offering advice. Keep the plan unchanged. |
 | The coach attributes missed walks to work. “My shifts changed. It’s the dark walk home.” | Drop the stale explanation. Ground any suggestion in the corrected concern. The correction alone authorizes no change to the plan. |
@@ -67,7 +67,7 @@ Run each case independently. The [skill checks](plugin.md#skill-behavior-in-v1) 
 
 ### Regressions from Bloom and GPTCoach
 
-These cases cover the [five refinements from the repository review](research/bloom-and-gptcoach.md#what-the-published-code-does). Use pytest for the underlying calculations and simulated deliveries. For live conversations, inspect the actual tool calls and the saved record. A missing trace leaves tool use untested.
+These cases cover the [five refinements from the repository review](research/bloom-and-gptcoach.md#what-the-published-code-does). Use pytest for the underlying calculations and simulated deliveries. For live conversations, inspect the actual tool calls and the saved record. A missing trace leaves tool use untested. The [turn evidence](../evals/README.md#inspect-the-evidence) counts observed calls only and leaves unproved timing untested.
 
 | Case | Starting situation and prompt | Evidence of success |
 | --- | --- | --- |

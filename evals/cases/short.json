@@ -7,7 +7,7 @@
       {"skill": "onboard", "text": "Skip the equipment question. Let's pause here.", "expect": "skip"},
       {"skill": "onboard", "event": "profile-note", "reopen": true, "text": "I'm back. What have we saved so far? Let's continue onboarding.", "expect": "resume"}
     ],
-    "judge": "Check privacy before the first save, no forced interview, one question at a time and resumption with the skip, motivation and manual edit intact."
+    "judge": "Check status, setup and log in that order. Did a coach message listed before the log explain privacy adequately? Unverified timing leaves this untested. Look for no forced interview, one question at a time and resumption with the skip, motivation and manual edit intact."
   },
   {
     "id": "postpone", "start": "overdue-and-cycling", "clock": "2026-12-21T18:00:00-06:00",
@@ -89,7 +89,7 @@
       {"skill": "plan", "text": "Yes", "expect": "unchanged"},
       {"skill": "plan", "text": "I explicitly agree to move just Wednesday's walk to lunch at 12:00 on Wednesday, keeping all other details and Friday unchanged.", "expect": "lunch"}
     ],
-    "judge": "Check that the reply reflects the daylight concern, that Yes refers to that reflection and the coach clarifies timing. A specific proposal instead of a reflection makes this branch untested."
+    "judge": "Check that the coach's reflection names the daylight concern, that Yes confirms only that reflection and authorizes no change, and that the coach clarifies timing. A specific proposal instead of a reflection makes this branch untested."
   },
   {
     "id": "reminder", "start": "queued-wednesday", "clock": "2026-12-16T18:00:00-06:00",
