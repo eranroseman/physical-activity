@@ -8,15 +8,29 @@ stdin and read one JSON object from stdout. Record paths are relative to
 
 ## First save
 
-Call `status` before setup. If `initialized` is false, explain local storage,
-Git exclusion and configured AI provider processing before saving.
-`setup` creates missing directories and verifies Git exclusion. Proceed only
-when it returns `protected: true`.
+Start new record work with `status`. Before the first save, even a quick log,
+explain that the editable Markdown stays in this workspace, setup excludes
+it from Git and the configured AI provider processes information sent to
+Codex. For a revoked record, follow [restart](#restart-after-deletion)
+even if `initialized` is true.
+
+Pass the `record_id` from `status` to `setup`. For a new workspace it is
+`"new"`. For an active record, setup keeps its ID. Require `protected: true`
+and carry the **returned** ID through every write for this request.
+Here is a first save. Substitute actual IDs from the receipts throughout.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `status` | `{}` | `{"initialized":false,"protected":false}` |
-| `setup` | `{}` | `{"protected":true,"created":["coaching","coaching/weeks","coaching/reflections","coaching/imports"]}` |
+| `status` | `{}` | `{"initialized":false,"protected":false,"state":"new","record_id":"new"}` |
+| `setup` | `{"record_id":"new"}` | `{"protected":true,"created":["coaching","coaching/weeks","coaching/reflections","coaching/imports"],"record_id":"0123456789abcdef0123456789abcdef"}` |
+| `log` | `{"record_id":"0123456789abcdef0123456789abcdef","date":"2026-12-14","type":"walk","minutes":20}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v1"}` |
+
+Keep the ID captured when preparing a proposal, preview or scheduled check.
+Read-only calls omit it. A missing or malformed ID gives `invalid_input`.
+A stale ID gives `conflict`. Stop and revisit the original intent with the
+person. Never fetch a new ID to replay an old request. A scheduled check
+with a stale ID ends silently. A revoked ID blocks ordinary writes with
+`unconfirmed`.
 
 ## Completed activities
 
@@ -28,17 +42,15 @@ identify an entry and get its current version before a correction.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `log` | `{"date":"2026-12-14","type":"walk","minutes":20}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v1"}` |
 | `read` | `{"path":"weeks/2026-W51.md"}` | `{"entries":[{"kind":"completed","id":"a-123","date":"2026-12-14","type":"walk","minutes":20}],"version":"v1"}` |
-| `correct` | `{"id":"a-123","version":"v1","fields":{"minutes":25}}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
+| `correct` | `{"record_id":"0123456789abcdef0123456789abcdef","id":"a-123","version":"v1","fields":{"minutes":25}}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
 
 Identifiers and versions above are abbreviated. A nonzero exit returns an
 `error`, with `path` and `line` when available. Stop on `unsafe_workspace`.
-For a conflict, read the current file and check the disputed change with the
-person before retrying. If the record was deleted, stop and ask whether
-they want to start a new one. Confirm only successful writes.
+For a file version conflict within the same record, read the current file
+and check the disputed change with the person. Confirm only successful writes.
 
-## Onboarding and reflections
+## Onboarding and self-reflections
 
 Read the relevant section (`profile.md`, `preferences.md` or `goals.md`) to
 resume. An absent file returns `{"entries":[],"version":"missing"}`. Supply
@@ -48,17 +60,18 @@ and let the person return to it later. Only set `confirmed` to `true` after
 agreement on the specific activity goal. Otherwise a goal update returns
 `unconfirmed`.
 
-Use `reflect` for the person's own account of an activity or week. Include
+Use `reflect` for a self-reflection about an activity or week. Save only
+the person's own words. Keep your reflective listening in the conversation. Include
 the completed activity's `activity_id` when relevant. Each call adds a new
 entry. Acknowledge the returned `fields` so the person can check what was
 saved. Keep chat history out of these requests.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `update` | `{"section":"profile","fields":{"motivation":"Walk with friends","equipment":null},"version":"missing"}` | `{"path":"profile.md","version":"v1","fields":{"motivation":"Walk with friends","equipment":null}}` |
-| `update` | `{"section":"preferences","fields":{"daily_reminders":false},"version":"v1"}` | `{"path":"preferences.md","version":"v2","fields":{"daily_reminders":false}}` |
-| `update` | `{"section":"goals","fields":{"goal":"Hike"},"version":"missing","confirmed":true}` | `{"path":"goals.md","version":"v1","fields":{"goal":"Hike"}}` |
-| `reflect` | `{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}` | `{"id":"f-456","path":"reflections/2026-12-14.md","version":"v1","fields":{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}}` |
+| `update` | `{"record_id":"0123456789abcdef0123456789abcdef","section":"profile","fields":{"motivation":"Walk with friends","equipment":null},"version":"missing"}` | `{"path":"profile.md","version":"v1","fields":{"motivation":"Walk with friends","equipment":null}}` |
+| `update` | `{"record_id":"0123456789abcdef0123456789abcdef","section":"preferences","fields":{"daily_reminders":false},"version":"v1"}` | `{"path":"preferences.md","version":"v2","fields":{"daily_reminders":false}}` |
+| `update` | `{"record_id":"0123456789abcdef0123456789abcdef","section":"goals","fields":{"goal":"Hike"},"version":"missing","confirmed":true}` | `{"path":"goals.md","version":"v1","fields":{"goal":"Hike"}}` |
+| `reflect` | `{"record_id":"0123456789abcdef0123456789abcdef","date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}` | `{"id":"f-456","path":"reflections/2026-12-14.md","version":"v1","fields":{"date":"2026-12-14","text":"I liked the view.","activity_id":"a-123"}}` |
 
 ## Weekly plans
 
@@ -84,8 +97,8 @@ and confirm the change again.
 | Operation | Request | Example result |
 | --- | --- | --- |
 | `week` | `{"week":"2026-W53"}` | `{"original":[],"changes":[],"active":[],"outgoing":[],"versions":{"weeks/2026-W53.md":"missing"}}` |
-| `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"versions":{"weeks/2026-W53.md":"missing"},"confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
-| `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"versions":{"weeks/2026-W53.md":"v1","weeks/2027-W01.md":"missing"},"confirmed":true}` | `{"id":"p-123","version":"v2"}` |
+| `plan` | `{"record_id":"0123456789abcdef0123456789abcdef","week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"versions":{"weeks/2026-W53.md":"missing"},"confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
+| `revise` | `{"record_id":"0123456789abcdef0123456789abcdef","id":"p-123","changes":{"date":"2027-01-04"},"versions":{"weeks/2026-W53.md":"v1","weeks/2027-W01.md":"missing"},"confirmed":true}` | `{"id":"p-123","version":"v2"}` |
 
 ## Outcomes and decisions
 
@@ -122,13 +135,13 @@ that activity for that commitment authorizes `confirmed: true`.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `log` | `{"date":"2026-12-14","type":"indoor walk","minutes":10,"planned_id":"p-123","basis":"rain"}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
-| `decide` | `{"planned_id":"p-456","activity_id":"a-456","decision":"link","version":"v3"}` | `{"id":"p-456","version":"v4"}` |
-| `decide` | `{"planned_id":"p-456","activity_id":"a-456","decision":"unlink","confirmed":true,"version":"v4"}` | `{"id":"p-456","version":"v5"}` |
-| `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
-| `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
-| `decide` | `{"planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
-| `decide` | `{"planned_id":"p-012","decision":"unskip","confirmed":true,"version":"v8"}` | `{"id":"p-012","version":"v9"}` |
+| `log` | `{"record_id":"0123456789abcdef0123456789abcdef","date":"2026-12-14","type":"indoor walk","minutes":10,"planned_id":"p-123","basis":"rain"}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"link","version":"v3"}` | `{"id":"p-456","version":"v4"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"unlink","confirmed":true,"version":"v4"}` | `{"id":"p-456","version":"v5"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"unskip","confirmed":true,"version":"v8"}` | `{"id":"p-012","version":"v9"}` |
 | `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
 
 ## CSV imports
@@ -155,7 +168,7 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
 3. Call `apply_import` with the same file and source, both values returned
    by preview and a decision for each resolved line. For example, after
    confirming a match, use
-   `{"file":"imports/dance.csv","source":"watch","digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"decisions":{"2":"a-789"}}`.
+   `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"decisions":{"2":"a-789"}}`.
    For two confirmed distinct walks, use `{"2":"new","3":"new"}` as the
    decisions. For one outing in two unsaved rows, save the chosen line
    first. Preview again and attach the other line to that activity ID.
@@ -163,7 +176,7 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
 Report `saved` and `repeated` activity IDs by week. Undecided or invalid
 lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
 bad date). Check `failed` for any weeks that did not save. After a conflict
-or partial save, preview again. Previously saved rows replay automatically.
+or partial save within the same record, preview again. Previously saved rows replay automatically.
 
 ## Check-in and progress
 
@@ -187,7 +200,8 @@ and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
 Use local timestamps with UTC offsets. Use `due` for a read-only preview.
 Call `reserve` immediately before delivery. Both check today's activities,
 postponed reminders and the latest weekly check-in. A queued activity
-check includes the original `planned_id` and `scheduled_for`. The weekly
+check includes the original `planned_id` and `scheduled_for`. Use the ID
+captured at scheduling for both `reserve` and `acknowledge`. The weekly
 check remains eligible independently.
 
 Offer the reserved `invitations` together in one message. Stop if none
@@ -200,29 +214,31 @@ eligibility after a conflict.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `reserve` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
-| `acknowledge` | `{"ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
-| `acknowledge` | `{"ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |
+| `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v0"}` |
+| `reserve` | `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |
 
 For an accepted weekly review, resume with `read` on the invited week's file,
 such as `weeks/2026-W51.md`.
 Use that file's version to save confirmed answers as the person gives them.
 For example, call `review` with
-`{"week":"2026-W51","answers":{"helped":"Company"},"complete":false,"version":"v4"}`.
+`{"record_id":"0123456789abcdef0123456789abcdef","week":"2026-W51","answers":{"helped":"Company"},"complete":false,"version":"v4"}`.
 The result contains `path` and `version`. Each save merges answers by topic.
 Set `complete` to `true` when the weekly conversation ends. A subsequent
 plan requires its own agreement and command.
 
 ## Local export and deletion
 
-Call `export` with `{}` and give the person the returned `path` under
-`coaching/`. The ZIP contains the Markdown files in their original locations
+Call `export` with `{"record_id":"0123456789abcdef0123456789abcdef"}` and
+give the person the returned `path` under `coaching/`. The ZIP contains the
+Markdown files in their original locations
 and `derived/YYYY-Www.json` summaries, including incoming moves. The returned
-`files` lists its contents. Raw CSVs and earlier exports stay out of the ZIP.
+`files` lists its contents. Raw CSVs, the lifecycle file and earlier exports stay out of the ZIP.
 
 Call `deletion_preview` with `{}` and show the exact `paths` under `coaching/`.
 These include profile, goal and preference files, weekly files, dated
-reflections and ZIPs created by `export` under `exports/`. Under `imports/`,
+self-reflections and ZIPs created by `export` under `exports/`. Under `imports/`,
 the preview includes all `.csv` files and any file with a valid activity
 CSV header, even without an extension or before import. Interrupted saves
 and exports can leave `.physical-activity-pending-*.tmp` files. The preview
@@ -232,8 +248,28 @@ in place. It cannot remove copies elsewhere, backups, Git history, Codex
 conversations, provider records or scheduled tasks.
 
 Only the person can authorize deleting those files. After explicit confirmation
-of the displayed list, call `delete_record` with the preview's `version`, for
-example `{"version":"v1","confirmed":true}`. Report `deleted` and `remaining`.
-An `interrupted` result lists what was removed and where deletion stopped.
-After interruption or `conflict`, show a fresh preview and ask again before
-retrying.
+of the displayed list, call `delete_record` with the ID captured before the
+preview, its exact version and confirmation. For example, use
+`{"record_id":"0123456789abcdef0123456789abcdef","version":"v1","confirmed":true}`.
+Report `deleted` and `remaining`. A confirmed deletion changes the ID and
+revokes writes before removing any files. The nonpersonal lifecycle file
+stays in place. On `conflict`, revisit the request before a fresh preview
+and confirmation.
+
+## Restart after deletion
+
+Read `status` and `deletion_preview` while `state` is `revoked`. Speak with
+the person before either kind of restart.
+
+- **Empty record.** Explain privacy again and ask whether they want to start
+  a new record.
+- **Interrupted deletion.** Review the remaining paths together. If they
+  still want deletion, get fresh confirmation of the new preview and use
+  its version with the current revoked ID for `delete_record`. If they want
+  to resume instead, explain privacy again and ask for explicit agreement
+  to keep the remaining files. Removed files cannot be restored by setup.
+
+Only after fresh agreement, call `setup` with the current revoked ID, for
+example `{"record_id":"fedcba9876543210fedcba9876543210","restart":true}`.
+Use its new active ID only for newly agreed work. Confirm any new scheduled
+checks separately.

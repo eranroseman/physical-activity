@@ -5,12 +5,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from functools import wraps
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
+from threading import local
 from uuid import uuid4
 
 import workspace
@@ -437,38 +439,66 @@ def _render(doc: Document) -> tuple[bytes, int]:
     return b"".join(lines), first
 
 
+_writer = local()
+
+
+def write(fn: Callable[..., dict]) -> Callable[..., dict]:
+    """Hold the record lock from the first domain read through the last save."""
+    @wraps(fn)
+    def checked(root: Path, *, record_id: str, **fields) -> dict:
+        with workspace.locked_record(root, record_id):
+            previous = getattr(_writer, "scope", None)
+            _writer.scope = (os.getpid(), root.resolve(), record_id)
+            try:
+                return fn(root, **fields)
+            finally:
+                _writer.scope = previous
+
+    return checked
+
+
+def check_write(root: Path) -> None:
+    """Recheck the original record and Git exclusion while holding its lock."""
+    scope = getattr(_writer, "scope", None)
+    if scope is None or scope[:2] != (os.getpid(), root.resolve()):
+        raise workspace.UnsafeWorkspace
+    workspace.ensure_protected(root)
+    workspace.require_active(root, scope[2])
+
+
 def save(root: Path, document: Document, expected: str, *, guard: Callable[[list[Document]], None] | None = None,
          fallback_line: int = 1) -> str:
-    """Serialize cooperating writers and recheck the editor's bytes just before replacement."""
+    """Validate and replace one document inside a verified write."""
+    check_write(root)
     path = document.path
     data, line = _render(document)
     if data == document.original:
         line = fallback_line
-    with workspace.locked(root):
-        target = _file(root, path)
-        if document.version != expected or _version(_bytes(target)) != expected:
+    target = _file(root, path)
+    if document.version != expected or _version(_bytes(target)) != expected:
+        raise RecordError("conflict", path, line)
+    candidate = _parse(path, data)
+    if candidate.entries != document.entries:
+        raise RecordError("invalid_record", path, line)
+    stream = NamedTemporaryFile(dir=target.parent, **workspace.PENDING)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(data)
+        validated = _check_references(root, candidate)
+        if guard:
+            # Check approvals against the same snapshot, before this replacement.
+            current = [doc for doc in validated if doc is not candidate]
+            if expected != "missing":
+                current.append(_parse(path, document.original))
+            guard(current)
+        check_write(root)
+        if _version(_bytes(target)) != expected:
             raise RecordError("conflict", path, line)
-        candidate = _parse(path, data)
-        if candidate.entries != document.entries:
-            raise RecordError("invalid_record", path, line)
-        stream = NamedTemporaryFile(dir=target.parent, **workspace.PENDING)
-        temporary = Path(stream.name)
-        try:
-            with stream:
-                stream.write(data)
-            validated = _check_references(root, candidate)
-            if guard:
-                # Check approvals against the same snapshot, before this replacement.
-                current = [doc for doc in validated if doc is not candidate]
-                if expected != "missing":
-                    current.append(_parse(path, document.original))
-                guard(current)
-            if _version(_bytes(target)) != expected:
-                raise RecordError("conflict", path, line)
-            os.replace(temporary, target)
-            cache = _validation_cache.get()
-            if cache is not None:
-                cache[path] = candidate
-        finally:
-            temporary.unlink(missing_ok=True)
-        return candidate.version
+        os.replace(temporary, target)
+        cache = _validation_cache.get()
+        if cache is not None:
+            cache[path] = candidate
+    finally:
+        temporary.unlink(missing_ok=True)
+    return candidate.version

@@ -65,6 +65,8 @@ def check_skills(plugin: Path) -> None:
 
 def commands(plugin: Path, workspace: Path):
     def call(operation, *, skill="log", **fields):
+        if operation in {"log", "update", "plan", "decide", "review"}:
+            fields["record_id"] = setup["record_id"]
         script = plugin / "skills" / skill / "../../scripts/activity.py"
         result = subprocess.run(
             [sys.executable, "-S", "-B", script, operation], cwd=workspace,
@@ -76,7 +78,8 @@ def commands(plugin: Path, workspace: Path):
 
     if (workspace / "coaching").exists() or call("status")["initialized"]:
         raise RuntimeError("The smoke check requires an empty workspace")
-    if not call("setup", record_id="new")["protected"]:
+    setup = call("setup", record_id="new")
+    if not setup["protected"]:
         raise RuntimeError("Expected a fresh, Git-excluded coaching record")
     return call
 

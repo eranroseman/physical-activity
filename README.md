@@ -58,7 +58,9 @@ doesn't prevent backups or folder syncing.
 Before the first save, expect a privacy explanation and setup that adds
 `/coaching/` to the workspace's `.gitignore` and checks protection. A
 tracked record or a symlink under `coaching/` blocks saving. If setup
-fails, resolve the workspace issue before adding personal data.
+fails, resolve the workspace issue before adding personal data. Leave
+`coaching/.physical-activity-state` intact. It holds the record's ID and
+state so old requests cannot write after you delete the record.
 
 The receipt should give the local date, activity and duration. You can
 stop there. Reopen the same workspace and ask `$physical-activity:progress`
@@ -107,18 +109,24 @@ See the [fictional CSV](examples/week/dance.csv).
 
 **Export.** Ask `$physical-activity:coach` to export your record. The ZIP
 in `coaching/exports/` includes the record's original Markdown and derived
-weekly JSON summaries. Raw imports and previous exports stay out. Protect
-any copies you keep elsewhere.
+weekly JSON summaries. Raw imports, previous exports and the state file
+stay out. Protect any copies you keep elsewhere.
 
 **Delete.** Ask the coach to preview deletion. Check the exact paths before
 confirming. The preview includes record Markdown, generated ZIPs and all
 CSVs or files with an activity CSV header under `imports/`, even before
 import. It also covers `.physical-activity-pending-*.tmp` from interrupted
-saves and exports. Older versions used generic temporary names. Check
-those files manually because they can also belong to other programs.
-Unrelated files and Git exclusion remain. Deletion cannot remove
+saves and exports. The state file, unrelated files and Git exclusion
+remain. Deletion cannot remove
 external copies, backups, Git history, conversations, provider records
-or scheduled tasks. Manage scheduled checks separately.
+or scheduled tasks. Remove obsolete checks separately.
+
+**Restart.** Confirmed deletion blocks further saves even if it stops
+partway. Review any remaining files with the coach. You can confirm a
+new deletion preview to finish removing them. To start over or resume
+with the remaining files, expect a fresh privacy explanation and a request
+for agreement. Restarting cannot recover removed files. Arrange new
+reminders separately if you want them.
 
 ## Verify the installation
 

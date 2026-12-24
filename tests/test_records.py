@@ -14,6 +14,7 @@ def test_abandoned_private_copies_are_in_confirmed_deletion(root, record, call, 
     fields = {} if operation == "export" else {
         "id": saved["id"], "version": saved["version"], "fields": {"minutes": 25},
     }
+    fields["record_id"] = call("status")["record_id"]
     # Terminate just before replacement, without running the writer's cleanup.
     interrupted = subprocess.run([sys.executable, "-B", "-c", """
 import os, sys
@@ -254,3 +255,65 @@ def test_delete_checks_record_id_before_exclusion_on_fresh_workspace(root, raw_c
     result = raw_call("delete_record", record_id=record_id, version="0" * 64, confirmed=True)
     assert result == {"error": error}
     assert list(root.iterdir()) == [root / ".git"]
+
+
+def test_old_commands_cannot_write_after_restart(raw_call, root):
+    run = raw_call
+    old = run("setup", record_id="new")["record_id"]
+    day = "2026-12-16"
+    assert "id" in run("log", record_id=old, date=day, type="walk", minutes=10)
+    preview = run("deletion_preview")
+    run("delete_record", record_id=old, version=preview["version"], confirmed=True)
+    closed = run("status")["record_id"]
+    assert run("reserve", record_id=closed, now="2026-12-20T18:00:00")["error"] == "unconfirmed"
+    current = run("setup", record_id=closed, restart=True)["record_id"]
+    assert current != old
+    for op, fields in [
+        ("reflect", dict(date=day, text="Enjoyed the walk")),
+        ("reserve", dict(now="2026-12-16T08:00:00")),
+        ("acknowledge", dict(ids=["review/2026-W51"], version="reserved@2026-12-20T18:00:00")),
+        ("export", {}),
+    ]:
+        assert run(op, record_id=old, **fields)["error"] == "conflict"
+    assert run("reflect", date=day, text="test")["error"] == "invalid_input"
+    assert run("deletion_preview")["paths"] == []
+    assert not (root / "coaching/exports").exists()
+
+
+def test_every_writer_checks_identity_before_dispatch(record, raw_call):
+    for operation in ("log", "correct", "update", "reflect", "review", "plan", "revise",
+                      "decide", "reserve", "acknowledge", "apply_import", "export"):
+        assert raw_call(operation, record_id="new") == {"error": "conflict"}, operation
+        assert raw_call(operation, record_id=None) == {"error": "invalid_input"}, operation
+    assert raw_call("deletion_preview")["paths"] == []
+
+
+@pytest.mark.parametrize("operation", ["export", "correct"])
+@pytest.mark.parametrize("invalidate", ["identity", "protection"])
+def test_check_after_staging(root, record, record_id, call, monkeypatch, operation, invalidate):
+    import archive
+    import logs
+    import record as storage
+    import workspace
+
+    walk = call("log", date="2026-12-16", type="walk", minutes=10)
+    original = (record / walk["path"]).read_bytes()
+    open_file = storage.NamedTemporaryFile
+
+    def staged(**kwargs):
+        if invalidate == "identity":
+            workspace.revoke(root, record_id)
+        else:
+            (root / ".gitignore").write_text("")
+        return open_file(**kwargs)
+
+    monkeypatch.setattr(archive if operation == "export" else storage, "NamedTemporaryFile", staged)
+    error = workspace.RecordStateError if invalidate == "identity" else workspace.UnsafeWorkspace
+    with pytest.raises(error):
+        if operation == "export":
+            archive.export(root, record_id=record_id)
+        else:
+            logs.correct(root, record_id=record_id, id=walk["id"], version=walk["version"], fields={"minutes": 25})
+    assert (record / walk["path"]).read_bytes() == original
+    assert not list((record / "exports").glob("*"))
+    assert list((record / "weeks").iterdir()) == [record / walk["path"]]

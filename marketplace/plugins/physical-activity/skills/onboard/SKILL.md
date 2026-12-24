@@ -13,13 +13,17 @@ log needs no interview.
    workspace. Run `status`. If uninitialized, **tell them before saving** that
    editable Markdown stays under `coaching/` here, setup excludes it from Git,
    and the configured AI provider processes what Codex receives, including
-   record details used in conversation. Run `setup` and require `protected: true`.
+   record details used in conversation. For a revoked record, follow the
+   restart steps and obtain fresh agreement first. Pass the `record_id`
+   from `status` to `setup`. Require `protected: true` and use the returned ID
+   for each write. If it becomes stale, stop and revisit the request.
 2. Use `read` on `profile.md`, `preferences.md` and `goals.md`. Resume from
    confirmed answers. A missing topic is open. Save a deliberately skipped
    text topic as `null` and let the person revisit it when ready.
 3. Ask one question at a time. Follow what matters to them, including why
    they want to be active, what they'd like to do, current activity and past
-   experiences. Explore preferred activities, equipment, surroundings,
+   experiences. Motivation can change even when their reasons stay the same.
+   Explore preferred activities, equipment, surroundings,
    available time and likely barriers. Invite relevant limitations and
    health considerations. They may skip any topic.
 4. As they answer, `update` only the [fields](../../references/record-format.md)

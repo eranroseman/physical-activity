@@ -263,3 +263,24 @@ def test_writer_checks_identity_without_reading_private_contents(root, record, c
             with workspace.locked_record(root, record_id):
                 pytest.fail("Unexpected access to the record")
         assert error.value.response == {"error": reason}
+
+
+def test_copied_context_reacquires_released_lock(root, record_id):
+    from contextvars import copy_context
+    import fcntl
+    import os
+    import workspace
+
+    with workspace.locked_record(root, record_id):
+        context = copy_context()
+
+    def verify_lock():
+        with workspace.locked_record(root, record_id):
+            external = os.open(root, os.O_RDONLY)
+            try:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(external, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(external)
+
+    context.run(verify_lock)

@@ -38,6 +38,7 @@ def _save_proposal(root, document, version, versions, weeks, activity_path=None)
     return record.save(root, document, versions[path], guard=check_proposal)
 
 
+@record.write
 def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
          versions: dict | None = None, version: str | None = None) -> dict:
     if confirmed is not True:
@@ -68,6 +69,7 @@ def _destination(source, item):
     return source
 
 
+@record.write
 def revise(root: Path, *, id: str, changes: dict, confirmed: bool,
            versions: dict | None = None, version: str | None = None) -> dict:
     if confirmed is not True:
@@ -143,6 +145,7 @@ def link_attempt(documents, planned_id, activity) -> bool:
     return True
 
 
+@record.write
 def decide(root: Path, *, planned_id: str, decision: str, version: str | None = None,
            versions: dict | None = None,
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:

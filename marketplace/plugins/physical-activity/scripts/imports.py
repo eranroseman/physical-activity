@@ -168,8 +168,9 @@ def preview(root: Path, *, file: str, source: str) -> dict:
     return result
 
 
+@record.write
 def apply_import(root: Path, *, file: str, source: str, digest: str, versions: dict, decisions: dict) -> dict:
-    with workspace.locked(root), record.week_cache():
+    with record.week_cache():
         return _apply(root, file, source, digest, versions, decisions)
 
 
@@ -261,7 +262,7 @@ def _apply(root, file, source, digest, versions, decisions):
             continue
         try:
             snapshot[path] = record.save(root, documents[path], versions.get(path), guard=check_matches)
-        except record.RecordError as error:
+        except (record.RecordError, workspace.RecordStateError) as error:
             result["failed"][week] = error.response
         except (workspace.UnsafeWorkspace, OSError):
             result["failed"][week] = {"error": "unsafe_workspace", "path": path}

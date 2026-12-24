@@ -118,7 +118,7 @@ def test_revise_rechecks_target_week_including_new_contributors(record, call, in
     assert len(call("week", week="2026-W52")["active"]) == 2
 
 
-def test_incoming_move_during_first_plan_save(root, record, call, monkeypatch):
+def test_incoming_move_during_first_plan_save(root, record, record_id, call, monkeypatch):
     import plans
     import record as storage
 
@@ -132,7 +132,7 @@ def test_incoming_move_during_first_plan_save(root, record, call, monkeypatch):
 
     monkeypatch.setattr(storage, "NamedTemporaryFile", move_during_save)
     with pytest.raises(storage.RecordError) as exc:
-        plans.plan(root, week="2026-W52", activities=[WALK], version="missing", confirmed=True)
+        plans.plan(root, record_id=record_id, week="2026-W52", activities=[WALK], version="missing", confirmed=True)
     assert exc.value.response["error"] == "conflict"
     assert exc.value.response["path"] == "weeks/2026-W51.md"
     assert list(original.parent.iterdir()) == [original]

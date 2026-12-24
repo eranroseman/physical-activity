@@ -28,14 +28,17 @@ invitations.
 
 Schedule one check per distinct local date and time. Include the weekly
 check and, if enabled, the activity reminder times. Reuse the weekly
-check for an activity at the same time. Use this task prompt.
+check for an activity at the same time. Include the active `record_id`
+captured at scheduling. Replace the example ID in this task prompt.
 
-> Use $physical-activity:check-in in this local project. Check status and
-> stop if the record is absent or unprotected. Follow the reminders
+> Use $physical-activity:check-in in this local project with
+> `record_id` `0123456789abcdef0123456789abcdef` throughout. Check status and
+> stop silently if the ID differs or the record is inactive or unprotected.
+> Follow the reminders
 > reference to run `reserve` with the actual local time immediately before
 > delivery. If it returns no invitations, stay quiet. Give one invitation
 > covering the reserved items. Acknowledge only delivered IDs using the
-> version from `reserve`.
+> version from `reserve` and the same scheduled `record_id`.
 
 For a queued activity check include its original `planned_id` and
 `scheduled_for` timestamp in the task. When preferences or timing change,
@@ -49,18 +52,24 @@ Without a scheduler or after a missed run, use the same check at the next
 suitable interaction. Let a quick log end with its receipt and leave the
 record closed during a conversation solely about a barrier.
 
-1. Run `reserve` immediately before sending. Supply the current local timestamp
-   including UTC offset, for example `{"now":"2026-12-20T18:00:00-06:00"}`.
-   Pass both queued fields when applicable. Use `due` only for a read-only
-   preview. It leaves invitations available to other checks.
+Use the ID from scheduling or, for a new conversation, the active ID from
+`status`. A read-only preview with `due` takes just the time, for example
+`{"now":"2026-12-20T18:00:00-06:00"}`. Include both queued activity fields
+in `due` and `reserve` when applicable.
+
+1. Run `reserve` immediately before sending. Supply the captured ID and
+   current local timestamp with UTC offset, for example
+   `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-20T18:00:00-06:00"}`.
 2. If the reservation fails or the list is empty, stop. Otherwise combine
    the reserved items in one message. A weekly review or another activity
    can still be due after a move, completion or opt-out. Use `acknowledge`
-   with only the delivered IDs and the version from `reserve`. Keep the
-   returned version for a reply. After a failed send, leave the IDs
+   with the same record ID, only the delivered invitation IDs and the
+   version from `reserve`. For the Sunday review the request might be
+   `{"record_id":"0123456789abcdef0123456789abcdef","ids":["review/2026-W51"],"version":"reserved@2026-12-20T18:00:00-06:00"}`.
+   Keep the returned version for a reply. After a failed send, leave the IDs
    unacknowledged. A new check after ten minutes can reserve anything
    still due. If ten minutes pass before sending, reserve again first.
-3. For a postponement, call `acknowledge` with just those IDs, the latest
+3. To postpone, use `acknowledge` with that record ID, the selected IDs, the latest
    version and the agreed future `until` including offset. On conflict,
-   recheck eligibility. Leave the plan and outcomes intact. When the
+   recheck eligibility only in the same record. Never refresh a stale ID. When the
    person accepts a weekly review, [resume the invited week](../skills/check-in/SKILL.md).

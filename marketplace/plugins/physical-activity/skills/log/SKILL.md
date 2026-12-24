@@ -1,6 +1,6 @@
 ---
 name: log
-description: Save a completed physical activity and any reflection the person shares, or correct an earlier entry. Use for quick reports like “I walked for 20 minutes today.”
+description: Save a completed physical activity and any self-reflection the person shares, or correct an earlier entry. Use for quick reports like “I walked for 20 minutes today.”
 ---
 
 # Log a completed activity
@@ -13,8 +13,10 @@ directory at the person's workspace root.
    that the editable Markdown record lives under `coaching/` in this workspace,
    that setup excludes it from Git, and that the configured AI provider
    processes information sent to Codex, including record details used in chat.
-2. Run `setup` and proceed only if `protected` is true. On error, stop and
-   explain what prevented the save. Never bypass the check by writing directly.
+2. If the record is revoked, follow the restart steps and get fresh
+   agreement first. Pass the `record_id` from `status` to `setup`. Require
+   `protected: true` and carry the returned ID through every write. On error,
+   explain what prevented the save. Never refresh a stale ID to replay it.
 3. Save each newly reported activity once right away with `log`. For a
    correction to an existing entry, use `correct` as described below.
    Resolve relative dates locally. Ask only for missing essentials like
@@ -47,7 +49,7 @@ activity needs a [substitution decision](../plan/SKILL.md).
 Leave unreported outcomes unknown. Never count a different activity for
 a commitment just because it occurred that week.
 
-## Corrections and reflections
+## Corrections and self-reflections
 
 Use `read` on the relevant weekly file to identify the existing activity,
 including an imported one. Clarify which outing if needed. For a correction
@@ -62,7 +64,7 @@ explicit agreement to remove it, use `decide` with `unlink`, both IDs,
 activity. Treat a substitution as a
 separate decision. An unreported duration alone leaves an attempt linked.
 
-For a reflection they share about an activity, call `reflect` once with
-their words, local date and the saved `activity_id`. For a weekly reflection,
-omit the activity ID. Acknowledge the returned text so they can correct
-it. If this fails, the successful activity save still stands.
+For a self-reflection about an activity, call `reflect` once with the person's
+own words, local date and saved `activity_id`. For a weekly self-reflection,
+omit the activity ID. Keep the coach's reflections in the conversation.
+Acknowledge the returned text so they can correct it. If this fails, the successful activity save still stands.

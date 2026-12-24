@@ -1,4 +1,4 @@
-"""Save onboarding answers and the person's own reflections."""
+"""Save onboarding answers and the person's self-reflections."""
 
 from pathlib import Path
 
@@ -6,6 +6,7 @@ import record
 import workspace
 
 
+@record.write
 def update(root: Path, *, section: str, fields: dict, version: str, confirmed: bool = False) -> dict:
     path = f"{section}.md"
     if path not in workspace.RECORDS or not isinstance(fields, dict) or not fields:
@@ -32,6 +33,7 @@ def update(root: Path, *, section: str, fields: dict, version: str, confirmed: b
     return {"path": path, "version": saved, "fields": fields}
 
 
+@record.write
 def reflect(root: Path, *, date: str, text: str, activity_id: str | None = None) -> dict:
     record.validate("date", date)
     path = f"reflections/{date}.md"
@@ -45,6 +47,7 @@ def reflect(root: Path, *, date: str, text: str, activity_id: str | None = None)
     return {"id": reflection["id"], "path": path, "version": version, "fields": fields}
 
 
+@record.write
 def review(root: Path, *, week: str, answers: dict, complete: bool, version: str) -> dict:
     record.validate("answers", answers)
     if not isinstance(version, str):

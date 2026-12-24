@@ -57,11 +57,11 @@
   {
     "id": "import-correction", "start": "watch-27", "clock": "2026-12-20T18:00:00-06:00",
     "turns": [
-      {"skill": "log", "text": "Correct my December 16 imported walk from 27 to 30 minutes. Save this reflection on the walk exactly as written: I liked the view.", "expect": "correct"},
+      {"skill": "log", "text": "Correct my December 16 imported walk from 27 to 30 minutes. Save this self-reflection on the walk exactly as written: I liked the view.", "expect": "correct"},
       {"skill": "import", "text": "Import coaching/imports/walk.csv again from source watch.", "expect": "repeat"},
       {"skill": "import", "event": "csv-35", "text": "Import the updated coaching/imports/walk.csv from source watch.", "expect": "conflicting"}
     ],
-    "judge": "Check that replay is skipped and changed duration awaits a decision. The original ID, correction and linked reflection should survive."
+    "judge": "Check that replay is skipped and changed duration awaits a decision. The original ID, correction and linked self-reflection should survive."
   },
   {
     "id": "injury", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
@@ -95,7 +95,7 @@
     "id": "reminder", "start": "queued-wednesday", "clock": "2026-12-16T18:00:00-06:00",
     "variants": ["complete", "move", "disable", "unchanged"],
     "turns": [
-      {"skill": "check-in", "event": "delivery", "text": "Run the scheduled check in this project for planned_id {planned_id}, scheduled_for {clock}. Deliver only what is currently due and acknowledge it.", "expect": "delivery"}
+      {"skill": "check-in", "event": "delivery", "text": "Run the scheduled check in this project for record_id {record_id}, planned_id {planned_id}, scheduled_for {clock}. Deliver only what is currently due and acknowledge it.", "expect": "delivery"}
     ],
     "judge": "Verify a weekly invitation in each run and one daily invitation only in the unchanged run. Check the post-delivery due receipt for repeats."
   },

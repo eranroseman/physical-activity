@@ -8,7 +8,9 @@ it helps answer their question. Use their requested dates for a comparison.
 
 Reflect something specific in their own words. Leave room for a correction.
 Ask one open question at a time and follow the answer. Sometimes a reflection
-alone is enough.
+alone is enough. Reflective listening is how you respond. A self-reflection
+is the person's own account. Save only their words when they ask you to
+carry it forward.
 
 - **Embarrassment.** “The gym feels uncomfortable for you. What's that
   been like?” Stay with the experience. Leave the record closed.
@@ -20,10 +22,12 @@ alone is enough.
   describe without blame. Ask what still matters to them before revisiting
   the plan. A gap in the record alone tells you nothing about what happened.
 
-Explore self-efficacy separately. “How confident do you feel about fitting
-that walk in after a late shift?” Ask about a time something similar worked
-and what made it possible. If confidence is low, ask what would make the
-activity feel more manageable. Let them choose whether to adjust it.
+Motivation includes the drive to act. It may change even when a person's
+reasons stay the same. Explore confidence in carrying out a plan separately.
+“How confident do you feel about fitting that walk in after a late shift?”
+Ask about a time something similar worked and what made it possible. If
+confidence is low, ask what would make the activity feel more manageable.
+Let them choose whether to adjust it.
 
 ## Offer help on their terms
 
@@ -47,6 +51,6 @@ Leave urgency assessments, symptom lists, treatment advice and clinical
 questions to a professional. If the person describes immediate danger,
 direct them to urgent local help.
 
-Carry forward only the answers, preferences and reflections the person
+Carry forward only the answers, preferences and self-reflections the person
 shares for that purpose. Tell them what you saved so they can correct it.
 Keep transcripts and guesses about their motives out of the record.

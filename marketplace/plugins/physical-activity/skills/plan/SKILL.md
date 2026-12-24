@@ -12,16 +12,19 @@ the existing entry when discussing an activity already logged.
 1. Follow [the record commands](../../references/commands.md) from the
    person's workspace. Run `status`. If uninitialized, explain local storage
    under `coaching/`, Git exclusion and configured provider processing
-   before the first save. Require `protected: true` from `setup`. Use `read`
-   for relevant goals, preferences and constraints. For commitments, use
+   before the first save. If revoked, follow the restart steps and obtain
+   fresh agreement first. Pass the `record_id` from `status` to `setup` and
+   require `protected: true`. Capture the returned ID with the proposal.
+   Use `read` for relevant goals, preferences and constraints. For commitments, use
    `week` for the local ISO week. Start from `active`, including incoming moves.
    Before proposing a move to another week, read that week too.
 2. Show one proposal grounded in the person's reason. Include FITT, schedule
    and fallback for the affected activities. Keep the exact proposal and
    its versions in this conversation. Ask for agreement. Drop the proposal on
    refusal or correction. Clarify an ambiguous “yes” before writing.
-3. Use the versions from the proposal. Set `confirmed: true` only on clear
-   agreement to the specific change.
+3. Use the proposal's `record_id` and versions. If the ID becomes stale,
+   drop the proposal and revisit the person's intent. Set `confirmed: true`
+   only on clear agreement to the specific change.
    - **First plan.** Call `plan` once with one entry per new occurrence and
      the entire `versions` map from `week`. Count incoming moves in the
      proposal and keep their existing entries. For flexible days use `date: null`.

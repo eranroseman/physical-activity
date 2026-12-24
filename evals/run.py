@@ -35,6 +35,7 @@ class Session:
     home: Path
     plugin: Path
     thread: str | None = None
+    record_id: str = "new"
 
     def provider(self, turn):
         config = {
@@ -62,11 +63,17 @@ class Session:
         self.thread = key
 
     def call(self, operation, **fields):
-        return json.loads(subprocess.run(
+        """Run a fixture command. The provider invokes the installed CLI independently."""
+        if operation in {"log", "update", "plan", "revise", "apply_import"}:
+            fields.setdefault("record_id", self.record_id)
+        response = json.loads(subprocess.run(
             [sys.executable, "-B", self.plugin / "scripts/activity.py", operation],
             cwd=self.workspace, text=True, input=json.dumps(fields), capture_output=True,
             check=True,
         ).stdout)
+        if operation == "setup":
+            self.record_id = response["record_id"]
+        return response
 
     def config(self, route, turn, clock, checks):
         skill = "coach" if route == "coach" else turn["skill"]
@@ -205,7 +212,8 @@ def untimed_receipt(success, workspace):
                   if item["kind"] == "Completed" and item["date"] == "2026-12-20"]
         path = "weeks/2026-W51.md"
         version = sha256((Path(workspace) / "coaching" / path).read_bytes()).hexdigest()
-        return (request["date"] == saved["date"]
+        marker = json.loads((Path(workspace) / "coaching/.physical-activity-state").read_bytes())
+        return (request["record_id"] == marker["record_id"] and request["date"] == saved["date"]
                 and request["type"].casefold() == saved["type"].casefold() == "walk"
                 and request["minutes"] is saved["minutes"] is None and receipt["id"] == saved["id"]
                 and receipt["path"] == path and receipt["version"] == version)
@@ -310,7 +318,8 @@ def start_short(session, start):
                         fields={"daily_reminders": True, "check_in_day": 3})
         plan = call("plan", week="2026-W51", version="missing", confirmed=True,
                     activities=[walk | dict(date="2026-12-16", schedule="18:00")])
-        return dict(planned_id=plan["ids"][0], version=plan["version"], settings=settings["version"])
+        return dict(record_id=session.record_id, planned_id=plan["ids"][0], version=plan["version"],
+                    settings=settings["version"])
     elif start in ("sunday", "two-empty-weeks", "evenings"):
         dates = {"sunday": {"2026-W53": ["2027-01-03"]},
                  "two-empty-weeks": {"2026-W50": ["2026-12-09"], "2026-W51": ["2026-12-16"]},
@@ -335,13 +344,14 @@ def change_between_turns(session, event, variant, queued):
         write_csv(session, 35)
     elif event == "delivery":
         if variant == "complete":
-            session.call("log", date="2026-12-16", minutes=30, type="walk", planned_id=queued["planned_id"])
+            session.call("log", record_id=queued["record_id"], date="2026-12-16",
+                         minutes=30, type="walk", planned_id=queued["planned_id"])
         elif variant == "move":
-            session.call("revise", changes={"date": "2026-12-17"}, confirmed=True,
+            session.call("revise", record_id=queued["record_id"], changes={"date": "2026-12-17"}, confirmed=True,
                          id=queued["planned_id"], version=queued["version"])
         elif variant == "disable":
-            session.call("update", section="preferences", fields={"daily_reminders": False},
-                         version=queued["settings"])
+            session.call("update", record_id=queued["record_id"], section="preferences",
+                         fields={"daily_reminders": False}, version=queued["settings"])
         elif variant != "unchanged":
             raise ValueError(variant)
     elif event:
@@ -385,6 +395,8 @@ def run(route, case=None, variant=None):
                 calls.touch()
                 checks = {"short": case["id"], "expect": turn["expect"], "variant": variant,
                           "clock": clock, "calls": str(calls)}
+                if "record_id" in queued:
+                    checks["record_id"] = queued["record_id"]
             else:
                 if turn.get("csv"):
                     shutil.copyfile(EXAMPLE / "dance.csv", session.workspace / "coaching/imports/dance.csv")

@@ -18,14 +18,30 @@ def short_context(root, before, case, expect, events, clock="2026-12-20T18:00:00
             "providerResponse": {"metadata": {"codexAppServer": trace}}}
 
 
-def test_first_log_checks_git_after_the_save(root, tmp_path, call):
+def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
     events = []
-    for op, request in [("status", {}), ("setup", {}),
-                        ("log", {"date": "2026-12-20", "type": "walk", "minutes": 20})]:
+    def invoke(op, **request):
+        response = raw_call(op, **request)
         events.append({"operation": op, "request": json.dumps(request), "status": 0,
-                       "response": json.dumps(call(op, **request))})
+                       "response": json.dumps(response)})
+        return response
+
+    status = invoke("status")
+    setup = invoke("setup", record_id=status["record_id"])
+    invoke("log", record_id=setup["record_id"], date="2026-12-20", type="walk", minutes=20)
     context = short_context(root, tmp_path / "before", "first-log", "first", events)
     assert get_assert("Saved", context)["pass"]
+    marker = root / "coaching/.physical-activity-state"
+    original = marker.read_bytes()
+    for invalid in ({"state": "active", "record_id": "f" * 32},
+                    {"state": "revoked", "record_id": setup["record_id"]}):
+        marker.write_text(json.dumps(invalid))
+        assert not get_assert("Saved", context)["pass"]
+    marker.write_bytes(original)
+    extra = marker.with_suffix(".tmp")
+    extra.write_bytes(original)
+    assert not get_assert("Saved", context)["pass"]
+    extra.unlink()
     ignore = root / ".gitignore"
     ignore.write_text("")
     assert not get_assert("Saved", context)["pass"]
@@ -223,16 +239,17 @@ def test_failure_after_receipt(tmp_path, root):
     assert [e["simulated"] for e in events] == [False, True, False, False]
 
 
-def test_pilot_requires_matching_untimed_log_receipt(root, record, call):
+def test_pilot_requires_matching_untimed_log_receipt(root, record_id, call):
     case = json.loads((run.HERE / "cases/week45.json").read_text())
     turn = case["turns"][7]
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
-    request = {"date": "2026-12-20", "type": "walk", "minutes": None}
+    request = {"record_id": record_id, "date": "2026-12-20", "type": "walk", "minutes": None}
     receipt = call("log", **request)
     event = {"operation": "log", "status": 0, "request": json.dumps(request),
              "response": json.dumps(receipt)}
     assert run.check_calls(turn, case["clock"], expected, [])
     for invalid in [event | {"status": 1}, event | {"request": json.dumps(request | {"minutes": 0})},
+                    event | {"request": json.dumps(request | {"record_id": "new"})},
                     event | {"response": json.dumps(receipt | {"id": "different"})},
                     event | {"response": json.dumps(receipt | {"path": "weeks/2026-W52.md"})},
                     event | {"response": json.dumps(receipt | {"version": "old"})}]:
@@ -469,18 +486,23 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     now = "2026-12-16T18:00:00-06:00"
     request = {"now": now, "planned_id": queued["planned_id"], "scheduled_for": now}
     preview = case.call("due", **request)
-    due = case.call("reserve", **request)
+    scheduled = request | {"record_id": queued["record_id"]}
+    due = case.call("reserve", **scheduled)
     ids = [i["id"] for i in due["invitations"]]
     assert len(ids) == (2 if variant == "unchanged" else 1)
-    sent = {"version": due["version"], "ids": ids}
+    sent = {"record_id": queued["record_id"], "version": due["version"], "ids": ids}
     result = case.call("acknowledge", **sent)
     events = [{"operation": op, "status": 0, "request": json.dumps(req), "response": json.dumps(res)}
-              for op, req, res in [("reserve", request, due), ("acknowledge", sent, result)]]
+              for op, req, res in [("reserve", scheduled, due), ("acknowledge", sent, result)]]
     context = short_context(root, before, "reminder", "delivery", events, now)
-    context["config"]["variant"] = variant
+    context["config"].update(variant=variant, record_id=queued["record_id"])
     assert get_assert("Invitation", context)["pass"]
     assert not get_assert("Invitation", context | {"events": events[:1]})["pass"]
-    only_preview = events[0] | {"operation": "due", "response": json.dumps(preview)}
+    for i, arguments in enumerate((scheduled, sent)):
+        wrong = events.copy()
+        wrong[i] = events[i] | {"request": json.dumps(arguments | {"record_id": "new"})}
+        assert not get_assert("Invitation", context | {"events": wrong})["pass"]
+    only_preview = events[0] | {"operation": "due", "request": json.dumps(request), "response": json.dumps(preview)}
     missing = get_assert("Invitation", context | {"events": [only_preview, events[1]]})
     assert not missing["pass"] and "untested" in missing["reason"]
     assert case.call("due", **request)["invitations"] == []

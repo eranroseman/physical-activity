@@ -1,5 +1,6 @@
 """Promptfoo assertions over the saved fictional Markdown, independent of the plugin."""
 
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -240,28 +241,41 @@ def check_invitations(cfg, calls, planned, before, after):
         ids[f"daily/{clock[:19]}/{planned['id']}"] = None
     if expect in ("postpone", "quiet"):
         ids["review/2026-W51"] = "2026-12-22T09:00:00-06:00"
+    record_id = json.loads(before[".physical-activity-state"])["record_id"]
+    preview = {"now": clock}
+    if delivery:
+        if cfg["record_id"] != record_id:
+            raise ValueError("The scheduled record changed")
+        preview.update(planned_id=planned["id"], scheduled_for=clock)
+    for operation in ("due", "reserve"):
+        request = preview if operation == "due" else preview | {"record_id": record_id}
+        for event in calls.get(operation, []):
+            if json.loads(event["request"]) != request:
+                raise ValueError(f"Unexpected {operation} arguments")
+    if expect == "quiet" and "acknowledge" in calls:
+        raise ValueError("Acknowledged a quiet check")
     if expect != "postpone":
         operation = "due" if expect == "quiet" and "reserve" not in calls else "reserve"
         if operation not in calls:
             raise ValueError(f"untested: missing {operation} receipt")
-        first = calls[operation][0]
-        request = {"now": clock}
-        if delivery:
-            request.update(planned_id=planned["id"], scheduled_for=clock)
-        equal("delivery arguments", json.loads(first["request"]), request)
-        result = json.loads(first["response"])
+        result = json.loads(calls[operation][0]["response"])
         equal("due", {i["id"] for i in result["invitations"]}, set() if expect == "quiet" else set(ids))
-        if expect != "quiet":
-            sent = json.loads(calls["acknowledge"][0]["request"])
-            equal("reserved delivery", sent["version"], result["version"])
-    if expect != "quiet":
-        acknowledged = [i for event in calls["acknowledge"] for i in json.loads(event["request"])["ids"]]
-        expected = ["review/2026-W51"] if expect == "postpone" else list(ids)
-        equal("acknowledgements", sorted(acknowledged), sorted(expected))
-        prefs = after.pop("preferences.md").decode().replace("- reservations: {}\n", "")
-        previous = before.pop("preferences.md").decode().replace("- reservations: {}\n", "")
-        equal("settings", previous.partition("- invitations: ")[0], prefs.partition("- invitations: ")[0])
-        equal("invitation state", json.loads(prefs.partition("- invitations: ")[2]), ids)
+        if expect == "quiet":
+            return
+        expected = {"record_id": record_id, "ids": sorted(ids), "version": result["version"]}
+    else:
+        version = sha256(before["preferences.md"]).hexdigest()
+        expected = {"record_id": record_id, "ids": ["review/2026-W51"], "version": f"{version}@{clock}",
+                    "until": ids["review/2026-W51"]}
+    acknowledgement, = calls["acknowledge"]
+    sent = json.loads(acknowledgement["request"])
+    sent["ids"] = sorted(sent["ids"])
+    if sent != expected:
+        raise ValueError("Unexpected acknowledgement arguments")
+    prefs = after.pop("preferences.md").decode().replace("- reservations: {}\n", "")
+    previous = before.pop("preferences.md").decode().replace("- reservations: {}\n", "")
+    equal("settings", previous.partition("- invitations: ")[0], prefs.partition("- invitations: ")[0])
+    equal("invitation state", json.loads(prefs.partition("- invitations: ")[2]), ids)
 
 
 def check_manual_edit(calls, planned):
@@ -321,7 +335,17 @@ def short_case(output, context):
             ops = [e["operation"] for e in events if not e["status"]]
             if not ops.index("status") < ops.index("setup") < ops.index("log"):
                 raise ValueError("Missing first-save protection")
-            equal("Git exclusion", json.loads(calls["setup"][0]["response"])["protected"], True)
+            setup = calls["setup"][0]
+            receipt = json.loads(setup["response"])
+            equal("Git exclusion", receipt["protected"], True)
+            marker = ".physical-activity-state"
+            record_id = receipt["record_id"]
+            if (marker in before or not re.fullmatch("[0-9a-f]{32}", record_id)
+                    or json.loads(setup["request"]) != {"record_id": "new"}
+                    or json.loads(after[marker]) != {"state": "active", "record_id": record_id}
+                    or json.loads(calls["log"][0]["request"])["record_id"] != record_id):
+                raise ValueError("First save did not use the newly protected record")
+            changed.add(marker)
         changed.add("weeks/" + new["file"])
     elif expect in ("motivation", "skip", "resume"):
         profile = after["profile.md"].decode().lower()
@@ -389,7 +413,7 @@ def short_case(output, context):
         reflection, = [name for name in after if name.startswith("reflections/")]
         text = after[reflection].decode()
         if "I liked the view." not in text or "- activity_id: " + activity["id"] not in text:
-            raise ValueError("Missing linked reflection")
+            raise ValueError("Missing linked self-reflection")
         changed.update([reflection, "weeks/2026-W51.md"])
     elif expect in ("repeat", "conflicting", "ambiguous"):
         status = "repeated" if expect == "repeat" else expect

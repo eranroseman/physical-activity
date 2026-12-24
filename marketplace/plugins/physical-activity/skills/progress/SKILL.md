@@ -11,9 +11,9 @@ person's workspace root. [Log](../log/SKILL.md) any new report first.
 For a conversation about a barrier alone, follow [coaching](../../references/coaching.md)
 and leave history closed.
 
-Call `summary` with the exact inclusive local `start` and `end` and current
-local `as_of`. Use Monday–Sunday for a week and calendar boundaries for a
-month. Ask if the dates are unclear. Request each comparison period. If a
+Use read-only `summary` without a `record_id`. Pass the inclusive local dates
+`start` and `end` and current local `as_of`. Use Monday–Sunday for a week and
+calendar boundaries for a month. Ask if the dates are unclear. Request each comparison period. If a
 summary fails after a save, confirm the save and retry only `summary`.
 
 Answer a specific question directly. Label results with the returned dates
@@ -21,8 +21,9 @@ and say “so far” when `open` is true, including Sunday evening. For a fuller
 report, use a simple Markdown table by week and a small bar chart of known
 minutes with a shared scale and exact values.
 
-- **Overall activity** includes all recorded outings by actual date. Show
-  activities, active days, known minutes and the count with missing durations.
+- **Recorded total physical activity** includes movement at work, household
+  chores, active travel and leisure by actual date. Show activities, active
+  days, known minutes and the count with missing durations.
   An untimed walk still counts. Keep empty weeks visible as “no activity
   recorded.” Actual activity during a gap is unknown.
 - **Plan adherence** comes from each week's `counts` and `by_id`. Show the

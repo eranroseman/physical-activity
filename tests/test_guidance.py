@@ -24,21 +24,24 @@ def test_guidance_resolves(tmp_path):
             assert "](../../references/reminders.md)" in body
 
 
-def test_scheduled_check_example(record, call):
+def test_scheduled_check_example(record, record_id, raw_call):
     guide = (PLUGIN / "references/reminders.md").read_text()
-    request = json.loads(re.search(r"`(\{\"now\":.*?\})`", guide)[1])
-    due = call("due", **request)
+    preview, request, acknowledgement = [
+        json.loads(text.replace("0123456789abcdef0123456789abcdef", record_id))
+        for text in re.findall(r"`(\{.*?\})`", guide)
+    ]
+    due = raw_call("due", **preview)
     review, = due["invitations"]
     assert review["kind"] == "review" and review["week"] == "2026-W51"
     assert not (record / "preferences.md").exists()
-    reserved = call("reserve", **request)
+    reserved = raw_call("reserve", **request)
     assert reserved["invitations"] == [review]
-    assert call("reserve", **request)["invitations"] == []
-    assert "version" in call("acknowledge", ids=[review["id"]], version=reserved["version"])
-    assert call("due", **request)["invitations"] == []
+    assert raw_call("reserve", **request)["invitations"] == []
+    assert "version" in raw_call("acknowledge", **acknowledgement)
+    assert raw_call("due", **preview)["invitations"] == []
 
 
-def test_record_command_examples(call):
+def test_record_command_examples(call, raw_call):
     commands = (PLUGIN / "references/commands.md").read_text()
     examples = {}
     for op, request in re.findall(r"\| `(\w+)` \| `([^\n`]+)` \|", commands):
@@ -46,18 +49,24 @@ def test_record_command_examples(call):
 
     def run(op, **returned_values):
         request, = examples[op]
-        result = call(op, **(request | returned_values))
+        result = raw_call(op, **(request | returned_values))
         assert "error" not in result, result
         return result
 
     assert not run("status")["initialized"]
-    assert run("setup")["protected"]
+    setup, = examples["setup"]
+    receipt = call("setup", **setup)
+    assert setup["record_id"] == "new" and receipt["protected"]
+    for requests in examples.values():
+        for request in requests:
+            if request.get("record_id") == "0123456789abcdef0123456789abcdef":
+                request["record_id"] = receipt["record_id"]
     for request in examples["update"]:
         version = call("read", path=request["section"] + ".md")["version"]
-        assert call("update", **(request | {"version": version}))["fields"] == request["fields"]
+        assert raw_call("update", **(request | {"version": version}))["fields"] == request["fields"]
 
     walk, fallback = examples["log"]
-    receipt = call("log", **walk)
+    receipt = raw_call("log", **walk)
     saved = run("read")
     assert saved["entries"][0]["id"] == receipt["id"]
     corrected = run("correct", id=receipt["id"], version=saved["version"])
@@ -76,7 +85,7 @@ def test_record_command_examples(call):
     planned = call("plan", week=week, activities=[activity | {"date": None}] * 4,
                    version=corrected["version"], confirmed=True)
     indoor, match, swap, skip = planned["ids"]
-    logged = call("log", **(fallback | {"planned_id": indoor}))
+    logged = raw_call("log", **(fallback | {"planned_id": indoor}))
     dance = call("log", date=walk["date"], type="dance", minutes=25)
     decisions = {request["decision"]: request for request in examples["decide"]}
     version = dance["version"]
@@ -86,16 +95,31 @@ def test_record_command_examples(call):
         request = decisions[decision] | {"planned_id": planned_id, "version": version}
         if "activity_id" in request:
             request["activity_id"] = receipt["id"] if decision == "link" else dance["id"]
-        version = call("decide", **request)["version"]
+        version = raw_call("decide", **request)["version"]
     outcomes = run("outcomes")
     assert outcomes["links"] == {indoor: logged["id"], match: receipt["id"], swap: dance["id"]}
     assert outcomes["by_id"] == {
         indoor: "fulfilled", match: "partial", swap: "fulfilled", skip: "skipped",
     }
     unlink = decisions["unlink"] | {"planned_id": match, "activity_id": receipt["id"], "version": version}
-    unlinked = call("decide", **unlink)
+    unlinked = raw_call("decide", **unlink)
     assert unlinked["id"] == match
     assert match not in run("outcomes")["links"]
     undo = decisions["unskip"] | {"planned_id": skip, "version": unlinked["version"]}
-    assert call("decide", **undo)["id"] == skip
+    assert raw_call("decide", **undo)["id"] == skip
     assert run("outcomes")["by_id"][skip] == "unknown"
+
+
+def test_restart_examples(raw_call):
+    commands = (PLUGIN / "references/commands.md").read_text()
+    active = raw_call("setup", record_id="new")["record_id"]
+    preview = raw_call("deletion_preview")
+    request, = re.findall(r'`(\{"record_id":"[0-9a-f]{32}","version":"v1","confirmed":true\})`', commands)
+    deletion = json.loads(request.replace("0123456789abcdef0123456789abcdef", active))
+    deletion["version"] = preview["version"]
+    assert raw_call("delete_record", **deletion)["remaining"] == []
+    closed = raw_call("status")["record_id"]
+    request, = re.findall(r'`(\{"record_id":"[0-9a-f]{32}","restart":true\})`', commands)
+    restart = json.loads(request.replace("fedcba9876543210fedcba9876543210", closed))
+    current = raw_call("setup", **restart)["record_id"]
+    assert current not in {active, closed}

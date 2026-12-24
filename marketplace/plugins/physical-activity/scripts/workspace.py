@@ -1,7 +1,6 @@
 """Manage the local coaching workspace."""
 
 from contextlib import contextmanager
-from contextvars import ContextVar
 import csv
 from datetime import date
 import fcntl
@@ -11,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import NamedTemporaryFile
+from threading import local
 from uuid import uuid4
 
 
@@ -21,7 +21,7 @@ RULE = b"/coaching/"
 STATE_FILE = ".physical-activity-state"
 RECORD_ID = re.compile(r"[0-9a-f]{32}")
 PENDING = {"prefix": ".physical-activity-pending-", "suffix": ".tmp", "delete": False}
-_locked_root = ContextVar("locked_root", default=None)
+_locks = local()
 
 
 class UnsafeWorkspace(Exception):
@@ -143,17 +143,19 @@ def ensure_protected(root: Path) -> None:
 def _root_lock(root: Path):
     """Serialize saves, inventory changes and batches on the workspace directory."""
     owner = (os.getpid(), root.resolve())
-    if _locked_root.get() == owner:
+    # A copied execution context must not inherit or outlive a held lock.
+    held = getattr(_locks, "held", ())
+    if owner in held:
         yield managed_path(root, "")
         return
     lock = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        token = _locked_root.set(owner)
+        _locks.held = (*held, owner)
         try:
             yield managed_path(root, "")
         finally:
-            _locked_root.reset(token)
+            _locks.held = held
     finally:
         os.close(lock)
 

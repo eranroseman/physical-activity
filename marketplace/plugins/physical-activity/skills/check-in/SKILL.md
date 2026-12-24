@@ -13,11 +13,15 @@ person's workspace root.
 1. [Log](../log/SKILL.md) any new activity first. A quick log ends there.
    For scheduled checks and missed reviews, follow
    [reminders](../../references/reminders.md) to `reserve` invitations before
-   delivery, acknowledge them and handle postponements. Wait for acceptance
-   before starting a review. A person can request a review at any time.
+   delivery, acknowledge them and handle postponements. Carry the scheduled
+   `record_id` through reservation and acknowledgement. Stop silently if it
+   becomes stale. Wait for acceptance before starting a review. A person
+   can request a review at any time.
 2. Use `status`. Before a first save explain local Markdown under
    `coaching/`, Git exclusion and configured AI provider processing of
-   information sent to Codex. Require `protected: true` from `setup`.
+   information sent to Codex. For a revoked record, follow the restart
+   steps and get fresh agreement first. Pass the `record_id` from `status`
+   to `setup`. Require `protected: true` and use its ID for review writes.
    Use the requested or invited Monday–Sunday week. With `read` on
    `weeks/YYYY-Www.md`, resume from the saved review's `answers`.
 3. Handle explicit skips and substitution decisions through
@@ -27,8 +31,8 @@ person's workspace root.
    the outcome unknown.
 4. Use the same `summary` as [progress](../progress/SKILL.md) for that week.
    Reflect what changed from the original plan, the agreed schedule,
-   outcomes and overall activity so far. Keep partial attempts distinct
-   from fulfilled commitments. A gap in logging leaves activity unknown.
+   outcomes and recorded total physical activity so far. Keep partial attempts
+   distinct from fulfilled commitments. A gap in logging leaves activity unknown.
 5. Ask one question at a time. For a confirmed change, ask how it worked,
    for example “How did lunchtime work for you compared with the evening?”
    Completion alone doesn't tell you whether it helped. Explore barriers

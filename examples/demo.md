@@ -34,11 +34,12 @@ used in the conversation. Use fictional data throughout. Start in the checkout
 root and open a **new** temporary project with a copy of Sam's answers.
 
 ```sh
+script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/activity.py"
 demo="$(mktemp -d)" &&
   git init -q "$demo" &&
-  printf '/coaching/\n' > "$demo/.gitignore" &&
+  (cd "$demo" && printf '%s\n' '{"record_id":"new"}' | python3 -B "$script" setup) &&
   git -C "$demo" check-ignore -q -- coaching/profile.md &&
-  cp -R examples/coaching "$demo/coaching" &&
+  cp -R examples/coaching/. "$demo/coaching/" &&
   cd "$demo" &&
   codex
 ```

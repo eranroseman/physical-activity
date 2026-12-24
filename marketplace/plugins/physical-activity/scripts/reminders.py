@@ -6,7 +6,6 @@ from pathlib import Path
 
 import plans
 import record
-import workspace
 
 
 DELIVERY_WINDOW = timedelta(minutes=10)
@@ -122,18 +121,13 @@ def due(root: Path, *, now: str, planned_id: str | None = None, scheduled_for: s
     return _check(root, now, planned_id, scheduled_for, reserve=False)
 
 
+@record.write
 def reserve(root: Path, *, now: str, planned_id: str | None = None, scheduled_for: str | None = None) -> dict:
-    # Hold the same lock as activity and preference writes through the eligibility check and save.
-    with workspace.locked(root):
-        return _check(root, now, planned_id, scheduled_for, reserve=True)
+    return _check(root, now, planned_id, scheduled_for, reserve=True)
 
 
+@record.write
 def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None = None) -> dict:
-    with workspace.locked(root):
-        return _acknowledge(root, ids, version, until)
-
-
-def _acknowledge(root, ids, version, until):
     if not isinstance(version, str) or not isinstance(ids, list) or not ids:
         raise ValueError
     expected, _, checked_at = version.partition("@")

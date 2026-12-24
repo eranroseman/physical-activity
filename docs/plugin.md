@@ -40,6 +40,7 @@ The authoritative coaching record lives in editable Markdown under `coaching/` i
 | `weeks/2026-W51.md` | An example week containing its agreed plan, subsequent changes, completed activities and weekly review |
 | `reflections/` | Self-reflections and lessons the person wants to carry forward |
 | `imports/` | Files for importing activity data |
+| `.physical-activity-state` | Internal record ID and state, excluded from exports |
 
 The [shared scripts](adr/0004-shared-record-operations.md) validate the record, preserve manual edits and detect conflicting changes. Each CSV row supplies the activity date, type and duration. Intensity, start time, notes and a source identifier are optional. The scripts compare rows with earlier imports and self-reported activities, skip exact duplicates and preserve personal corrections and self-reflections. When a match is ambiguous, the coach asks the person whether the entries refer to the same activity. Importing the same file again leaves the record unchanged.
 
@@ -66,7 +67,7 @@ Keep the pending proposal in the conversation with its reason, the exact change 
 
 ### Check reminders at delivery
 
-Schedule a check for what is due. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. For an activity reminder, look up the planned activity by identifier. Suppress the old reminder if the activity is complete, its scheduled time has changed or the person has opted out. Check separately whether a weekly review is due, already held or postponed. Combine only the invitations still due. Use the same check when offering a missed review in conversation.
+Capture the active record ID when scheduling. Pass it through reservation and acknowledgement. A stale check ends without sending anything. The read-only `due` preview needs no ID. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. For an activity reminder, look up the planned activity by identifier. Suppress the old reminder if the activity is complete, its scheduled time has changed or the person has opted out. Check separately whether a weekly review is due, already held or postponed. Combine only the invitations still due. Use the same check when offering a missed review in conversation.
 
 ### Keep each fact in one place
 
@@ -86,7 +87,11 @@ The shared scripts apply three findings from the [record-keeping research](resea
 
 ### Make writes recoverable
 
-The shared scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. A conflict identifies the file and affected line while preserving the person's edit. Each save returns the identifiers actually written. If a later summary fails, report the successful save and retry only the summary. For a CSV spanning several weeks, report which weeks succeeded so a retry can safely finish the rest.
+Read-only `status` returns `state` and `record_id` alongside protection and initialization. Both new values start as `new`. Initial setup checks Git exclusion and issues an active ID. Each `@record.write` operation locks the workspace and verifies its captured ID before the first domain read. It keeps the lock through replacement and rechecks identity and Git exclusion before saving. A stale ID stops the operation even if the files are identical. Revisit the original intent before starting any new work.
+
+Confirmed deletion checks the exact preview, revokes writes and rotates the ID before removing any file. A new preview and confirmation allow another attempt after interruption. To resume with any remaining files or start over after complete deletion, `setup` requires the current revoked ID and `restart: true`. It issues a fresh active ID. The script enforces the flag but cannot hear the person's decision. The coach explains privacy again, reviews remaining files and asks for fresh agreement. Human reviewers check that exchange.
+
+The shared scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. A file conflict identifies the affected path and line while preserving the person's edit. Each save returns the identifiers actually written. If a later summary fails, report the successful save and retry only the summary. For a CSV spanning several weeks, report which weeks succeeded so a retry can safely finish the rest.
 
 ## First release acceptance criteria
 

@@ -39,7 +39,8 @@ def call(raw_call):
 
     def run(op: str, **fields) -> dict:
         nonlocal record_id
-        if op in {"setup", "delete_record"}:
+        if op in {"setup", "delete_record", "log", "correct", "update", "reflect", "review",
+                  "plan", "revise", "decide", "reserve", "acknowledge", "apply_import", "export"}:
             fields.setdefault("record_id", record_id)
         result = raw_call(op, **fields)
         if op == "setup" and "error" not in result:
@@ -50,8 +51,14 @@ def call(raw_call):
 
 
 @pytest.fixture
-def record(root, call):
-    assert call("setup")["protected"]
+def record_id(call):
+    setup = call("setup")
+    assert setup["protected"]
+    return setup["record_id"]
+
+
+@pytest.fixture
+def record(root, record_id):
     return root / "coaching"
 
 

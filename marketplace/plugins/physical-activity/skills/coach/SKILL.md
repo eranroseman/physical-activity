@@ -23,7 +23,7 @@ its links from its own directory. The person can speak naturally.
 
 - [Log](../log/SKILL.md) newly reported activity immediately, including a
   short attempt or an outing without a duration. Also use it for corrections
-  and reflections. For a quick log, end with the receipt. Leave a missed
+  and self-reflections. For a quick log, end with the receipt. Leave a missed
   review until the person is open to a follow-up.
 - [Onboard](../onboard/SKILL.md) when they want to get started or resume
   the interview.
@@ -43,8 +43,11 @@ its links from its own directory. The person can speak naturally.
 
 Use [the record commands](../../references/commands.md) from the person's
 workspace root. Resolve `../../scripts/activity.py` from this skill directory.
-Run `status` before accessing the record. Follow the first-save instructions
-and require `protected: true` before writing.
+For new work, run `status` before accessing the record. Follow the first-save
+instructions. Pass its `record_id` to `setup` and require `protected: true`.
+Keep the returned ID for every write, including export and deletion. If it
+becomes stale, revisit the person's intent. Never replay an old request
+with a new ID.
 
 - Use `read` for the requested section and show the person what is saved.
   Use `update` with its version and only confirmed profile or preference
@@ -53,5 +56,8 @@ and require `protected: true` before writing.
 - To delete, show the exact `deletion_preview` paths and explain what
   remains, including external copies and scheduled tasks. Only after the
   person explicitly confirms that list, call `delete_record` with its version
-  and `confirmed: true`. Report what was deleted and what remains. On conflict
-  or interruption get a fresh preview and confirmation.
+  and `confirmed: true`. Report what was deleted and what remains.
+- A revoked record blocks writes even after an interruption. Review a fresh
+  preview with the person. Confirm any further deletion separately. Before
+  [restarting](../../references/commands.md#restart-after-deletion), explain
+  privacy again and ask for fresh agreement to start over or keep what remains.

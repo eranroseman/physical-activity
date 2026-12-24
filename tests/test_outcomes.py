@@ -121,7 +121,7 @@ def test_move_and_link_across_weeks(record, call):
     assert destination["links"] == {moved: done["id"]}
 
 
-def test_substitution_checks_both_versions_including_changes_during_save(root, record, call, monkeypatch):
+def test_substitution_checks_both_versions_including_changes_during_save(root, record, record_id, call, monkeypatch):
     import plans
     import record as storage
 
@@ -142,7 +142,7 @@ def test_substitution_checks_both_versions_including_changes_during_save(root, r
 
     monkeypatch.setattr(storage, "NamedTemporaryFile", edit_activity)
     with pytest.raises(storage.RecordError) as error:
-        plans.decide(root, **pair, versions=current)
+        plans.decide(root, record_id=record_id, **pair, versions=current)
     assert error.value.response == {"error": "conflict", "path": dance["path"], "line": 1}
     assert call("outcomes", week=WEEK)["links"] == {}
     fresh = current | {dance["path"]: call("read", path=dance["path"])["version"]}

@@ -316,7 +316,7 @@ def test_conflicting_variants_can_both_match_a_manual_activity(record, call):
 
 
 @pytest.mark.parametrize("adding", [True, False])
-def test_cross_week_source_change_during_apply_blocks_only_affected_week(record, root, call, monkeypatch, adding):
+def test_cross_week_source_change_during_apply_blocks_only_affected_week(record, record_id, root, call, monkeypatch, adding):
     import imports
 
     file = record / CSV["file"]
@@ -337,7 +337,7 @@ def test_cross_week_source_change_during_apply_blocks_only_affected_week(record,
         return save(root, document, expected, **kwargs)
 
     monkeypatch.setattr(imports.record, "save", edit_other_week)
-    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+    result = imports.apply_import(root, record_id=record_id, **CSV, digest=review["digest"], versions=review["versions"],
                                   decisions={"2": "new", "3": "new"})
     assert result["failed"] == {"2026-W52": {"error": "conflict", "path": PATH, "line": 1}}
     assert result["saved"].keys() == {"2026-W53"}
@@ -345,7 +345,7 @@ def test_cross_week_source_change_during_apply_blocks_only_affected_week(record,
     assert week.read_text() == (with_source if adding else without_source)
 
 
-def test_changed_week_revalidated_during_batch(record, root, call, monkeypatch):
+def test_changed_week_revalidated_during_batch(record, record_id, root, call, monkeypatch):
     import imports
 
     manual = call("log", date="2026-12-16", type="walk", minutes=10)
@@ -360,14 +360,14 @@ def test_changed_week_revalidated_during_batch(record, root, call, monkeypatch):
         return save(root, document, expected, **kwargs)
 
     monkeypatch.setattr(imports.record, "save", reuse_pending_id)
-    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+    result = imports.apply_import(root, record_id=record_id, **CSV, digest=review["digest"], versions=review["versions"],
                                   decisions={"2": "new", "3": "new"})
     assert result["saved"].keys() == {"2026-W52"}
     assert result["failed"]["2026-W53"]["error"] == "invalid_record"
     assert not (record / "weeks/2026-W53.md").exists()
 
 
-def test_changed_csv_during_apply_is_not_saved(record, root, monkeypatch):
+def test_changed_csv_during_apply_is_not_saved(record, record_id, root, monkeypatch):
     import imports
 
     file = record / CSV["file"]
@@ -380,14 +380,14 @@ def test_changed_csv_during_apply_is_not_saved(record, root, monkeypatch):
         return save(root, document, expected, **kwargs)
 
     monkeypatch.setattr(imports.record, "save", change_source)
-    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+    result = imports.apply_import(root, record_id=record_id, **CSV, digest=review["digest"], versions=review["versions"],
                                   decisions={"2": "new"})
     assert result["failed"] == {"2026-W52": {"error": "conflict", "path": CSV["file"], "line": 1}}
     assert not list((record / "weeks").iterdir())
 
 
 @pytest.mark.parametrize("edit", [False, True])
-def test_batch_parse_count_scales_with_weeks(record, root, monkeypatch, edit):
+def test_batch_parse_count_scales_with_weeks(record, record_id, root, monkeypatch, edit):
     import imports
 
     count = 12
@@ -414,7 +414,7 @@ def test_batch_parse_count_scales_with_weeks(record, root, monkeypatch, edit):
 
     monkeypatch.setattr(imports.record, "_parse", count_parses)
     monkeypatch.setattr(imports.record, "_bytes", count_week_reads)
-    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+    result = imports.apply_import(root, record_id=record_id, **CSV, digest=review["digest"], versions=review["versions"],
                                   decisions={str(i + 2): "new" for i in range(count)})
     assert len(result["saved"]) == count
     # Each replacement checks bytes once per earlier week. Reuse this same
@@ -423,7 +423,7 @@ def test_batch_parse_count_scales_with_weeks(record, root, monkeypatch, edit):
     assert parses <= 2 * count + 2  # Load and validate each save, plus the edited file.
 
 
-def test_second_week_write_error_does_not_claim_saved_ids(record, call, root, monkeypatch):
+def test_second_week_write_error_does_not_claim_saved_ids(record, record_id, call, root, monkeypatch):
     import imports
 
     (record / CSV["file"]).write_text(
@@ -438,7 +438,7 @@ def test_second_week_write_error_does_not_claim_saved_ids(record, call, root, mo
         return save(root, document, expected, **kwargs)
 
     monkeypatch.setattr(imports.record, "save", fail_second_week)
-    result = imports.apply_import(root, **CSV, digest=preview["digest"], versions=preview["versions"],
+    result = imports.apply_import(root, record_id=record_id, **CSV, digest=preview["digest"], versions=preview["versions"],
                                   decisions={"2": "new", "3": "new"})
     assert result["saved"].keys() == {WEEK}
     assert not result["repeated"] and result["failed"].keys() == {"2026-W52"}

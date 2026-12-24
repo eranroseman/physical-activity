@@ -4,7 +4,6 @@ from pathlib import Path
 
 import plans
 import record
-import workspace
 
 
 def validate_activity(fields: dict) -> None:
@@ -17,23 +16,23 @@ def validate_activity(fields: dict) -> None:
         record.validate(name, value, "completed")
 
 
+@record.write
 def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) -> dict:
     fields = {"date": date, "type": type, "minutes": minutes, **optional}
     validate_activity(fields)
     path = record.week_path(date)
     activity = record.entry("completed", **fields)
     receipt = {"id": activity["id"], "path": path}
-    # Serialize the initial read too, including the first log in a new week.
-    with workspace.locked(root):
-        document = record.load(root, path)
-        if "planned_id" in activity and not plans.link_attempt(record.weeks(root), activity["planned_id"], activity):
-            receipt["needs_decision"] = activity.pop("planned_id")
-            activity.pop("basis", None)
-        document.entries.append(activity)
-        receipt["version"] = record.save(root, document, document.version)
-        return receipt
+    document = record.load(root, path)
+    if "planned_id" in activity and not plans.link_attempt(record.weeks(root), activity["planned_id"], activity):
+        receipt["needs_decision"] = activity.pop("planned_id")
+        activity.pop("basis", None)
+    document.entries.append(activity)
+    receipt["version"] = record.save(root, document, document.version)
+    return receipt
 
 
+@record.write
 def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
     if not isinstance(fields, dict) or not fields or fields.keys() - record.ACTIVITY_FIELDS:
         raise ValueError

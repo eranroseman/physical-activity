@@ -1,5 +1,10 @@
 # Editing the coaching record
 
+Keep `coaching/.physical-activity-state` intact. The script manages this
+file to stop old requests after deletion, including scheduled reminders.
+It contains only the record ID and state. It stays out of exports. Use
+[the restart steps](commands.md#restart-after-deletion) to resume.
+
 ## Completed activities
 
 A completed activity goes in the UTF-8 Markdown file for its local ISO week.
@@ -57,9 +62,10 @@ on its own.
   Use two hour digits for a completed activity's `start`. The default weekly
   check-in is Sunday at 18:00. Daily reminders start disabled.
 
-## Reflections
+## Self-reflections
 
-Each reflection has its own identifier in `reflections/YYYY-MM-DD.md`.
+Keep only the person's own words in `text`. Each self-reflection has its
+own identifier in `reflections/YYYY-MM-DD.md`.
 Its `date` must match the filename.
 For example, this entry in `reflections/2026-12-14.md` uses the optional
 `activity_id` to link to the walk above.
