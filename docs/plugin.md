@@ -99,5 +99,3 @@ The first release includes all seven skills in a locally installable Codex plugi
 | Human review of the same runs | Empathy, autonomy, personalization, coaching boundaries and how the coach responds to corrections and setbacks |
 
 All three use the [v1 evaluation cases](evals.md). The [45-minute week](evals.md#the-45-minute-week) is the first end-to-end check for the evaluation setup.
-
-The [v1 implementation plan](superpowers/plans/2026-12-23-physical-activity-v1.md) starts with an installable quick log and maps each release check to a task.
