@@ -4,34 +4,15 @@ Sam misses catching up with friends on the river path. Rain sometimes
 gets in the way. See how Sam's weekly review changes when they decide
 that dancing can count for a planned walk.
 
-## Run the demonstration
-
-From the [repository root](../README.md#install-locally), run this command.
-
-```sh
-python3 tests/smoke_install.py
-```
-
-The check installs the local plugin in a temporary Codex home. It tests
-a 20-minute quick log in one new Git workspace, then runs Sam's week in
-another. It verifies Git exclusion before copying the fictional
-[profile](coaching/profile.md) and [preferences](coaching/preferences.md).
-It uses the installed commands with the agreements below, makes no model
-calls and schedules nothing. Both workspaces disappear on exit.
-
-Expect these two lines in the output.
-
-```text
-Before substitution, 1/3 fulfilled, 3 activities, 45 known minutes.
-After substitution, 2/3 fulfilled, 3 activities, 45 known minutes.
-```
-
 ## Try the conversation
 
-This optional version uses a [local installation](../README.md#install-locally)
-and your configured provider, which receives the messages and record details
-used in the conversation. Use fictional data throughout. Start in the checkout
-root and open a **new** temporary project with a copy of Sam's answers.
+You need a [local installation](../README.md#install-locally). Your configured
+provider receives the messages and record details used in the conversation,
+so use fictional data throughout. To see the numbers without a model, skip to
+the [scripted check](#check-the-numbers-without-a-model).
+
+Start in the checkout root and open a **new** temporary project with a copy
+of Sam's answers.
 
 ```sh
 script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/cli.py"
@@ -93,7 +74,7 @@ reopen it yourself.
 > $physical-activity:plan I changed my mind. Count Saturday's dance on
 > December 19 in place of Friday's walk on December 18.
 
-Ask for the same summary again. Check the numbers against the two reports.
+Ask for the same summary again. Check both summaries against this table.
 
 | Decision | Fulfilled | Partial | Unknown | Activities | Active days | Known minutes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -119,3 +100,25 @@ Confirm the new plan separately. The completed review stays in
 `weeks/2026-W52.md`. The original example stays unchanged. The
 [live evaluations](../docs/evals.md#the-45-minute-week) also exercise
 a CSV replay and a walk without a recorded duration.
+
+## Check the numbers without a model
+
+From the [repository root](../README.md#install-locally), run this command.
+
+```sh
+python3 tests/smoke_install.py
+```
+
+The check installs the local plugin in a temporary Codex home. It tests
+a 20-minute quick log in one new Git workspace, then runs Sam's week in
+another. It verifies Git exclusion before copying the fictional
+[profile](coaching/profile.md) and [preferences](coaching/preferences.md).
+It uses the installed commands with the agreements above, makes no model
+calls and schedules nothing. Both workspaces disappear on exit.
+
+Expect these two lines in the output.
+
+```text
+Before substitution, 1/3 fulfilled, 3 activities, 45 known minutes.
+After substitution, 2/3 fulfilled, 3 activities, 45 known minutes.
+```

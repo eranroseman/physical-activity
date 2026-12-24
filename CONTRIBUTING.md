@@ -36,6 +36,8 @@ every pull request and every push to `main`, without credentials or model calls.
 ## Evaluate conversations
 
 A passing installation check verifies local behavior. Release still requires
-review of the actual conversations. See the
-[evaluation guide](docs/evals.md#how-to-run-a-case) for the two live routes,
-short cases and human review.
+review of the actual conversations.
+
+- [Cases and release rubric](docs/evals.md)
+- [Run the live evaluations](evals/README.md)
+- [Review the results](evals/review.md)

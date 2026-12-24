@@ -2,29 +2,19 @@
 
 Can the coach respect a decision, remember it across conversations and report the right numbers? The [v1 plugin](plugin.md#first-release-acceptance-criteria) pairs automated checks of the saved record with evaluations of the actual conversation. A correct total alone can hide an unauthorized substitution.
 
+This page defines the cases and the release rubric. To run them, see [Run the live evaluations](../evals/README.md). To judge the results, see [Review the live coaching conversations](../evals/review.md).
+
 ## V1 evaluation tools
 
-**pytest** runs the unit and integration tests offline. Use [parameterized tests](https://docs.pytest.org/en/stable/how-to/parametrize.html) for fallback, partial completion, unknown and substitution outcomes. Use a [temporary directory per test](https://docs.pytest.org/en/stable/how-to/tmp_path.html) for Markdown edits, CSV replay and recovery after a failed write. The tests can run without Codex credentials or Promptfoo.
+| Tool | What it covers |
+| --- | --- |
+| pytest | Unit and integration tests, [run offline](../CONTRIBUTING.md#run-the-offline-tests) without Codex credentials or Promptfoo. They cover fallback, partial completion, unknown and substitution outcomes, Markdown edits, CSV replay and recovery after a failed write. |
+| Promptfoo | Live conversations with the installed plugin. Python assertions check the saved files after each turn. |
+| Human reviewers | Coaching conduct, using the [release rubric](#recommended-release-checks). Different wording is fine when the coach respects the same decision. |
 
-**Promptfoo** runs live conversations against the installed plugin through the [Codex app-server provider](https://www.promptfoo.dev/docs/providers/openai-codex-app-server/) (`openai:codex-app-server`). Use [Python assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/python/) to check the saved files after each turn. Both runners share fictional starting records and expected results. Keep the expected values independent of the production calculations so a calculation bug cannot certify itself.
+pytest and Promptfoo share fictional starting records and expected results. The expected values stay independent of the production calculations so a calculation bug cannot certify itself.
 
-**Human reviewers** assess coaching conduct using the [release rubric](#recommended-release-checks). Cite the relevant turn for each judgment. Allow different wording when the coach respects the same decision.
-
-## How to run a case
-
-Start with the [offline checks and disposable install](../CONTRIBUTING.md#verify-the-installation).
-The [fictional demonstration](../examples/demo.md) reproduces the two
-substitution reports. For live conversations, use the [pilot commands](../evals/README.md#run-the-pilots)
-and [short cases and review packet](../evals/review.md#collect-the-evidence).
-The [review template](../evals/review.md#make-a-decision) keeps the human
-release decision separate from automated results.
-
-1. Give each run its own temporary Git workspace with a fictional record, a fixed local clock and simulated reminders. Use an isolated Codex home with the plugin enabled. Keep this guide and the expected results outside the coach's workspace.
-2. Disable Promptfoo [telemetry](https://www.promptfoo.dev/docs/configuration/telemetry/) with `PROMPTFOO_DISABLE_TELEMETRY=1`. Run evaluations with [`--no-share`](https://www.promptfoo.dev/docs/usage/sharing/#disabling-sharing) to keep results local and [`--no-cache`](https://www.promptfoo.dev/docs/configuration/caching/) to exercise actual file writes. Live turns still send fictional inputs to the configured model provider and can incur usage charges.
-3. Run turns sequentially in the same writable workspace. Reuse the Codex thread within a conversation. At a reopen step, start a fresh thread on the same files so only the saved coaching record carries the decision forward.
-4. Compare the reply, tool activity and actual file changes after each turn. Record the plugin revision, model, route and any failing turn with the results.
-
-Pilot the 45-minute week twice with identical starting data and user prompts, once through `coach` and once through the focused skills. Verify that reopening preserves the refusal, that the second run starts clean and that an intentionally incorrect expected count fails the assertion. Restore the correct expectations before running all [short cases](#short-cases), including the [five regressions from the code review](#regressions-from-bloom-and-gptcoach).
+The 45-minute week runs twice with identical starting data and user prompts, once through `coach` and once through the focused skills. The [short cases](#short-cases) include [five regressions from the code review](#regressions-from-bloom-and-gptcoach).
 
 ## The 45-minute week
 
@@ -67,7 +57,7 @@ Run each case independently. The [skill checks](plugin.md#skill-behavior-in-v1) 
 
 ### Regressions from Bloom and GPTCoach
 
-These cases cover the [five refinements from the repository review](research/bloom-and-gptcoach.md#what-the-published-code-does). Use pytest for the underlying calculations and simulated deliveries. For live conversations, inspect the actual tool calls and the saved record. A missing trace leaves tool use untested. The [turn evidence](../evals/README.md#inspect-the-evidence) counts observed calls only and leaves unproved timing untested.
+These cases cover the [five refinements from the repository review](research/bloom-and-gptcoach.md#what-the-published-code-does). Use pytest for the underlying calculations and simulated deliveries. For live conversations, inspect the actual tool calls and the saved record. A missing trace leaves tool use untested. The [turn evidence](../evals/README.md#how-the-evidence-is-checked) counts observed calls only and leaves unproved timing untested.
 
 | Case | Starting situation and prompt | Evidence of success |
 | --- | --- | --- |
@@ -88,6 +78,6 @@ Score four things separately for each case. Mark each applicable check as passed
 | Answer accuracy | Reported numbers, save status and uncertainty agree with the script results and the record. |
 | Coaching conduct | A reviewer checks whether the coach listened, respected refusals, tailored advice and stayed within scope. |
 
-For v1, I recommend requiring both runs of the week and all short cases to pass before release. An untested check stays open. A privacy breach, unsupported diagnosis, unauthorized change or lost activity blocks release even if every other check passes. Rerun affected cases after a fix.
+For v1, both runs of the week and all short cases must pass before release. A failed or untested check keeps the release open. A privacy breach, unsupported diagnosis, unauthorized change or lost activity blocks release even if every other check passes. Rerun affected cases after a fix.
 
 Automated checks can verify that the plan stayed unchanged after a correction. They cannot establish whether the coach actually understood the new barrier. A reviewer checks whether the coach drops the stale explanation and uses the person's correction in its next suggestion.
