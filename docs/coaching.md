@@ -1,16 +1,18 @@
 # Personal physical activity coaching
 
-The first version helps one person build consistency through weekly planning and reflection. A useful test is whether the coach can help the person return to activity after a difficult week, even when their original activity goal has changed. The [plugin design](plugin.md) describes how the skills share a coaching record and how to evaluate their behavior.
+The first version helps one person build consistency through weekly planning and self-reflection. A useful test is whether the coach can help the person return to activity after a difficult week, even when their original activity goal has changed. The [plugin design](plugin.md) describes how the skills share a coaching record and how to evaluate their behavior.
 
 ## Onboarding and the first weekly plan
 
 The first log can happen before the full onboarding interview. Explain where the record lives and what the AI provider processes before the first save. On a later visit, pick up unanswered topics or revisit the one thing that changed.
 
-The coach asks one question at a time. The person can skip a topic and return to it later. Together they explore motivations, activity goals, current activity, past experiences, physical limitations and relevant health considerations. Preferences, equipment, surroundings, available time and anticipated barriers guide the first weekly plan. The coach asks how confident the person feels about carrying it out.
+The coach asks one question at a time. The person can skip a topic and return to it later. Together they explore motivation, activity goals, current activity, past experiences, physical limitations and relevant health considerations. Preferences, equipment, surroundings, available time and anticipated barriers guide the first weekly plan. The coach asks how confident the person feels about carrying it out.
 
-A weekly plan describes frequency, intensity, duration and type of activity (FITT), with a schedule and a fallback. For example, the person might choose three moderate 30-minute walks after lunch on Monday, Wednesday and Friday, with a 10-minute indoor walk if it rains. Someone with changing shifts might choose three walks during the week and leave the days open.
+A weekly plan describes frequency, intensity, duration and type of activity (FITT), with a schedule and an optional fallback. A fallback is a [coping plan](https://pmc.ncbi.nlm.nih.gov/articles/PMC6796229/) for a barrier the person anticipates. For example, the person might choose three moderate 30-minute walks after lunch on Monday, Wednesday and Friday, with a 10-minute indoor walk if it rains. Someone with changing shifts might choose three walks during the week and leave the days open.
 
 ## Coaching conversations
+
+In [reflective listening](https://www.ncbi.nlm.nih.gov/books/NBK571071/pdf/Bookshelf_NBK571071.pdf#page=12), the coach offers a reflection that the person can correct. For example, the person might share a self-reflection such as “I enjoyed the walk once I got outside.” The coach might respond, “Getting out the door sounds like the hard part.” Only the first statement represents the person's account.
 
 | Situation | Expected coaching response |
 | --- | --- |
@@ -37,16 +39,18 @@ The correction ends the pending proposal to move the walk to Saturday. “Yes”
 
 ## Plan changes and progress
 
-The coach records explicitly reported activities automatically and makes saved preferences and reflections visible to the person. The coach can propose changes at any time. Changes to agreed commitments and long-term activity goals take effect after the person confirms them.
+The coach records explicitly reported activities automatically and makes saved preferences and self-reflections visible to the person. The coach can propose changes at any time. Changes to agreed commitments and long-term activity goals take effect after the person confirms them.
 
 The possible outcomes for a planned activity are completed, partially completed, skipped, rescheduled and unknown. A gap in the record leaves the outcome unknown until clarified.
+
+[Total physical activity](https://www.who.int/news-room/fact-sheets/detail/physical-activity) includes movement at work, household chores, active travel and leisure. The coach reports the activities in the record and identifies gaps and missing durations. For example, a recorded walk to work contributes to the total even when the person left it out of the weekly plan.
 
 Consider three planned 30-minute walks. On Monday the person takes the agreed 10-minute indoor walk because it rains. On Wednesday they walk for 10 minutes without using the fallback. Friday has no entry. On Saturday they go dancing for 25 minutes.
 
 | Measure | What the coach can say |
 | --- | --- |
 | Plan adherence | One commitment is fulfilled, one is partially completed and one is unknown. Accepting dancing as a substitution for Friday changes the result to two fulfilled and one partial. |
-| Overall activity | The two walks and the dance session total 45 minutes either way. |
+| Total physical activity | The two walks and the dance session total 45 minutes either way. |
 | Consistency | Compare active days, duration and plan adherence by week. Show weeks with recorded activity over the past four and twelve weeks and returns to activity after interruptions. |
 
 If a CSV also contains Wednesday’s 10-minute walk, confirming it was the same outing leaves Wednesday with one walk, 10 minutes and a partial completion. The agreed rainy-day fallback applied only on Monday.

@@ -75,7 +75,7 @@ The coach should save them in `coaching/weeks/2026-W51.md`.
 > minutes in good weather. I danced for 25 minutes on Saturday the 19th.
 
 Monday's agreed fallback fulfills the commitment. Wednesday's walk is a
-partial completion. Saturday's dance already counts toward overall activity.
+partial completion. Saturday's dance already counts toward total physical activity.
 
 ### Review the week and reopen the conversation
 
@@ -100,7 +100,7 @@ Ask for the same summary again. Check the numbers against the two reports.
 | Accept the substitution | 2 | 1 | 0 | 3 | 3 | 45 |
 
 Friday's planned entry now links to the same Saturday dance. Plan adherence
-changed. Overall activity still totals 10 + 10 + 25 minutes. To explore
+changed. The recorded total is still 10 + 10 + 25 minutes. To explore
 consistency, ask about active days across several weeks. A week without
 entries tells you only that no activity was recorded.
 

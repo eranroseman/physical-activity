@@ -95,7 +95,7 @@ Keep its heading and identifier. Change the `minutes` bullet to a whole
 number or `unknown`. Leave a blank line before free notes. If an edit
 conflicts with a proposed change, review the current entry before agreeing
 again. See the [Markdown format](marketplace/plugins/physical-activity/references/record-format.md)
-for profiles, preferences, goals, reflections and weekly plans.
+for profiles, preferences, goals, self-reflections and weekly plans.
 
 **Import.** After setup, put a UTF-8 CSV in `coaching/imports/`. Ask
 `$physical-activity:import` to preview it and give a consistent source name.
