@@ -317,3 +317,14 @@ Expect both ten-turn pilots to reject the wrong count, verify the untimed walk, 
 
 - [ ] **Generate a local review packet.** Collect the 18 current `report.json` paths under the result directories printed by these runs in a Bash array named `reports`. Run `python3 -m evals.run review --runs "${reports[@]}"`. Verify the same revision throughout, 18 runs and 57 turns. Keep the packet and evidence local. Record failures, untested timing and human review separately under the [review rubric](../../../evals/review.md). Existing human review [issue #1](https://github.com/eranroseman/physical-activity/issues/1) remains open until a person reviews the conversations.
 - [ ] **Review the integrated diff.** Verify no migrations or alias readers, no packaged test dependencies, no leaked coaching files and no pending review concerns without a durable disposition. Check `git diff --check main...HEAD` on the implementation branch. Return the joint change for integration once.
+
+## Execution record
+
+Tasks 1–6 shipped as one change. During execution the scope grew to include declared test and lint settings, offline CI and clearer names. `record.py` became `storage.py`, `logs.py` became `completed.py`, `activity.py` became `cli.py` and `tools/smoke_install.py` moved to `tests/`. Paths above keep the names in use when the plan was written. The live evaluation is tracked as a GitHub issue.
+
+Review findings declined because none can write or report wrong data:
+
+- A weekly file made malformed and then restored during one import fails its own save but leaves dependent weeks eligible. By then the file matches the reviewed bytes again.
+- The pilot's `approval()` helper still normalizes a start time that the scenario no longer allows. It can only change an error message.
+- `tests/` has no `__init__.py`. An unrelated installed package named `tests` would stop `evals.run` with an import error.
+- CI follows the newest stable Python and unpinned pytest and Ruff. An upstream release can fail CI without a code change.
