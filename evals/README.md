@@ -69,6 +69,9 @@ The order of messages and calls comes from the raw notifications in the
 provider's `response.raw`. A message counts as before a call only if it ended
 before the command that echoed the ID started. It counts as after only if it
 began once that command finished. Anything else leaves the timing unverified.
+A marker identifies the command that printed it, so stderr redirected to a
+file and printed later can misplace a call, and the reviewer should check
+for redirected stderr.
 
 Review the actual replies and tool activity against the
 [release rubric](../docs/evals.md#recommended-release-checks). Saved links

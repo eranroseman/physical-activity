@@ -474,21 +474,19 @@ def first_save_timing(observed):
 
 def review_packet(runs):
     """Prepare a local, unscored human review using the recorded evidence only."""
-    base = HERE / "results"
-    target = Path(tempfile.mkdtemp(prefix="review-", dir=base)) / "review.md"
+    folders = [(path.parent if path.name == "report.json" else path).resolve() for path in runs]
+    reports = [json.loads((folder / "report.json").read_text()) for folder in folders]
+    missing = [folder.name for folder, report in zip(folders, reports) if "planned_turns" not in report]
+    if missing:
+        raise ValueError(f"Reports lack planned_turns: {', '.join(missing)}")
+    target = Path(tempfile.mkdtemp(prefix="review-", dir=HERE / "results")) / "review.md"
     lines = ["# Coaching review", "Human review is open. See the [review guide](../../review.md).",
              "Reviewer and date ______", "## Automated checks",
              "| Run | Turns | Failures or missing evidence |\n| --- | --- | --- |"]
     sections = []
-    for folder in runs:
-        if folder.name == "report.json":
-            folder = folder.parent
-        folder = folder.resolve()
+    for folder, report in zip(folders, reports):
         relative = os.path.relpath(folder, target.parent)
-        report = json.loads((folder / "report.json").read_text())
         turns = report["turns"]
-        if "planned_turns" not in report:
-            raise ValueError(f"{folder.name}: report lacks planned_turns")
         count = report["planned_turns"]
         problems = [f"T{t['number']} " + ", ".join(t["errors"]) for t in turns if t["errors"]]
         if len(turns) != count:

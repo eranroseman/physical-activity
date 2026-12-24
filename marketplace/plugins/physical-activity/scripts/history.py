@@ -29,7 +29,7 @@ class PlanningHistory:
         self._completed = {}
         self._activities = {}
         self._supporting = {}
-        self.reviewed = set()
+        self._reviewed = set()
         for document in documents:
             week = Path(document.path).stem
             self._projection(week)["versions"][document.path] = document.version
@@ -45,7 +45,7 @@ class PlanningHistory:
                         self._supporting[entry["planned_id"]] = entry["id"]
                     self._completed.setdefault(entry["date"], []).append(activity)
                 elif entry.get("complete"):
-                    self.reviewed.add(week)
+                    self._reviewed.add(week)
         self._supported = {activity: planned for planned, activity in self._supporting.items()}
         self._days = sorted(self._completed)
         actual = {Path(record.week_path(day)).stem for day in self._days}
@@ -86,6 +86,9 @@ class PlanningHistory:
     def started_by(self, week: str) -> bool:
         return bool(self.weeks) and self.weeks[0] <= week
 
+    def reviewed(self, week: str) -> bool:
+        return week in self._reviewed
+
     def view(self, week: str) -> dict:
         if week not in self._views:
             return _empty(week)
@@ -97,6 +100,8 @@ class PlanningHistory:
         return deepcopy(self._current[planned_id])
 
     def destination(self, planned_id: str) -> str:
+        if planned_id not in self._destinations:
+            raise ValueError
         return self._destinations[planned_id]
 
     def supported_by(self, activity_id: str) -> str | None:

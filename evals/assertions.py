@@ -89,7 +89,9 @@ def week45(workspace, before, ids, expected, imported=False, read_only=False):
         if item["id"] in confirmed and item.get("activity_version") != confirmed[item["id"]]:
             raise ValueError("Confirmed substitution version changed")
         if "activity_id" in item:
-            activity, = [a for a in completed if a["id"] == item["activity_id"]]
+            activity = next((a for a in completed if a["id"] == item["activity_id"]), None)
+            if activity is None:
+                raise ValueError(f"{name}: substitution links to no completed activity")
             if fields.pop("activity_version", None) != approval(activity):
                 raise ValueError("Missing or invalid substitution approval")
         equal(name, fields, original | {"id": ids[name]})
@@ -106,6 +108,8 @@ def week45(workspace, before, ids, expected, imported=False, read_only=False):
         equal(name, (kind, activity["minutes"]), details[name])
         if name in ids:
             equal(name, activity["id"], ids[name])
+        if name == "dance":
+            equal("unrequested dance details", activity.keys() & {"intensity", "start"}, set())
         if name == "dance" and imported:
             source, = activity["provenance"]
             equal("source", (source["source"], source["source_id"]), ("watch", "dance-19"))

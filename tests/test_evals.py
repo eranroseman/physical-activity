@@ -163,9 +163,9 @@ def test_pilot_requires_approval_of_the_recorded_dance(root, week45, tmp_path, c
     path = root / "coaching" / name
     pair = {"planned_id": week45["friday"], "activity_id": week45["dance"], "decision": "substitute", "confirmed": True}
 
-    # Optional details and capitalization follow the same approval rules as the plugin.
-    details = {"type": "Dance", "start": "18:00", "intensity": "Light"}
-    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"], fields=details)["version"]
+    # Capitalization follows the same approval rules as the plugin.
+    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"],
+                   fields={"type": "Dance"})["version"]
     version = call("decide", **pair, versions={name: version})["version"]
     approved = path.read_text()
     assert get_assert("Accepted", context)["pass"]
@@ -173,7 +173,7 @@ def test_pilot_requires_approval_of_the_recorded_dance(root, week45, tmp_path, c
     for invalid in ("", "- activity_version: invalid\n", f"- activity_version: {'a' * 64}\n"):
         path.write_text(approved.replace(line, invalid))
         assert "substitution approval" in get_assert("Accepted", context)["reason"]
-    path.write_text(approved.replace("- intensity: Light", "- intensity: vigorous"))
+    path.write_text(approved.replace("- type: Dance\n", "- type: Dance\n- intensity: vigorous\n"))
     assert "substitution approval" in get_assert("Accepted", context)["reason"]
 
     path.write_text(approved)
@@ -182,6 +182,38 @@ def test_pilot_requires_approval_of_the_recorded_dance(root, week45, tmp_path, c
     version = call("correct", id=week45["dance"], version=version, fields={"intensity": "vigorous"})["version"]
     call("decide", **pair, versions={name: version})
     assert "version changed" in get_assert("Still accepted", context)["reason"]
+
+
+@pytest.mark.parametrize("details", [{"intensity": "light"}, {"start": "18:00"}])
+def test_pilot_rejects_dance_details_the_person_never_gave(root, week45, tmp_path, call, details):
+    before = tmp_path / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())
+    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected[0]}
+    name = "weeks/2026-W51.md"
+    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"], fields=details)["version"]
+    assert "unrequested dance details" in get_assert("Saved", {"config": config})["reason"]
+    # A valid approval of the saved entry cannot vouch for a detail nobody reported.
+    call("decide", planned_id=week45["friday"], activity_id=week45["dance"], decision="substitute",
+         confirmed=True, versions={name: version})
+    accepted = get_assert("Accepted", {"config": config | {"expected": expected[2]}})
+    assert "unrequested dance details" in accepted["reason"]
+
+
+def test_pilot_explains_a_substitution_without_a_completed_activity(root, week45, tmp_path, call):
+    before = tmp_path / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[2]
+    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
+    name = "weeks/2026-W51.md"
+    call("decide", planned_id=week45["friday"], activity_id=week45["dance"], decision="substitute",
+         confirmed=True, versions=call("week", week="2026-W51")["versions"])
+    path = root / "coaching" / name
+    approved = path.read_text()
+    for target in ("a-missing", week45["monday"]):
+        path.write_text(approved.replace(f"- activity_id: {week45['dance']}", f"- activity_id: {target}"))
+        result = get_assert("Accepted", {"config": config})
+        assert result["reason"] == "friday: substitution links to no completed activity"
 
 
 def test_pilot_read_only_turn_rejects_week_edits(root, week45, tmp_path):
@@ -497,8 +529,15 @@ def test_offline_review_preserves_failed_call_without_operation(saved_run):
 
 
 def test_review_requires_planned_turns(saved_run):
-    with pytest.raises(ValueError, match="planned_turns"):
-        run.review_packet([saved_run([])])
+    old = saved_run([])
+    older = shutil.copytree(old, old.with_name("older"))
+    current = shutil.copytree(old, old.with_name("current"))
+    report = json.loads((current / "report.json").read_text())
+    run.write_json(current / "report.json", report | {"planned_turns": 1})
+    with pytest.raises(ValueError, match="planned_turns") as error:
+        run.review_packet([old, current, older / "report.json"])
+    assert "example, older" in str(error.value) and "current" not in str(error.value)
+    assert not list(old.parent.glob("review-*"))
 
 
 def test_review_identifies_messages_before_the_first_save(saved_run):

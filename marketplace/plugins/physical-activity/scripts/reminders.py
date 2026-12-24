@@ -12,10 +12,10 @@ from history import PlanningHistory
 DELIVERY_WINDOW = timedelta(minutes=10)
 
 
-def _ready(key, history, now):
-    if key not in history:
+def _ready(key, invitations, now):
+    if key not in invitations:
         return True
-    until = history[key]
+    until = invitations[key]
     return until is not None and now >= record.local_timestamp(until)
 
 
@@ -32,7 +32,7 @@ def _weekly(history, settings, invitations, now):
         keys.add(f"review/{week}")
     for key in sorted(keys):
         week = key.removeprefix("review/")
-        if week not in history.reviewed and _ready(key, invitations, now):
+        if not history.reviewed(week) and _ready(key, invitations, now):
             yield {"kind": "review", "id": key, "week": week}
 
 
@@ -127,7 +127,7 @@ def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None =
     if not preferences.entries:
         preferences.entries.append(record.entry("preferences"))
     settings = preferences.entries[0]
-    history = settings.setdefault("invitations", {})
+    invitations = settings.setdefault("invitations", {})
     reservations = settings.get("reservations", {})
     if reserved:
         # Another job can reserve other IDs before this send finishes.
@@ -140,14 +140,14 @@ def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None =
     if until is not None:
         # A person can request a postponement in reply to a delivered invitation.
         for key in ids:
-            if key in history and history[key] is None:
-                history[key] = checked_at
+            if key in invitations and invitations[key] is None:
+                invitations[key] = checked_at
     # A reservation establishes eligibility at send time. Completing the walk
     # during delivery must not cause a delivered review to be offered again.
     if not reserved or until is not None:
         eligible = {item["id"] for item in _invitations(PlanningHistory(record.weeks(root)), preferences, now)}
         if not set(ids) <= eligible:
             raise ValueError
-    history.update(dict.fromkeys(ids, until))
+    invitations.update(dict.fromkeys(ids, until))
     saved = record.save(root, preferences, preferences.version)
     return {"version": f"{saved}@{checked_at}"}

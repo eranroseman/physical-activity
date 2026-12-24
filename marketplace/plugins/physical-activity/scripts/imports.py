@@ -93,7 +93,8 @@ def _apply(root, file, source, review, decisions):
     selected = {str(row["line"]): decisions[str(row["line"])] for row in match.rows
                 if row["status"] not in {"invalid", "repeated"} and str(row["line"]) in decisions}
     versions = {doc.path: doc.version for doc in documents}
-    stale = matching.conflicts(review, match.snapshot(digest) | {"versions": versions}, selected)
+    offered = match.snapshot(digest)
+    stale = matching.conflicts(review, offered | {"versions": versions}, selected)
 
     result = {"saved": {}, "repeated": {}, "unresolved": {}, "failed": {}}
     for target, changed in stale.items():
@@ -149,6 +150,10 @@ def _apply(root, file, source, review, decisions):
             versions[path] = record.save(root, drafts[path], versions.get(path, "missing"), guard=check_matches)
         except (record.RecordError, workspace.RecordStateError) as error:
             result["failed"][week] = error.response
+            if error.response["error"] == "conflict" and error.response.get("path") == path:
+                # The writer rejects a changed destination without showing it to the guard.
+                edited = offered | {"versions": versions | {path: "changed"}}
+                stale.update(matching.conflicts(review | {"versions": versions}, edited, selected) | stale)
         except (workspace.UnsafeWorkspace, OSError):
             result["failed"][week] = {"error": "unsafe_workspace", "path": path}
         else:

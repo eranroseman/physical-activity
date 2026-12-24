@@ -570,6 +570,41 @@ def test_reverted_edit_still_invalidates_the_rest_of_the_batch(record, record_id
     assert target.read_bytes() == before
 
 
+@pytest.mark.parametrize("late", [False, True])
+def test_conflict_at_its_own_save_still_invalidates_dependent_weeks(record, record_id, root, call, monkeypatch, late):
+    import imports
+
+    walk = call("log", date="2026-12-20", start="23:57", type="walk", minutes=10)["id"]
+    (record / CSV["file"]).write_text(
+        "date,type,duration,start\n2026-12-20,walk,10,23:58\n2026-12-21,walk,10,00:01\n2026-12-28,swim,20,08:00\n"
+    )
+    preview = call("preview", **CSV)
+    assert [row["matches"] for row in preview["rows"]] == [[walk], [walk], []]
+    week = record / PATH
+    before = week.read_bytes()
+    save = imports.record.save
+
+    def edit_then_revert(root, document, expected, *, guard):
+        def edit_after_guard(weeks):
+            guard(weeks)
+            week.write_bytes(before + b"\nA note\n")
+
+        if document.path == PATH and not late:
+            week.write_bytes(before + b"\nA note\n")
+        elif document.path == "weeks/2026-W52.md":
+            week.write_bytes(before)
+        return save(root, document, expected, guard=edit_after_guard if document.path == PATH else guard)
+
+    monkeypatch.setattr(imports.record, "save", edit_then_revert)
+    result = imports.apply_import(root, record_id=record_id, **CSV, review=preview["review"],
+                                  decisions={"2": walk, "3": "new", "4": "new"})
+    own = result["failed"].pop(WEEK)
+    assert (own["error"], own["path"]) == ("conflict", PATH)
+    assert result["failed"] == {"2026-W52": {"error": "conflict", "path": PATH, "line": 1}}
+    assert result["saved"].keys() == {"2026-W53"}
+    assert week.read_bytes() == before
+
+
 def test_own_save_does_not_invalidate_an_overlapping_row(record, call):
     (record / CSV["file"]).write_text(
         "date,type,duration,start\n2026-12-20,walk,10,23:57\n2026-12-21,walk,10,00:01\n"

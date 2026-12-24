@@ -230,3 +230,13 @@ def test_plan_rejects_malformed_versions(record, call, invalid):
     result = call("plan", week="2026-W51", activities=[WALK], versions=invalid, confirmed=True)
     assert result == {"error": "invalid_input"}
     assert not list((record / "weeks").iterdir())
+
+
+def test_history_rejects_an_unknown_commitment(record, root):
+    import record as storage
+    from history import PlanningHistory
+
+    history = PlanningHistory(storage.weeks(root))
+    for lookup in (history.current, history.destination):
+        with pytest.raises(ValueError):
+            lookup("p-00000000-0000-0000-0000-000000000000")
