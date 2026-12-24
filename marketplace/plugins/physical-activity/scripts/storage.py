@@ -385,7 +385,8 @@ def _render(doc: Document) -> tuple[bytes, int]:
     first = len(lines) + 1
     for item in doc.entries:
         spans = doc.spans.get(item["id"], {})
-        for name in {"planned_id", "basis", "activity_id", "activity_version", "skipped"} & (spans.keys() - item.keys()):
+        removed = spans.keys() - item.keys()
+        for name in {"planned_id", "basis", "activity_id", "activity_version", "skipped"} & removed:
             line = spans[name]
             first = min(first, line)
             lines[line - 1] = b""

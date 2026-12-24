@@ -239,6 +239,7 @@ def test_missing_state_cannot_adopt_personal_data(root, call, name):
 
 def test_writer_checks_identity_without_reading_private_contents(root, record, call, monkeypatch):
     from pathlib import Path
+
     import workspace
 
     old = call("status")["record_id"]
@@ -269,6 +270,7 @@ def test_copied_context_reacquires_released_lock(root, record_id):
     from contextvars import copy_context
     import fcntl
     import os
+
     import workspace
 
     with workspace.locked_record(root, record_id):

@@ -5,8 +5,8 @@ from itertools import chain
 from pathlib import Path
 
 import adherence
-import storage
 from history import PlanningHistory
+import storage
 
 
 DELIVERY_WINDOW = timedelta(minutes=10)

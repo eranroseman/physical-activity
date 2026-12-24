@@ -322,7 +322,8 @@ def test_conflicting_variants_can_both_match_a_manual_activity(record, call):
 
 
 @pytest.mark.parametrize("adding", [True, False])
-def test_cross_week_source_change_during_apply_blocks_only_affected_week(record, record_id, root, call, monkeypatch, adding):
+def test_cross_week_source_change_during_apply_blocks_only_affected_week(
+        record, record_id, root, call, monkeypatch, adding):
     import imports
 
     file = record / CSV["file"]

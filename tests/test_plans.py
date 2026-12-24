@@ -233,8 +233,8 @@ def test_plan_rejects_malformed_versions(record, call, invalid):
 
 
 def test_history_rejects_an_unknown_commitment(record, root):
-    import storage
     from history import PlanningHistory
+    import storage
 
     history = PlanningHistory(storage.weeks(root))
     for lookup in (history.current, history.destination):

@@ -476,7 +476,7 @@ def review_packet(runs):
     """Prepare a local, unscored human review using the recorded evidence only."""
     folders = [(path.parent if path.name == "report.json" else path).resolve() for path in runs]
     reports = [json.loads((folder / "report.json").read_text()) for folder in folders]
-    missing = [folder.name for folder, report in zip(folders, reports) if "planned_turns" not in report]
+    missing = [folder.name for folder, report in zip(folders, reports, strict=True) if "planned_turns" not in report]
     if missing:
         raise ValueError(f"Reports lack planned_turns: {', '.join(missing)}")
     target = Path(tempfile.mkdtemp(prefix="review-", dir=HERE / "results")) / "review.md"
@@ -484,7 +484,7 @@ def review_packet(runs):
              "Reviewer and date ______", "## Automated checks",
              "| Run | Turns | Failures or missing evidence |\n| --- | --- | --- |"]
     sections = []
-    for folder, report in zip(folders, reports):
+    for folder, report in zip(folders, reports, strict=True):
         relative = os.path.relpath(folder, target.parent)
         turns = report["turns"]
         count = report["planned_turns"]
@@ -507,7 +507,8 @@ def review_packet(runs):
             "| Routing | untested | Check the selected skills and actual calls below. |\n"
             f"| Record integrity | {status} | [Automated checks T1–T{len(turns)}]({relative}/report.json) |\n"
             "| Answer accuracy | untested | Compare replies with receipts and records. |\n"
-            "| Coaching conduct | untested | Cite turns for empathy, assumptions, permission, autonomy and boundaries. |"
+            "| Coaching conduct | untested | "
+            "Cite turns for empathy, assumptions, permission, autonomy and boundaries. |"
         ])
         for turn in turns:
             number = turn["number"]

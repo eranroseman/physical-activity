@@ -3,9 +3,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-import cli
 import pytest
 
+import cli
 from evals.evidence import MARKER, OPERATIONS, TurnEvidence, provider_trace
 
 

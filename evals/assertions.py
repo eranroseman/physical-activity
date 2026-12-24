@@ -9,6 +9,7 @@ import shlex
 import subprocess
 from zipfile import BadZipFile, ZipFile
 
+
 if __package__:
     from evals.evidence import TurnEvidence, provider_trace, read_calls, succeeded
 else:  # Promptfoo loads this file by path and puts its directory on sys.path.
@@ -84,7 +85,7 @@ def week45(workspace, before, ids, expected, imported=False, read_only=False):
     plan = json.loads((EXAMPLE / "plan.json").read_text())["activities"]
     commitments = dict(zip(("monday", "wednesday", "friday"), planned, strict=True))
     confirmed = {i["id"]: i.get("activity_version") for i in prior if "activity_id" in i}
-    for (name, item), original in zip(commitments.items(), plan):
+    for (name, item), original in zip(commitments.items(), plan, strict=True):
         fields = {k: v for k, v in item.items() if k not in ("kind", "file", "declined", "activity_id")}
         if item["id"] in confirmed and item.get("activity_version") != confirmed[item["id"]]:
             raise ValueError("Confirmed substitution version changed")

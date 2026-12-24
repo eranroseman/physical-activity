@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 
 import adherence
-import storage
 from history import PlanningHistory, validate_week_path
+import storage
 
 
 def _save_proposal(root, document, versions, weeks, activity_path=None) -> str:

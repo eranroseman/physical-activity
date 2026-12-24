@@ -1,0 +1,22 @@
+# Test, lint and development settings. Nothing here is packaged: the plugin installs from marketplace/.
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "marketplace/plugins/physical-activity/scripts"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+# The runtime scripts import each other as top-level modules.
+src = [".", "marketplace/plugins/physical-activity/scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+lines-after-imports = 2
+known-first-party = ["profile"]  # Shares its name with a standard library module.

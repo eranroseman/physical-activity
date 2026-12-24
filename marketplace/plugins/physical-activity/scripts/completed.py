@@ -3,8 +3,8 @@
 from pathlib import Path
 
 import adherence
-import storage
 from history import PlanningHistory
+import storage
 
 
 def validate_activity(fields: dict) -> None:

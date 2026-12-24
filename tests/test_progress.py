@@ -14,7 +14,7 @@ def test_revised_week(record, call):
                  versions={"weeks/2026-W51.md": plan["version"]})
     assert call("revise", id=fri, changes={"schedule": "lunch"}, confirmed=False,
                 versions={"weeks/2026-W51.md": moved["version"]}) == {"error": "unconfirmed"}
-    for key, day, start in zip(plan["ids"], days, ["12:00", "18:00"]):
+    for key, day, start in zip(plan["ids"], days, ["12:00", "18:00"], strict=True):
         call("log", date=day, type="walk", start=start, minutes=30, planned_id=key)
     revised = call("summary", start="2026-12-14", end="2026-12-20", as_of=AS_OF)
     assert len(revised["weeks"][0]["changes"]) == 1 and revised["known_minutes"] == 60
@@ -100,9 +100,9 @@ def test_move_across_month_in_same_week(record, call):
 
 
 def test_partial_range_leaves_full_week_intact(record, root, call):
+    from history import PlanningHistory
     import progress
     import storage
-    from history import PlanningHistory
 
     week = "2026-W51"
     plan = call("plan", week=week, activities=[WALK | {"date": None}],

@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import adherence
-import storage
 from history import PlanningHistory
+import storage
 
 
 def _clip(plan: dict, start: str, end: str) -> None:

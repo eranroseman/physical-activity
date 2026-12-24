@@ -231,6 +231,7 @@ def test_deletion_consent_expires_when_identical_record_recreated(record, call, 
 
 def test_failed_revocation_preserves_record(root, record, call, monkeypatch):
     import os
+
     import archive
 
     note = record / "profile.md"

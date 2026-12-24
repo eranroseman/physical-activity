@@ -46,5 +46,6 @@ def test_log_decide_import_and_summarize_a_week(week45, record, call):
     assert saved["path"] == path
     assert call("summary", **(period | {"as_of": "invalid"})) == {"error": "invalid_input"}
     report = check(5)
-    assert (report["activities"], report["known_minutes"], report["missing_durations"], report["open"]) == (4, 45, 1, True)
+    assert (report["activities"], report["known_minutes"]) == (4, 45)
+    assert report["missing_durations"] == 1 and report["open"] is True
     assert call("read", path=path)["version"] == saved["version"]

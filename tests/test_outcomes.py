@@ -291,8 +291,8 @@ def test_link_and_unlink_check_original_files_after_both_dates_change(record, ca
 
 def test_unknown_attempt_and_changed_substitution(week45, call, root):
     import adherence
-    import storage
     from history import PlanningHistory
+    import storage
     wed, fri = week45["wednesday"], week45["friday"]
     call("correct", id=week45["walk"], version=call("read", path=PATH)["version"],
          fields={"minutes": None})

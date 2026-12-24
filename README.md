@@ -139,14 +139,24 @@ the [45-minute demonstration](examples/demo.md) through the installed scripts.
 python3 tests/smoke_install.py
 ```
 
+The check needs the Codex CLI, so continuous integration leaves it out. Run it
+yourself before a release.
+
 For offline development tests, run these commands in a Python virtual
-environment from the repository root.
+environment from the repository root. Installing the development group needs
+pip 25.1 or newer. [`pyproject.toml`](pyproject.toml) holds the test and lint
+settings.
 
 ```sh
-python3 -m pip install -r requirements-dev.txt
-python3 -m pytest -q
+python3 -m pip install --upgrade pip
+python3 -m pip install --group dev
+ruff check .
+python3 -m pytest -q -n auto
 git diff --check
 ```
+
+[GitHub Actions](.github/workflows/tests.yml) runs the same lint and tests on
+every pull request and every push to `main`, without credentials or model calls.
 
 See the [evaluation guide](docs/evals.md#how-to-run-a-case) for the two live
 routes, short cases and human review. A passing installation check verifies

@@ -2,7 +2,8 @@
 
 The two pilots use the same fictional [45-minute week](../docs/evals.md#the-45-minute-week).
 They send inputs and tool results to the configured model provider and may incur
-charges. The offline suite (`python3 -m pytest -q`) needs no credentials or Node.
+charges. The [offline suite](../README.md#verify-the-installation)
+needs no credentials or Node.
 
 ## Run the pilots
 

@@ -31,7 +31,7 @@ def _parse(data, file, source):
                 break
             if not cells:
                 continue
-            fields = {key: value.strip() for key, value in zip(header, cells) if value.strip()}
+            fields = {key: value.strip() for key, value in zip(header, cells, strict=False) if value.strip()}
             row["path"] = storage.week_path(fields.get("date", ""))
             duration = fields.pop("duration", "")
             if len(header) != len(cells) or not re.fullmatch("[0-9]+", duration):

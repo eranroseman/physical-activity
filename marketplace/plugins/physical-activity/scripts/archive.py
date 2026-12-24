@@ -8,10 +8,10 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from history import PlanningHistory
 import progress
 import storage
 import workspace
-from history import PlanningHistory
 
 
 @storage.write
