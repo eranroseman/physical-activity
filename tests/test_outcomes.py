@@ -127,7 +127,7 @@ def test_move_and_link_across_weeks(record, call):
 
 def test_substitution_checks_both_versions_including_changes_during_save(root, record, record_id, call, monkeypatch):
     import plans
-    import record as storage
+    import storage
 
     plan = call("plan", **PLAN)
     dance = call("log", date="2026-12-21", type="dance", minutes=25)
@@ -291,7 +291,7 @@ def test_link_and_unlink_check_original_files_after_both_dates_change(record, ca
 
 def test_unknown_attempt_and_changed_substitution(week45, call, root):
     import adherence
-    import record as storage
+    import storage
     from history import PlanningHistory
     wed, fri = week45["wednesday"], week45["friday"]
     call("correct", id=week45["walk"], version=call("read", path=PATH)["version"],

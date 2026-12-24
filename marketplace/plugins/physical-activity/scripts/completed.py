@@ -1,52 +1,52 @@
-"""Record completed activities, including those outside a weekly plan."""
+"""Log and correct completed activities, including those outside a weekly plan."""
 
 from pathlib import Path
 
 import adherence
-import record
+import storage
 from history import PlanningHistory
 
 
 def validate_activity(fields: dict) -> None:
-    allowed = record.ACTIVITY_FIELDS | {"planned_id", "basis"}
-    if not record.REQUIRED["completed"] <= fields.keys() <= allowed:
+    allowed = storage.ACTIVITY_FIELDS | {"planned_id", "basis"}
+    if not storage.REQUIRED["completed"] <= fields.keys() <= allowed:
         raise ValueError
     if "basis" in fields and "planned_id" not in fields:
         raise ValueError
     for name, value in fields.items():
-        record.validate(name, value, "completed")
+        storage.validate(name, value, "completed")
 
 
-@record.write
+@storage.write
 def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) -> dict:
     fields = {"date": date, "type": type, "minutes": minutes, **optional}
     validate_activity(fields)
-    path = record.week_path(date)
-    activity = record.entry("completed", **fields)
+    path = storage.week_path(date)
+    activity = storage.entry("completed", **fields)
     receipt = {"id": activity["id"], "path": path}
-    document = record.load(root, path)
+    document = storage.load(root, path)
     if "planned_id" in activity and not adherence.link_attempt(
-        PlanningHistory(record.weeks(root)), activity["planned_id"], activity
+        PlanningHistory(storage.weeks(root)), activity["planned_id"], activity
     ):
         receipt["needs_decision"] = activity.pop("planned_id")
         activity.pop("basis", None)
     document.entries.append(activity)
-    receipt["version"] = record.save(root, document, document.version)
+    receipt["version"] = storage.save(root, document, document.version)
     return receipt
 
 
-@record.write
+@storage.write
 def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
-    if not isinstance(fields, dict) or not fields or fields.keys() - record.ACTIVITY_FIELDS:
+    if not isinstance(fields, dict) or not fields or fields.keys() - storage.ACTIVITY_FIELDS:
         raise ValueError
-    documents = record.weeks(root)
+    documents = storage.weeks(root)
     for document in documents:
         for activity in document.entries:
             if activity["kind"] == "completed" and activity["id"] == id:
                 activity.update(fields)
                 lines = document.spans[id]
                 line = lines.get(next(iter(fields)), lines["id"])
-                updated = record.save(root, document, version, fallback_line=line)
+                updated = storage.save(root, document, version, fallback_line=line)
                 result = {"id": id, "path": document.path, "version": updated}
                 history = PlanningHistory(documents)
                 planned_id = history.supported_by(id)

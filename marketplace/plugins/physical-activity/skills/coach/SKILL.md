@@ -42,7 +42,7 @@ its links from its own directory. The person can speak naturally.
 ## Manage the local record
 
 Use [the record commands](../../references/commands.md) from the person's
-workspace root. Resolve `../../scripts/activity.py` from this skill directory.
+workspace root. Resolve `../../scripts/cli.py` from this skill directory.
 For new work, run `status` before accessing the record. Follow the first-save
 instructions. Pass its `record_id` to `setup` and require `protected: true`.
 Keep the returned ID for every write, including export and deletion. If it

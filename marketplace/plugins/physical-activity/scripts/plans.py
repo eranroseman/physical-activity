@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 import adherence
-import record
+import storage
 from history import PlanningHistory, validate_week_path
 
 
@@ -25,12 +25,12 @@ def _save_proposal(root, document, versions, weeks, activity_path=None) -> str:
             current.update(history.view(week)["versions"])
         for source in sorted(versions.keys() | current.keys()):
             if current.get(source) != versions.get(source):
-                raise record.RecordError("conflict", source, 1)
+                raise storage.RecordError("conflict", source, 1)
 
-    return record.save(root, document, versions[path], guard=check_proposal)
+    return storage.save(root, document, versions[path], guard=check_proposal)
 
 
-@record.write
+@storage.write
 def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
          versions: dict[str, str]) -> dict:
     if confirmed is not True:
@@ -39,42 +39,42 @@ def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
         raise ValueError
     path = f"weeks/{week}.md"
     validate_week_path(path)
-    document = record.load(root, path)
+    document = storage.load(root, path)
     if any(item["kind"] == "planned" for item in document.entries):
         return {"error": "plan_exists", "path": path}
     ids = []
     for fields in activities:
-        if not isinstance(fields, dict) or not record.REQUIRED["planned"] <= fields.keys() <= record.PLAN_FIELDS:
+        if not isinstance(fields, dict) or not storage.REQUIRED["planned"] <= fields.keys() <= storage.PLAN_FIELDS:
             raise ValueError
-        if fields["date"] is not None and record.week_path(fields["date"]) != path:
+        if fields["date"] is not None and storage.week_path(fields["date"]) != path:
             raise ValueError
-        item = record.entry("planned", **fields)
+        item = storage.entry("planned", **fields)
         document.entries.append(item)
         ids.append(item["id"])
     return {"ids": ids, "version": _save_proposal(root, document, versions, {week})}
 
 
-@record.write
+@storage.write
 def revise(root: Path, *, id: str, changes: dict, confirmed: bool,
            versions: dict[str, str]) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    record.validate("change", changes, "planned")
-    documents = record.weeks(root)
+    storage.validate("change", changes, "planned")
+    documents = storage.weeks(root)
     history = PlanningHistory(documents)
     for document in documents:
         for item in document.entries:
             if item["kind"] == "planned" and item["id"] == id:
                 weeks = {history.destination(id)}
                 if changes.get("date"):
-                    weeks.add(Path(record.week_path(changes["date"])).stem)
+                    weeks.add(Path(storage.week_path(changes["date"])).stem)
                 item.setdefault("changes", []).append(changes)
                 return {"id": id, "version": _save_proposal(root, document, versions, weeks)}
     return {"error": "not_found"}
 
 
 def week(root: Path, *, week: str) -> dict:
-    return PlanningHistory(record.weeks(root)).view(week)
+    return PlanningHistory(storage.weeks(root)).view(week)
 
 
 def _find(documents, kind, key):
@@ -85,14 +85,14 @@ def _find(documents, kind, key):
     raise ValueError
 
 
-@record.write
+@storage.write
 def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, str],
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
     if basis is not None and decision != "link":
         raise ValueError
     if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
         return {"error": "unconfirmed"}
-    documents = record.weeks(root)
+    documents = storage.weeks(root)
     document, planned = _find(documents, "planned", planned_id)
     history = PlanningHistory(documents)
     weeks = {history.destination(planned_id)}
@@ -141,5 +141,5 @@ def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, st
 
 
 def outcomes(root: Path, *, week: str) -> dict:
-    history = PlanningHistory(record.weeks(root))
+    history = PlanningHistory(storage.weeks(root))
     return adherence.outcomes(history, history.view(week))

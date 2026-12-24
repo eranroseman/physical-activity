@@ -6,7 +6,7 @@ description: Preview and import a physical activity CSV, clarify possible duplic
 # Import activity from a local CSV
 
 Follow [the record commands](../../references/commands.md). Resolve
-`../../scripts/activity.py` from this skill directory and run it from the
+`../../scripts/cli.py` from this skill directory and run it from the
 person's workspace root.
 
 1. Call `status`. Before the first save, explain that editable Markdown

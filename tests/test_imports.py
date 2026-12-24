@@ -335,14 +335,14 @@ def test_cross_week_source_change_during_apply_blocks_only_affected_week(record,
     week.write_text(without_source if adding else with_source)
     file.write_text(header + "2026-12-21,walk,15,w\n2026-12-28,swim,20,s\n")
     review = call("preview", **CSV)
-    save = imports.record.save
+    save = imports.storage.save
 
     def edit_other_week(root, document, expected, **kwargs):
         if document.path == "weeks/2026-W52.md":
             week.write_text(with_source if adding else without_source)
         return save(root, document, expected, **kwargs)
 
-    monkeypatch.setattr(imports.record, "save", edit_other_week)
+    monkeypatch.setattr(imports.storage, "save", edit_other_week)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=review["review"],
                                   decisions={"2": "new", "3": "new"})
     assert result["failed"] == {"2026-W52": {"error": "conflict", "path": PATH, "line": 1}}
@@ -357,7 +357,7 @@ def test_changed_week_revalidated_during_batch(record, record_id, root, call, mo
     manual = call("log", date="2026-12-16", type="walk", minutes=10)
     (record / CSV["file"]).write_text("date,type,duration\n2026-12-21,walk,15\n2026-12-28,swim,20\n")
     review = call("preview", **CSV)
-    save = imports.record.save
+    save = imports.storage.save
 
     def reuse_pending_id(root, document, expected, **kwargs):
         if document.path == "weeks/2026-W53.md":
@@ -365,7 +365,7 @@ def test_changed_week_revalidated_during_batch(record, record_id, root, call, mo
             week.write_text(week.read_text().replace(manual["id"], document.entries[0]["id"]))
         return save(root, document, expected, **kwargs)
 
-    monkeypatch.setattr(imports.record, "save", reuse_pending_id)
+    monkeypatch.setattr(imports.storage, "save", reuse_pending_id)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=review["review"],
                                   decisions={"2": "new", "3": "new"})
     assert result["saved"].keys() == {"2026-W52"}
@@ -379,13 +379,13 @@ def test_changed_csv_during_apply_is_not_saved(record, record_id, root, monkeypa
     file = record / CSV["file"]
     file.write_text("date,type,duration\n2026-12-21,walk,15\n")
     review = imports.preview(root, **CSV)
-    save = imports.record.save
+    save = imports.storage.save
 
     def change_source(root, document, expected, **kwargs):
         file.write_text("date,type,duration\n2026-12-21,walk,25\n")
         return save(root, document, expected, **kwargs)
 
-    monkeypatch.setattr(imports.record, "save", change_source)
+    monkeypatch.setattr(imports.storage, "save", change_source)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=review["review"],
                                   decisions={"2": "new"})
     assert result["failed"] == {"2026-W52": {"error": "conflict", "path": CSV["file"], "line": 1}}
@@ -400,8 +400,8 @@ def test_batch_parse_count_scales_with_weeks(record, record_id, root, monkeypatc
     dates = [date(2026, 1, 5) + timedelta(weeks=i) for i in range(count)]
     (record / CSV["file"]).write_text("date,type,duration\n" + "".join(f"{day},walk,10\n" for day in dates))
     review = imports.preview(root, **CSV)
-    parse = imports.record._parse
-    read_bytes = imports.record._bytes
+    parse = imports.storage._parse
+    read_bytes = imports.storage._bytes
     parses = 0
     prior_reads = 0
 
@@ -418,8 +418,8 @@ def test_batch_parse_count_scales_with_weeks(record, record_id, root, monkeypatc
             (record / "weeks/2025-W50.md").write_text("Unrelated note\n")
         return parse(path, data)
 
-    monkeypatch.setattr(imports.record, "_parse", count_parses)
-    monkeypatch.setattr(imports.record, "_bytes", count_week_reads)
+    monkeypatch.setattr(imports.storage, "_parse", count_parses)
+    monkeypatch.setattr(imports.storage, "_bytes", count_week_reads)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=review["review"],
                                   decisions={str(i + 2): "new" for i in range(count)})
     if edit:
@@ -438,14 +438,14 @@ def test_second_week_write_error_does_not_claim_saved_ids(record, record_id, cal
         "date,type,duration,source_id\n2026-12-16,walk,10,x\n" + "2026-12-21,swim,20,y\n" * 2
     )
     preview = call("preview", **CSV)
-    save = imports.record.save
+    save = imports.storage.save
 
     def fail_second_week(root, document, expected, **kwargs):
         if document.path == "weeks/2026-W52.md":
             raise OSError
         return save(root, document, expected, **kwargs)
 
-    monkeypatch.setattr(imports.record, "save", fail_second_week)
+    monkeypatch.setattr(imports.storage, "save", fail_second_week)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=preview["review"],
                                   decisions={"2": "new", "3": "new"})
     assert result["saved"].keys() == {WEEK}
@@ -463,7 +463,7 @@ def test_matching_keeps_parsed_rows_pristine_and_rebuilds_each_offer(record, roo
     walk = call("log", date="2026-12-16", type="walk", minutes=10)["id"]
     data = b"date,type,duration\n2026-12-16,walk,10\n2026-12-16,walk,15\n2026-12-16,walk,-1\n"
     rows = imports._parse(data, **CSV)
-    documents = imports.record.weeks(root)
+    documents = imports.storage.weeks(root)
     original = deepcopy((rows, documents))
     review = matching.MatchReview.build(rows, documents, "watch")
     assert review.snapshot("digest")["lines"] == {
@@ -515,14 +515,14 @@ def test_pre_save_removal_affects_only_selected_destination(record, record_id, r
     preview = call("preview", **CSV)
     original = record / PATH
     before = original.read_text()
-    parse = imports.record._parse
+    parse = imports.storage._parse
 
     def edit_at_validation(path, data):
         if path == "weeks/2026-W50.md" and data:
             original.write_text(before.partition("- provenance:")[0])
         return parse(path, data)
 
-    monkeypatch.setattr(imports.record, "_parse", edit_at_validation)
+    monkeypatch.setattr(imports.storage, "_parse", edit_at_validation)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=preview["review"],
                                   decisions={"2": "new" if new else walk, "3": "new", "4": "new"})
     target = "2026-W52" if new else WEEK
@@ -553,7 +553,7 @@ def test_reverted_edit_still_invalidates_the_rest_of_the_batch(record, record_id
     preview = call("preview", **CSV)
     target = record / changed
     before = target.read_bytes()
-    parse = imports.record._parse
+    parse = imports.storage._parse
 
     def edit_then_revert(path, data):
         if data and path == "weeks/2026-W50.md":
@@ -562,7 +562,7 @@ def test_reverted_edit_still_invalidates_the_rest_of_the_batch(record, record_id
             target.write_bytes(before)
         return parse(path, data)
 
-    monkeypatch.setattr(imports.record, "_parse", edit_then_revert)
+    monkeypatch.setattr(imports.storage, "_parse", edit_then_revert)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=preview["review"],
                                   decisions={"2": "new", "3": "new"})
     assert result["failed"]["2026-W52"] == {"error": "conflict", "path": changed, "line": 1}
@@ -582,7 +582,7 @@ def test_conflict_at_its_own_save_still_invalidates_dependent_weeks(record, reco
     assert [row["matches"] for row in preview["rows"]] == [[walk], [walk], []]
     week = record / PATH
     before = week.read_bytes()
-    save = imports.record.save
+    save = imports.storage.save
 
     def edit_then_revert(root, document, expected, *, guard):
         def edit_after_guard(weeks):
@@ -595,7 +595,7 @@ def test_conflict_at_its_own_save_still_invalidates_dependent_weeks(record, reco
             week.write_bytes(before)
         return save(root, document, expected, guard=edit_after_guard if document.path == PATH else guard)
 
-    monkeypatch.setattr(imports.record, "save", edit_then_revert)
+    monkeypatch.setattr(imports.storage, "save", edit_then_revert)
     result = imports.apply_import(root, record_id=record_id, **CSV, review=preview["review"],
                                   decisions={"2": walk, "3": "new", "4": "new"})
     own = result["failed"].pop(WEEK)

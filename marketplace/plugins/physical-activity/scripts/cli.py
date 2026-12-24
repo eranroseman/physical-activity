@@ -6,11 +6,11 @@ import sys
 
 import archive
 import imports
-import logs
+import completed
 import plans
 import profile
 import progress
-import record
+import storage
 import reminders
 import workspace
 
@@ -18,9 +18,9 @@ import workspace
 OPERATIONS = {
     "status": workspace.status,
     "setup": workspace.setup,
-    "log": logs.log,
-    "read": record.read,
-    "correct": logs.correct,
+    "log": completed.log,
+    "read": storage.read,
+    "correct": completed.correct,
     "update": profile.update,
     "reflect": profile.reflect,
     "plan": plans.plan,
@@ -54,7 +54,7 @@ def main() -> int:
             result = dispatch(sys.argv[1], fields)
         else:
             result = {"error": "invalid_input"}
-    except (record.RecordError, workspace.RecordStateError) as error:
+    except (storage.RecordError, workspace.RecordStateError) as error:
         result = error.response
     except (ValueError, TypeError):
         result = {"error": "invalid_input"}

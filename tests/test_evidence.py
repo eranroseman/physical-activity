@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-import activity
+import cli
 import pytest
 
 from evals.evidence import MARKER, OPERATIONS, TurnEvidence, provider_trace
@@ -15,7 +15,7 @@ A, B, C = "a" * 32, "b" * 32, "c" * 32
 def test_skipped_log_is_silent_and_overlapping_message_is_unverified():
     from evals.evidence import TurnEvidence
     key = "a" * 32
-    skipped = {"id": "skip", "type": "commandExecution", "command": "false && activity.py log"}
+    skipped = {"id": "skip", "type": "commandExecution", "command": "false && cli.py log"}
     message = {"id": "m", "type": "agentMessage", "text": "Privacy explanation"}
     saved = {"id": "cmd", "type": "commandExecution", "aggregatedOutput": "ACTIVITY_EVAL_CALL=" + key}
     call = {"call_id": key, "operation": "log", "status": 0, "simulated": False,
@@ -153,7 +153,7 @@ def test_exchange_publishes_only_messages_and_known_labels():
 
 
 def test_known_labels_match_the_commands():
-    assert OPERATIONS == activity.OPERATIONS.keys()
+    assert OPERATIONS == cli.OPERATIONS.keys()
 
 
 def test_provider_trace_reads_notifications_from_the_raw_response():

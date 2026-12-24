@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import adherence
-import record
+import storage
 from history import PlanningHistory
 
 
@@ -22,7 +22,7 @@ def _clip(plan: dict, start: str, end: str) -> None:
     plan["active"] = active
     included.update(moved_out)
     plan["changes"] = [item for item in plan["changes"] if item["id"] in included]
-    paths = {record.week_path(start)} | {item["path"] for item in active + plan["undated"]}
+    paths = {storage.week_path(start)} | {item["path"] for item in active + plan["undated"]}
     plan["versions"] = {path: plan["versions"][path] for path in paths}
 
 
@@ -51,7 +51,7 @@ def summary(root: Path, *, start: str, end: str, as_of: str) -> dict:
     if first > last or first.isoformat() != start or last.isoformat() != end:
         raise ValueError
     today = datetime.fromisoformat(as_of).date().isoformat()
-    history = PlanningHistory(record.weeks(root))
+    history = PlanningHistory(storage.weeks(root))
     weeks, returns = [], []
     previous = None
     monday = first - timedelta(days=first.weekday())

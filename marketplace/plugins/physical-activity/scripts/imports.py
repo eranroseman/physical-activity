@@ -9,9 +9,9 @@ import json
 from pathlib import Path
 import re
 
-import logs
+import completed
 import matching
-import record
+import storage
 import workspace
 
 
@@ -19,7 +19,7 @@ def _parse(data, file, source):
     reader = csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
     header = workspace.import_header(reader)
     if header is None:
-        raise record.RecordError("invalid_csv", file, 1)
+        raise storage.RecordError("invalid_csv", file, 1)
     occurrences = Counter()
     rows = []
     while True:
@@ -32,13 +32,13 @@ def _parse(data, file, source):
             if not cells:
                 continue
             fields = {key: value.strip() for key, value in zip(header, cells) if value.strip()}
-            row["path"] = record.week_path(fields.get("date", ""))
+            row["path"] = storage.week_path(fields.get("date", ""))
             duration = fields.pop("duration", "")
             if len(header) != len(cells) or not re.fullmatch("[0-9]+", duration):
                 raise ValueError
             fields["minutes"] = int(duration)
             source_id = fields.pop("source_id", None)
-            logs.validate_activity(fields)
+            completed.validate_activity(fields)
         except (csv.Error, ValueError):
             rows.append(row)
             continue
@@ -65,7 +65,7 @@ def _load(root, file, source):
         raise ValueError
     workspace.ensure_protected(root)
     data, digest = _read_csv(root, file, source)
-    return _parse(data, file, source), digest, record.weeks(root)
+    return _parse(data, file, source), digest, storage.weeks(root)
 
 
 def preview(root: Path, *, file: str, source: str) -> dict:
@@ -74,9 +74,9 @@ def preview(root: Path, *, file: str, source: str) -> dict:
     return {"rows": match.rows, "review": match.snapshot(digest)}
 
 
-@record.write
+@storage.write
 def apply_import(root: Path, *, file: str, source: str, review: dict, decisions: dict) -> dict:
-    with record.week_cache():
+    with storage.week_cache():
         return _apply(root, file, source, review, decisions)
 
 
@@ -86,7 +86,7 @@ def _apply(root, file, source, review, decisions):
         raise ValueError
     rows, digest, documents = _load(root, file, source)
     if digest != review["digest"]:
-        raise record.RecordError("conflict", file, 1)
+        raise storage.RecordError("conflict", file, 1)
     match = matching.MatchReview.build(rows, documents, source)
     match.check(review, decisions)
     # Rows saved since the preview replay without another decision.
@@ -118,9 +118,9 @@ def _apply(root, file, source, review, decisions):
             if path in stale:
                 continue
             if path not in drafts:
-                drafts[path] = deepcopy(originals[path]) if path in originals else record.load(root, path)
+                drafts[path] = deepcopy(originals[path]) if path in originals else storage.load(root, path)
             if choice == "new":
-                entry = record.entry("completed", **row["fields"])
+                entry = storage.entry("completed", **row["fields"])
                 drafts[path].entries.append(entry)
             else:
                 entry = next(item for item in drafts[path].entries if item["id"] == choice)
@@ -142,13 +142,13 @@ def _apply(root, file, source, review, decisions):
         if _read_csv(root, file, source)[1] != digest:
             stale.update(dict.fromkeys(drafts, file))
         if path in stale:
-            raise record.RecordError("conflict", stale[path], 1)
+            raise storage.RecordError("conflict", stale[path], 1)
 
     for path, ids in sorted(pending.items()):
         week = Path(path).stem
         try:
-            versions[path] = record.save(root, drafts[path], versions.get(path, "missing"), guard=check_matches)
-        except (record.RecordError, workspace.RecordStateError) as error:
+            versions[path] = storage.save(root, drafts[path], versions.get(path, "missing"), guard=check_matches)
+        except (storage.RecordError, workspace.RecordStateError) as error:
             result["failed"][week] = error.response
             if error.response["error"] == "conflict" and error.response.get("path") == path:
                 # The writer rejects a changed destination without showing it to the guard.

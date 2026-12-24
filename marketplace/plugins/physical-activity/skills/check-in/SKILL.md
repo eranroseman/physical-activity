@@ -7,7 +7,7 @@ description: Start or resume a weekly physical activity review, learn what helpe
 
 Follow [the coaching approach](../../references/coaching.md) and
 [record commands](../../references/commands.md). Resolve
-`../../scripts/activity.py` from this skill directory and run it from the
+`../../scripts/cli.py` from this skill directory and run it from the
 person's workspace root.
 
 1. [Log](../log/SKILL.md) any new activity first. A quick log ends there.

@@ -87,7 +87,7 @@ The shared scripts apply three findings from the [record-keeping research](resea
 
 ### Make writes recoverable
 
-Read-only `status` returns `state` and `record_id` alongside protection and initialization. Both new values start as `new`. Initial setup checks Git exclusion and issues an active ID. Each `@record.write` operation locks the workspace and verifies its captured ID before the first domain read. It keeps the lock through replacement and rechecks identity and Git exclusion before saving. A stale ID stops the operation even if the files are identical. Revisit the original intent before starting any new work.
+Read-only `status` returns `state` and `record_id` alongside protection and initialization. Both new values start as `new`. Initial setup checks Git exclusion and issues an active ID. Each `@storage.write` operation locks the workspace and verifies its captured ID before the first domain read. It keeps the lock through replacement and rechecks identity and Git exclusion before saving. A stale ID stops the operation even if the files are identical. Revisit the original intent before starting any new work.
 
 Confirmed deletion checks the exact preview, revokes writes and rotates the ID before removing any file. A new preview and confirmation allow another attempt after interruption. To resume with any remaining files or start over after complete deletion, `setup` requires the current revoked ID and `restart: true`. It issues a fresh active ID. The script enforces the flag but cannot hear the person's decision. The coach explains privacy again, reviews remaining files and asks for fresh agreement. Human reviewers check that exchange.
 

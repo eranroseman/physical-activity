@@ -9,15 +9,15 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import progress
-import record
+import storage
 import workspace
 from history import PlanningHistory
 
 
-@record.write
+@storage.write
 def export(root: Path) -> dict:
     base = workspace.managed_path(root, "")
-    documents = record.weeks(root)
+    documents = storage.weeks(root)
     history = PlanningHistory(documents)
     originals = {doc.path: doc.original for doc in documents}
     directory = workspace.managed_path(root, "exports")
@@ -34,7 +34,7 @@ def export(root: Path) -> dict:
                 view = progress.weekly_view(history, week)
                 archive.writestr(f"derived/{week}.json", json.dumps(view, indent=2, ensure_ascii=False))
             files = archive.namelist()
-        record.check_write(root)
+        storage.check_write(root)
         os.replace(temporary, workspace.managed_path(root, path))
     finally:
         temporary.unlink(missing_ok=True)

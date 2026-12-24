@@ -136,7 +136,7 @@ Git workspaces. It checks skill discovery, reopens the quick log and runs
 the [45-minute demonstration](examples/demo.md) through the installed scripts.
 
 ```sh
-python3 tools/smoke_install.py
+python3 tests/smoke_install.py
 ```
 
 For offline development tests, run these commands in a Python virtual

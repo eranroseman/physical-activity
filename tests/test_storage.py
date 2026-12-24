@@ -1,8 +1,9 @@
+import multiprocessing
 import os
 
 import pytest
 
-import record as storage
+import storage
 import workspace
 
 
@@ -115,7 +116,7 @@ def test_invalid_record_has_location(record, call, extra, line):
 
 
 def test_interrupted_replacement(root, record, record_id, call, monkeypatch):
-    import logs
+    import completed
 
     r = call("log", date="2026-12-14", type="walk", minutes=20)
     path = record / r["path"]
@@ -127,7 +128,7 @@ def test_interrupted_replacement(root, record, record_id, call, monkeypatch):
 
     monkeypatch.setattr(os, "replace", interrupted)
     with pytest.raises(OSError):
-        logs.correct(root, record_id=record_id, id=r["id"], version=r["version"], fields={"minutes": 25})
+        completed.correct(root, record_id=record_id, id=r["id"], version=r["version"], fields={"minutes": 25})
     assert path.read_bytes() == original
     assert list(path.parent.iterdir()) == [path]
 
@@ -144,7 +145,7 @@ def test_preserve_mixed_endings_when_adding_field(record, call):
 
 
 def test_editor_changes_before_replace(root, record, record_id, call, monkeypatch):
-    import logs
+    import completed
 
     r = call("log", date="2026-12-14", type="walk", minutes=20)
     path = record / r["path"]
@@ -157,7 +158,7 @@ def test_editor_changes_before_replace(root, record, record_id, call, monkeypatc
 
     monkeypatch.setattr(storage, "NamedTemporaryFile", edit_during_save)
     with pytest.raises(storage.RecordError) as exc:
-        logs.correct(root, record_id=record_id, id=r["id"], version=r["version"], fields={"minutes": 25})
+        completed.correct(root, record_id=record_id, id=r["id"], version=r["version"], fields={"minutes": 25})
     assert exc.value.response == {"error": "conflict", "path": r["path"], "line": 4}
     assert path.read_bytes() == edited
     assert list(path.parent.iterdir()) == [path]
@@ -215,3 +216,107 @@ def test_save_scope_is_bound_to_this_workspace_and_call(root, record, record_id)
     with pytest.raises(workspace.UnsafeWorkspace):
         context.run(storage.save, root, doc, "missing")
     assert not (record / "profile.md").exists()
+
+
+def test_every_writer_checks_identity_before_dispatch(record, raw_call):
+    for operation in ("log", "correct", "update", "reflect", "review", "plan", "revise",
+                      "decide", "reserve", "acknowledge", "apply_import", "export"):
+        assert raw_call(operation, record_id="new") == {"error": "conflict"}, operation
+        assert raw_call(operation, record_id=None) == {"error": "invalid_input"}, operation
+    assert raw_call("deletion_preview")["paths"] == []
+
+
+@pytest.mark.parametrize("operation", ["export", "correct"])
+@pytest.mark.parametrize("invalidate", ["identity", "protection"])
+def test_check_after_staging(root, record, record_id, call, monkeypatch, operation, invalidate):
+    import archive
+    import completed
+
+    walk = call("log", date="2026-12-16", type="walk", minutes=10)
+    original = (record / walk["path"]).read_bytes()
+    open_file = storage.NamedTemporaryFile
+
+    def staged(**kwargs):
+        if invalidate == "identity":
+            workspace.revoke(root, record_id)
+        else:
+            (root / ".gitignore").write_text("")
+        return open_file(**kwargs)
+
+    monkeypatch.setattr(archive if operation == "export" else storage, "NamedTemporaryFile", staged)
+    error = workspace.RecordStateError if invalidate == "identity" else workspace.UnsafeWorkspace
+    with pytest.raises(error):
+        if operation == "export":
+            archive.export(root, record_id=record_id)
+        else:
+            completed.correct(root, record_id=record_id, id=walk["id"], version=walk["version"], fields={"minutes": 25})
+    assert (record / walk["path"]).read_bytes() == original
+    assert not list((record / "exports").glob("*"))
+    assert list((record / "weeks").iterdir()) == [record / walk["path"]]
+
+
+def _write_in_process(root, record_id, preview, operation, first, held, waiting, release, results):
+    import archive
+    import profile
+
+    flock = workspace.fcntl.flock
+
+    def pause(lock, mode):
+        if operation != first:
+            waiting.set()
+        flock(lock, mode)
+        if operation == first:
+            held.set()
+            assert release.wait(10)
+
+    workspace.fcntl.flock = pause
+    try:
+        if operation == "reflect":
+            response = profile.reflect(root, record_id=record_id, date="2026-12-16", text="Enjoyed the walk")
+        else:
+            response = archive.delete_record(root, record_id=record_id, version=preview["version"], confirmed=True)
+    except workspace.RecordStateError as error:
+        response = error.response
+    results.put((operation, response))
+
+
+def _compete(root, record_id, preview, first):
+    context = multiprocessing.get_context("spawn")
+    held, waiting, release = context.Event(), context.Event(), context.Event()
+    results = context.Queue()
+    second = "delete" if first == "reflect" else "reflect"
+    children = [
+        context.Process(target=_write_in_process,
+                        args=(root, record_id, preview, op, first, held, waiting, release, results))
+        for op in (first, second)
+    ]
+    try:
+        children[0].start()
+        assert held.wait(10)
+        children[1].start()
+        assert waiting.wait(10)
+        release.set()
+        for child in children:
+            child.join(10)
+            assert child.exitcode == 0
+        outcomes = dict(results.get(timeout=5) for _ in children)
+        return outcomes["reflect"], outcomes["delete"]
+    finally:
+        release.set()
+        for child in children:
+            if child.is_alive():
+                child.kill()
+                child.join(5)
+
+
+def test_reflection_wins_before_delete(root, record_id, call):
+    saved, deleted = _compete(root, record_id, call("deletion_preview"), "reflect")
+    assert deleted["error"] == "conflict"
+    assert call("read", path=saved["path"])["entries"][0]["text"] == "Enjoyed the walk"
+
+
+def test_delete_wins_before_reflection(root, record_id, call):
+    saved, deleted = _compete(root, record_id, call("deletion_preview"), "delete")
+    assert deleted["remaining"] == []
+    assert saved["error"] == "conflict"
+    assert call("deletion_preview")["paths"] == []

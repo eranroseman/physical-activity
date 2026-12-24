@@ -128,7 +128,7 @@ def test_revise_rechecks_target_week_including_new_contributors(record, call, in
 
 def test_incoming_move_during_first_plan_save(root, record, record_id, call, monkeypatch):
     import plans
-    import record as storage
+    import storage
 
     call("plan", week="2026-W51", activities=[WALK], versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
     original = record / "weeks/2026-W51.md"
@@ -233,7 +233,7 @@ def test_plan_rejects_malformed_versions(record, call, invalid):
 
 
 def test_history_rejects_an_unknown_commitment(record, root):
-    import record as storage
+    import storage
     from history import PlanningHistory
 
     history = PlanningHistory(storage.weeks(root))

@@ -5,7 +5,7 @@ from pathlib import Path
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/week"
 
 
-def test_week45_each_step(week45, record, call):
+def test_log_decide_import_and_summarize_a_week(week45, record, call):
     expected = json.loads((EXAMPLE / "expected.json").read_text())
     names = {key: name for name, key in week45.items()}
     period = dict(start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")

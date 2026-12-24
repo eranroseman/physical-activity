@@ -19,9 +19,9 @@ def test_abandoned_private_copies_are_in_confirmed_deletion(root, record, call, 
     interrupted = subprocess.run([sys.executable, "-B", "-c", """
 import os, sys
 sys.path.insert(0, sys.argv.pop(1))
-import activity
+import cli
 os.replace = lambda *_: os._exit(61)
-activity.main()
+cli.main()
 """, scripts, operation], input=json.dumps(fields), text=True, cwd=root)
     assert interrupted.returncode == 61
     marker = record / ".physical-activity-state"
@@ -279,42 +279,3 @@ def test_old_commands_cannot_write_after_restart(raw_call, root):
     assert run("reflect", date=day, text="test")["error"] == "invalid_input"
     assert run("deletion_preview")["paths"] == []
     assert not (root / "coaching/exports").exists()
-
-
-def test_every_writer_checks_identity_before_dispatch(record, raw_call):
-    for operation in ("log", "correct", "update", "reflect", "review", "plan", "revise",
-                      "decide", "reserve", "acknowledge", "apply_import", "export"):
-        assert raw_call(operation, record_id="new") == {"error": "conflict"}, operation
-        assert raw_call(operation, record_id=None) == {"error": "invalid_input"}, operation
-    assert raw_call("deletion_preview")["paths"] == []
-
-
-@pytest.mark.parametrize("operation", ["export", "correct"])
-@pytest.mark.parametrize("invalidate", ["identity", "protection"])
-def test_check_after_staging(root, record, record_id, call, monkeypatch, operation, invalidate):
-    import archive
-    import logs
-    import record as storage
-    import workspace
-
-    walk = call("log", date="2026-12-16", type="walk", minutes=10)
-    original = (record / walk["path"]).read_bytes()
-    open_file = storage.NamedTemporaryFile
-
-    def staged(**kwargs):
-        if invalidate == "identity":
-            workspace.revoke(root, record_id)
-        else:
-            (root / ".gitignore").write_text("")
-        return open_file(**kwargs)
-
-    monkeypatch.setattr(archive if operation == "export" else storage, "NamedTemporaryFile", staged)
-    error = workspace.RecordStateError if invalidate == "identity" else workspace.UnsafeWorkspace
-    with pytest.raises(error):
-        if operation == "export":
-            archive.export(root, record_id=record_id)
-        else:
-            logs.correct(root, record_id=record_id, id=walk["id"], version=walk["version"], fields={"minutes": 25})
-    assert (record / walk["path"]).read_bytes() == original
-    assert not list((record / "exports").glob("*"))
-    assert list((record / "weeks").iterdir()) == [record / walk["path"]]

@@ -21,7 +21,7 @@ def root(tmp_path):
 def raw_call(root):
     def run(op: str, **fields) -> dict:
         result = subprocess.run(
-            [sys.executable, "-B", SCRIPTS / "activity.py", op],
+            [sys.executable, "-B", SCRIPTS / "cli.py", op],
             cwd=root, input=json.dumps(fields), capture_output=True, text=True,
         )
         assert not result.stderr, result.stderr

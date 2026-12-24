@@ -6,7 +6,7 @@ description: Report physical activity, plan adherence and consistency for a week
 # Show progress for the requested period
 
 Use [the record commands](../../references/commands.md). Resolve
-`../../scripts/activity.py` from this skill directory and run it from the
+`../../scripts/cli.py` from this skill directory and run it from the
 person's workspace root. [Log](../log/SKILL.md) any new report first.
 For a conversation about a barrier alone, follow [coaching](../../references/coaching.md)
 and leave history closed.

@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import shutil
 
-from tools.smoke_install import check_skills
+from tests.smoke_install import check_skills
 
 
 PLUGIN = Path(__file__).resolve().parents[1] / "marketplace/plugins/physical-activity"
@@ -18,7 +18,7 @@ def test_guidance_resolves(tmp_path):
         fields = dict(line.split(": ", 1) for line in header.splitlines())
         assert fields["name"] == skill.parent.name
         assert fields["description"].strip()
-        assert (skill.parent / "../../scripts/activity.py").is_file()
+        assert (skill.parent / "../../scripts/cli.py").is_file()
         assert "](../../references/commands.md)" in body
         if fields["name"] in {"coach", "check-in"}:
             assert "](../../references/reminders.md)" in body

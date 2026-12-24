@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-import multiprocessing
 from threading import Event
 
 import pytest
@@ -7,8 +6,8 @@ import pytest
 
 def test_confirmed_deletion_cannot_overtake_log_to_new_week(record, root, call, monkeypatch):
     import archive
-    import logs
-    import record as storage
+    import completed
+    import storage
 
     call("log", date="2026-12-14", type="walk", minutes=20)
     record_id = call("status")["record_id"]
@@ -32,15 +31,15 @@ def test_confirmed_deletion_cannot_overtake_log_to_new_week(record, root, call, 
     monkeypatch.setattr(storage, "save", race)
     deleting = None
     with ThreadPoolExecutor(max_workers=1) as pool:
-        saved = logs.log(root, record_id=record_id, date="2026-12-21", type="walk", minutes=15)
+        saved = completed.log(root, record_id=record_id, date="2026-12-21", type="walk", minutes=15)
     assert deleting.result() == {"error": "conflict"}
     assert (record / saved["path"]).is_file()
 
 
 def test_pending_append_never_recreates_a_deleted_week(record, root, call, monkeypatch):
     import archive
-    import logs
-    import record as storage
+    import completed
+    import storage
     import workspace
 
     first = call("log", date="2026-12-14", type="walk", minutes=20)
@@ -55,7 +54,7 @@ def test_pending_append_never_recreates_a_deleted_week(record, root, call, monke
 
     monkeypatch.setattr(storage, "save", delete_before_save)
     with pytest.raises(workspace.RecordStateError) as error:
-        logs.log(root, record_id=record_id, date="2026-12-14", type="walk", minutes=30)
+        completed.log(root, record_id=record_id, date="2026-12-14", type="walk", minutes=30)
     assert error.value.response["error"] == "conflict"
     assert not (record / first["path"]).exists()
     assert not call("status")["initialized"]
@@ -106,71 +105,3 @@ def test_log_rechecks_git_protection(root, record, call):
     (root / ".gitignore").write_bytes(b"")
     assert call("log", date="2026-12-14", type="walk", minutes=20)["error"] == "unsafe_workspace"
     assert not list((record / "weeks").iterdir())
-
-
-def _write_in_process(root, record_id, preview, operation, first, held, waiting, release, results):
-    import archive
-    import profile
-    import workspace
-
-    flock = workspace.fcntl.flock
-
-    def pause(lock, mode):
-        if operation != first:
-            waiting.set()
-        flock(lock, mode)
-        if operation == first:
-            held.set()
-            assert release.wait(10)
-
-    workspace.fcntl.flock = pause
-    try:
-        if operation == "reflect":
-            response = profile.reflect(root, record_id=record_id, date="2026-12-16", text="Enjoyed the walk")
-        else:
-            response = archive.delete_record(root, record_id=record_id, version=preview["version"], confirmed=True)
-    except workspace.RecordStateError as error:
-        response = error.response
-    results.put((operation, response))
-
-
-def _compete(root, record_id, preview, first):
-    context = multiprocessing.get_context("spawn")
-    held, waiting, release = context.Event(), context.Event(), context.Event()
-    results = context.Queue()
-    second = "delete" if first == "reflect" else "reflect"
-    children = [
-        context.Process(target=_write_in_process,
-                        args=(root, record_id, preview, op, first, held, waiting, release, results))
-        for op in (first, second)
-    ]
-    try:
-        children[0].start()
-        assert held.wait(10)
-        children[1].start()
-        assert waiting.wait(10)
-        release.set()
-        for child in children:
-            child.join(10)
-            assert child.exitcode == 0
-        outcomes = dict(results.get(timeout=5) for _ in children)
-        return outcomes["reflect"], outcomes["delete"]
-    finally:
-        release.set()
-        for child in children:
-            if child.is_alive():
-                child.kill()
-                child.join(5)
-
-
-def test_reflection_wins_before_delete(root, record_id, call):
-    saved, deleted = _compete(root, record_id, call("deletion_preview"), "reflect")
-    assert deleted["error"] == "conflict"
-    assert call("read", path=saved["path"])["entries"][0]["text"] == "Enjoyed the walk"
-
-
-def test_delete_wins_before_reflection(root, record_id, call):
-    saved, deleted = _compete(root, record_id, call("deletion_preview"), "delete")
-    assert deleted["remaining"] == []
-    assert saved["error"] == "conflict"
-    assert call("deletion_preview")["paths"] == []

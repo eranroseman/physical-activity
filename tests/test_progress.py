@@ -101,7 +101,7 @@ def test_move_across_month_in_same_week(record, call):
 
 def test_partial_range_leaves_full_week_intact(record, root, call):
     import progress
-    import record as storage
+    import storage
     from history import PlanningHistory
 
     week = "2026-W51"

@@ -6,7 +6,7 @@ description: Save a completed physical activity and any self-reflection the pers
 # Log a completed activity
 
 Use [the record commands](../../references/commands.md). Resolve
-`../../scripts/activity.py` from this skill's directory. Keep the working
+`../../scripts/cli.py` from this skill's directory. Keep the working
 directory at the person's workspace root.
 
 1. Run `status`. If `initialized` is false, explain **before the first save**

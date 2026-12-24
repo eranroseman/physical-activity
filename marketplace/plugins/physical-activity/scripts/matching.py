@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import re
 
-import record
+import storage
 
 
 def _still_active(start, fields, when):
@@ -56,7 +56,7 @@ class MatchReview:
     versions: dict[str, str]
 
     @classmethod
-    def build(cls, rows: list[dict], documents: list[record.Document], source: str) -> "MatchReview":
+    def build(cls, rows: list[dict], documents: list[storage.Document], source: str) -> "MatchReview":
         rows = [row | {"matches": []} for row in rows]
         valid = [row for row in rows if row["status"] != "invalid"]
         activities, history = {}, {}
@@ -69,7 +69,7 @@ class MatchReview:
                 activities[key] = (doc.path, entry)
                 for origin in entry.get("provenance", []):
                     if origin["source"] == source:
-                        history[record.import_key(origin)] = key
+                        history[storage.import_key(origin)] = key
                         if "source_id" in origin and key not in by_id[origin["source_id"]]:
                             by_id[origin["source_id"]].append(key)
 
@@ -81,7 +81,7 @@ class MatchReview:
                 variants[origin["source_id"]].add(origin["fingerprint"])
         for row in valid:
             origin = row["provenance"]
-            identity = record.import_key(origin)
+            identity = storage.import_key(origin)
             source_id = origin.get("source_id")
             if identity in history:
                 row.update(status="repeated", matches=[history[identity]])
@@ -121,7 +121,7 @@ class MatchReview:
         for number, line in lines.items():
             if (not isinstance(line, dict) or line.keys() != {"path", "matches"}
                     or line["path"] != self.lines[number]["path"] or not isinstance(line["matches"], dict)
-                    or not all(record.WEEK.fullmatch(path) for path in line["matches"].values())):
+                    or not all(storage.WEEK.fullmatch(path) for path in line["matches"].values())):
                 raise ValueError
         if versions.keys() != _paths(lines.values()) or not all(
             re.fullmatch("missing|[0-9a-f]{64}", version) for version in versions.values()

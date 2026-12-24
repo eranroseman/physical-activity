@@ -25,7 +25,7 @@ def with_events(context, events):
     path.write_text("".join(json.dumps(call) + "\n" for call in calls))
     items = [{"id": "message", "type": "agentMessage", "text": "Privacy explanation"}]
     items += [{"id": call["call_id"], "type": "commandExecution",
-               "command": f"python3 -B activity.py {call['operation']}",
+               "command": f"python3 -B cli.py {call['operation']}",
                "aggregatedOutput": MARKER + call["call_id"]} for call in calls]
     notifications = [{"method": "item/" + phase, "params": {"threadId": "one", "turnId": "two", "item": item}}
                      for item in items for phase in ("started", "completed")]
@@ -319,7 +319,7 @@ def test_failure_after_receipt(tmp_path, root):
 def test_wrapper_keeps_json_and_receipt_when_stderr_is_closed(tmp_path, root):
     plugin = shutil.copytree(run.SOURCE / "plugins/physical-activity", tmp_path / "plugin")
     run.wrap(run.Session(root, tmp_path / "home", plugin))
-    command = f"{sys.executable} -B {plugin}/scripts/activity.py status 2>&-"
+    command = f"{sys.executable} -B {plugin}/scripts/cli.py status 2>&-"
     result = subprocess.run(command, shell=True, cwd=root, input="{}", capture_output=True, text=True)
     call, = run.read_calls(tmp_path / "calls.jsonl")
     assert result.returncode == call["status"] == 0
@@ -425,7 +425,7 @@ def test_query_evidence(root, record, call):
     event = {"operation": "summary", "status": 0, "request": json.dumps(request),
              "response": json.dumps(call("summary", **request))}
     skill = {"type": "commandExecution", "command": "cat plugin/skills/coach/SKILL.md"}
-    query = {"type": "commandExecution", "command": "python3 -B scripts/activity.py summary"}
+    query = {"type": "commandExecution", "command": "python3 -B scripts/cli.py summary"}
 
     def context(expect="minutes", items=(skill, query), events=(event,)):
         observed = short_context(root, root, "queries", expect, events, clock)
@@ -514,7 +514,7 @@ def saved_run(tmp_path, monkeypatch):
             "route": "coach", "revision": "abc", "turns": [
                 {"number": 1, "model": "example", "thread": "t", "errors": errors, "expect": "first"}],
         } | report)
-        trace = {"turnId": "1", "items": [{"type": "commandExecution", "command": "python3 activity.py"}]}
+        trace = {"turnId": "1", "items": [{"type": "commandExecution", "command": "python3 cli.py"}]}
         response = response or {"output": "No action", "metadata": {"codexAppServer": trace}}
         run.write_json(directory / "result.json", {"results": {"results": [{"response": response}]}})
         run.write_json(directory / "calls.json", calls)

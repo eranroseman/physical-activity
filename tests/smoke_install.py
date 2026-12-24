@@ -67,7 +67,7 @@ def commands(plugin: Path, workspace: Path):
     def call(operation, *, skill="log", **fields):
         if operation in {"log", "update", "plan", "decide", "review"}:
             fields["record_id"] = setup["record_id"]
-        script = plugin / "skills" / skill / "../../scripts/activity.py"
+        script = plugin / "skills" / skill / "../../scripts/cli.py"
         result = subprocess.run(
             [sys.executable, "-S", "-B", script, operation], cwd=workspace,
             input=json.dumps(fields), capture_output=True, text=True,

@@ -1,8 +1,8 @@
 # Coaching record commands
 
-Run `python3 -B "<installed-plugin>/scripts/activity.py" <operation>` from
+Run `python3 -B "<installed-plugin>/scripts/cli.py" <operation>` from
 the person's workspace root. Resolve the script relative to the installed
-skill directory via `../../scripts/activity.py`. Pass one JSON object on
+skill directory via `../../scripts/cli.py`. Pass one JSON object on
 stdin and read one JSON object from stdout. Record paths are relative to
 `coaching/`. Use the exact identifiers and versions returned by the command.
 

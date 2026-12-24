@@ -16,7 +16,7 @@ import tempfile
 
 from evals.assertions import DATES, EXAMPLE, entries, get_assert
 from evals.evidence import MARKER, TurnEvidence, provider_trace, quote, read_calls, succeeded
-from tools.smoke_install import SOURCE, install
+from tests.smoke_install import SOURCE, install
 
 
 HERE = Path(__file__).resolve().parent
@@ -67,7 +67,7 @@ class Session:
         if operation in {"log", "update", "plan", "revise", "apply_import"}:
             fields.setdefault("record_id", self.record_id)
         response = json.loads(subprocess.run(
-            [sys.executable, "-B", self.plugin / "scripts/activity.py", operation],
+            [sys.executable, "-B", self.plugin / "scripts/cli.py", operation],
             cwd=self.workspace, text=True, input=json.dumps(fields), capture_output=True,
             check=True,
         ).stdout)
@@ -141,7 +141,7 @@ def seed(session):
 
 def wrap(session):
     """Instrument only the disposable copy. The arm file is consumed at most once."""
-    script = session.plugin / "scripts/activity.py"
+    script = session.plugin / "scripts/cli.py"
     script.rename(script.with_name("original.py"))
     script.write_text(f"""import json, os, subprocess, sys
 from contextlib import suppress
@@ -393,7 +393,7 @@ def run(route, case=None, variant=None):
         report = {"case": label, "route": route, "revision": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True).strip(),
             "workspace": str(session.workspace), "home": str(session.home),
-            "wrapper": "activity.py logs calls" if short else "Logs calls and fails one summary",
+            "wrapper": "cli.py logs calls" if short else "Logs calls and fails one summary",
             "turns": [], "judge": case.get("judge"), "planned_turns": len(case["turns"])}
         write_json(results / "report.json", report)
         clock = case["clock"]

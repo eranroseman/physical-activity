@@ -9,7 +9,7 @@ that dancing can count for a planned walk.
 From the [repository root](../README.md#install-locally), run this command.
 
 ```sh
-python3 tools/smoke_install.py
+python3 tests/smoke_install.py
 ```
 
 The check installs the local plugin in a temporary Codex home. It tests
@@ -34,7 +34,7 @@ used in the conversation. Use fictional data throughout. Start in the checkout
 root and open a **new** temporary project with a copy of Sam's answers.
 
 ```sh
-script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/activity.py"
+script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/cli.py"
 demo="$(mktemp -d)" &&
   git init -q "$demo" &&
   (cd "$demo" && printf '%s\n' '{"record_id":"new"}' | python3 -B "$script" setup) &&

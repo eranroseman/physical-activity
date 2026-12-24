@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import shutil
 
-from tools import smoke_install
+from tests import smoke_install
 
 
 MARKETPLACE = Path(__file__).resolve().parents[1] / "marketplace"
@@ -44,9 +44,9 @@ def test_portable_log_skill():
     skill_dir = plugin / "skills/log"
     skill = (skill_dir / "SKILL.md").read_text()
     assert skill.startswith("---\nname: log\ndescription: ")
-    assert "../../scripts/activity.py" in skill
-    assert (skill_dir / "../../scripts/activity.py").resolve() == plugin / "scripts/activity.py"
-    assert (plugin / "scripts/activity.py").is_file()
+    assert "../../scripts/cli.py" in skill
+    assert (skill_dir / "../../scripts/cli.py").resolve() == plugin / "scripts/cli.py"
+    assert (plugin / "scripts/cli.py").is_file()
     assert (skill_dir / "../../references/commands.md").is_file()
 
 
