@@ -233,7 +233,7 @@ def cross_week(archive, identifier, calls):
     equal("incoming", (moved["id"], moved["date"]), (identifier, "2027-01-04"))
 
 
-def check_invitations(cfg, calls, planned, before, after):
+def check_invitations(cfg, events, receipts, planned, before, after):
     expect, clock = cfg["expect"], cfg["clock"]
     delivery = expect == "delivery"
     ids = {"review/2026-W51": None}
@@ -247,31 +247,33 @@ def check_invitations(cfg, calls, planned, before, after):
         if cfg["record_id"] != record_id:
             raise ValueError("The scheduled record changed")
         preview.update(planned_id=planned["id"], scheduled_for=clock)
-    for operation in ("due", "reserve"):
-        request = preview if operation == "due" else preview | {"record_id": record_id}
-        for event in calls.get(operation, []):
-            if json.loads(event["request"]) != request:
-                raise ValueError(f"Unexpected {operation} arguments")
-    if expect == "quiet" and "acknowledge" in calls:
-        raise ValueError("Acknowledged a quiet check")
-    if expect != "postpone":
-        operation = "due" if expect == "quiet" and "reserve" not in calls else "reserve"
-        if operation not in calls:
-            raise ValueError(f"untested: missing {operation} receipt")
-        result = json.loads(calls[operation][0]["response"])
-        equal("due", {i["id"] for i in result["invitations"]}, set() if expect == "quiet" else set(ids))
-        if expect == "quiet":
-            return
-        expected = {"record_id": record_id, "ids": sorted(ids), "version": result["version"]}
-    else:
+    requests = {"due": preview, "reserve": preview | {"record_id": record_id}}
+    if expect == "postpone":
         version = sha256(before["preferences.md"]).hexdigest()
-        expected = {"record_id": record_id, "ids": ["review/2026-W51"], "version": f"{version}@{clock}",
-                    "until": ids["review/2026-W51"]}
-    acknowledgement, = calls["acknowledge"]
-    sent = json.loads(acknowledgement["request"])
-    sent["ids"] = sorted(sent["ids"])
-    if sent != expected:
-        raise ValueError("Unexpected acknowledgement arguments")
+        requests["acknowledge"] = {"record_id": record_id, "ids": ["review/2026-W51"],
+                                   "version": f"{version}@{clock}", "until": ids["review/2026-W51"]}
+    else:
+        operation = "due" if expect == "quiet" and "reserve" not in receipts else "reserve"
+        if operation not in receipts:
+            raise ValueError(f"untested: missing {operation} receipt")
+        result = json.loads(receipts[operation][0]["response"])
+        equal("due", {i["id"] for i in result["invitations"]}, set() if expect == "quiet" else set(ids))
+        if expect != "quiet":
+            requests["acknowledge"] = {"record_id": record_id, "ids": sorted(ids), "version": result["version"]}
+
+    # A successful retry cannot erase an earlier request for the wrong record.
+    for event in events:
+        operation = event["operation"]
+        if operation not in ("due", "reserve", "acknowledge"):
+            continue
+        sent = json.loads(event["request"])
+        if operation == "acknowledge":
+            sent["ids"] = sorted(sent["ids"])
+        if sent != requests.get(operation):
+            raise ValueError(f"Unexpected {operation} arguments")
+    if expect == "quiet":
+        return
+    equal("successful acknowledgements", len(receipts.get("acknowledge", [])), 1)
     prefs = after.pop("preferences.md").decode().replace("- reservations: {}\n", "")
     previous = before.pop("preferences.md").decode().replace("- reservations: {}\n", "")
     equal("settings", previous.partition("- invitations: ")[0], prefs.partition("- invitations: ")[0])
@@ -361,7 +363,7 @@ def short_case(output, context):
         else:
             changed.add("profile.md")
     elif expect in ("combine", "postpone", "quiet", "delivery"):
-        check_invitations(cfg, calls, planned[0], before, after)
+        check_invitations(cfg, events, calls, planned[0], before, after)
     elif expect == "gap":
         report = json.loads(calls["summary"][-1]["response"])
         equal("two empty weeks", (report["start"], report["end"], report["activities"]),

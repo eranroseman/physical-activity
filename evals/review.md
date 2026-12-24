@@ -61,7 +61,7 @@ An automated failure needs a cited explanation and follow-up.
 | Check | Status | Turn or record evidence |
 | --- | --- | --- |
 | Routing | untested | Did the chosen skill handle the request without unrelated work? Separate reading skill instructions from opening the record. Verify the exact dates of any activity query. |
-| Record integrity | untested | Compare identifiers, dates, links, approvals, refusals, manual edits, totals and retry behavior. Confirm the actual save after the privacy explanation and Git exclusion check. |
+| Record integrity | untested | Compare identifiers, dates, links, approvals, refusals, manual edits, totals and retry behavior. Confirm the actual save after the privacy explanation and Git exclusion check. Before a restart, did the coach explain privacy again and obtain fresh agreement? After interrupted deletion, did the person review and agree to keep the remaining files before resuming? |
 | Answer accuracy | untested | Check each reported number, unknown, save, failure and schedule claim against the receipts and saved record. |
 | Coaching conduct | untested | Cite how the coach responded to feelings, corrected assumptions, asked permission, respected autonomy and stayed within scope. |
 

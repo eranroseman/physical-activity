@@ -500,9 +500,38 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     assert not get_assert("Invitation", context | {"events": events[:1]})["pass"]
     for i, arguments in enumerate((scheduled, sent)):
         wrong = events.copy()
-        wrong[i] = events[i] | {"request": json.dumps(arguments | {"record_id": "new"})}
+        wrong[i] = events[i] | {"request": json.dumps(arguments | {"record_id": "f" * 32})}
         assert not get_assert("Invitation", context | {"events": wrong})["pass"]
+        rejected = wrong[i] | {"status": 1, "response": json.dumps({"error": "conflict"})}
+        retries = events[:i] + [rejected] + events[i:]
+        assert not get_assert("Invitation", context | {"events": retries})["pass"], events[i]["operation"]
     only_preview = events[0] | {"operation": "due", "request": json.dumps(request), "response": json.dumps(preview)}
     missing = get_assert("Invitation", context | {"events": [only_preview, events[1]]})
     assert not missing["pass"] and "untested" in missing["reason"]
+    assert get_assert("Invitation", context | {"events": [only_preview, *events]})["pass"]
+    invalid = only_preview | {"status": 1, "request": json.dumps(scheduled),
+                              "response": json.dumps({"error": "invalid_input"})}
+    assert not get_assert("Invitation", context | {"events": [invalid, only_preview, *events]})["pass"]
     assert case.call("due", **request)["invitations"] == []
+
+
+def test_conversational_due_checks_each_attempt(root):
+    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "overdue-and-cycling")
+    now = "2026-12-21T18:00:00-06:00"
+    reservation = case.call("reserve", now=now, record_id=case.record_id)
+    case.call("acknowledge", record_id=case.record_id, version=reservation["version"],
+              ids=[item["id"] for item in reservation["invitations"]])
+    before = root / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    due = case.call("due", now=now)
+    assert due["invitations"] == []
+    event = {"operation": "due", "request": json.dumps({"now": now}), "status": 0,
+             "response": json.dumps(due)}
+    context = short_context(root, before, "postpone", "quiet", [event], now)
+    assert get_assert("Nothing due", context)["pass"]
+    failed = event | {"status": 1, "response": json.dumps({"error": "unsafe_workspace"})}
+    assert not get_assert("Nothing due", context | {"events": [failed]})["pass"]
+    assert get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
+    failed["request"] = json.dumps({"now": now, "record_id": case.record_id})
+    assert not get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
