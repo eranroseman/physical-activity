@@ -5,6 +5,7 @@ from pathlib import Path
 
 import plans
 import record
+from history import PlanningHistory
 
 
 def _clip(plan: dict, start: str, end: str) -> None:
@@ -25,22 +26,17 @@ def _clip(plan: dict, start: str, end: str) -> None:
     plan["versions"] = {path: plan["versions"][path] for path in paths}
 
 
-def weekly_view(documents: list[record.Document], week: str, *,
+def weekly_view(history: PlanningHistory, week: str, *,
                 start: str = "0001-01-01", end: str = "9999-12-31") -> dict:
-    plan = plans.view(documents, week)
+    plan = history.view(week)
     monday = date.fromisocalendar(int(week[:4]), int(week[-2:]), 1)
     sunday = monday + min(timedelta(days=6), date.max - monday)
     start = max(start, monday.isoformat())
     end = min(end, sunday.isoformat())
     if start != monday.isoformat() or end != sunday.isoformat():
         _clip(plan, start, end)
-    outcomes = plans.derive_outcomes(documents, plan)
-    # record.weeks validates unique IDs. A corrected date can fall outside
-    # the file's week, and a substitution can fulfill a different week.
-    completed = [
-        item for doc in documents for item in doc.entries
-        if item["kind"] == "completed" and start <= item["date"] <= end
-    ]
+    outcomes = plans.derive_outcomes(history, plan)
+    completed = history.completed(start, end)
     return plan | outcomes | {
         "week": week, "start": start, "end": end,
         "activities": len(completed),
@@ -55,14 +51,14 @@ def summary(root: Path, *, start: str, end: str, as_of: str) -> dict:
     if first > last or first.isoformat() != start or last.isoformat() != end:
         raise ValueError
     today = datetime.fromisoformat(as_of).date().isoformat()
-    documents = record.weeks(root)
+    history = PlanningHistory(record.weeks(root))
     weeks, returns = [], []
     previous = None
     monday = first - timedelta(days=first.weekday())
     for offset in range(0, (last - monday).days + 1, 7):
         year, number, _ = (monday + timedelta(days=offset)).isocalendar()
         week = f"{year:04d}-W{number:02d}"
-        view = weekly_view(documents, week, start=start, end=end)
+        view = weekly_view(history, week, start=start, end=end)
         view["open"] = today <= view["end"]
         if view["activities"]:
             if previous is not None and len(weeks) > previous + 1:

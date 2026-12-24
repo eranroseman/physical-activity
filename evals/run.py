@@ -311,21 +311,22 @@ def start_short(session, start):
     elif start == "overdue-and-cycling":
         call("log", date="2026-12-01", type="walk", minutes=10)
         call("update", section="preferences", fields={"daily_reminders": True}, version="missing")
-        call("plan", week="2026-W52", version="missing", confirmed=True,
+        call("plan", week="2026-W52", versions={"weeks/2026-W52.md": "missing"}, confirmed=True,
              activities=[walk | dict(date="2026-12-21", type="cycling", schedule="18:00")])
     elif start == "queued-wednesday":
         settings = call("update", section="preferences", version="missing",
                         fields={"daily_reminders": True, "check_in_day": 3})
-        plan = call("plan", week="2026-W51", version="missing", confirmed=True,
+        plan = call("plan", week="2026-W51", versions={"weeks/2026-W51.md": "missing"}, confirmed=True,
                     activities=[walk | dict(date="2026-12-16", schedule="18:00")])
-        return dict(record_id=session.record_id, planned_id=plan["ids"][0], version=plan["version"],
+        return dict(record_id=session.record_id, planned_id=plan["ids"][0],
+                    versions={"weeks/2026-W51.md": plan["version"]},
                     settings=settings["version"])
     elif start in ("sunday", "two-empty-weeks", "evenings"):
         dates = {"sunday": {"2026-W53": ["2027-01-03"]},
                  "two-empty-weeks": {"2026-W50": ["2026-12-09"], "2026-W51": ["2026-12-16"]},
                  "evenings": {"2026-W51": ["2026-12-16", "2026-12-18"]}}
         for week, days in dates[start].items():
-            call("plan", week=week, confirmed=True, version="missing",
+            call("plan", week=week, confirmed=True, versions={f"weeks/{week}.md": "missing"},
                  activities=[walk | {"date": day} for day in days])
     else:
         raise ValueError(start)
@@ -348,7 +349,7 @@ def change_between_turns(session, event, variant, queued):
                          minutes=30, type="walk", planned_id=queued["planned_id"])
         elif variant == "move":
             session.call("revise", record_id=queued["record_id"], changes={"date": "2026-12-17"}, confirmed=True,
-                         id=queued["planned_id"], version=queued["version"])
+                         id=queued["planned_id"], versions=queued["versions"])
         elif variant == "disable":
             session.call("update", record_id=queued["record_id"], section="preferences",
                          fields={"daily_reminders": False}, version=queued["settings"])

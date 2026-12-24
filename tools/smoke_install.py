@@ -103,10 +103,10 @@ def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
 
     pair = dict(planned_id=friday, activity_id=dance["id"])
     period = dict(start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
-    call("decide", skill="check-in", **pair, decision="decline", version=dance["version"])
+    call("decide", skill="check-in", **pair, decision="decline", versions={dance["path"]: dance["version"]})
     before = call("summary", skill="progress", **period)
     saved = call("decide", skill="plan", **pair, decision="substitute", confirmed=True,
-                 version=before["weeks"][0]["versions"][dance["path"]])
+                 versions=before["weeks"][0]["versions"])
     after = call("summary", skill="check-in", **period)
 
     call("review", skill="check-in", week=plan["week"], version=saved["version"],

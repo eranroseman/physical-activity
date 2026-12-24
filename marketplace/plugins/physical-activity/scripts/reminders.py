@@ -6,6 +6,7 @@ from pathlib import Path
 
 import plans
 import record
+from history import PlanningHistory
 
 
 DELIVERY_WINDOW = timedelta(minutes=10)
@@ -18,48 +19,35 @@ def _ready(key, history, now):
     return until is not None and now >= record.local_timestamp(until)
 
 
-def _started_by(documents, path):
-    # A correction or an incoming move can make an earlier week relevant
-    # without creating a Markdown file for it.
-    for document in documents:
-        if document.path <= path:
-            return True
-        for item in document.entries:
-            if item["kind"] == "completed" and record.week_path(item["date"]) <= path:
-                return True
-    return bool(plans.view(documents, Path(path).stem)["active"])
-
-
-def _weekly(documents, settings, history, now):
+def _weekly(history, settings, invitations, now):
     # Explicit postponements remain due independently of the latest regular check-in.
-    keys = {key for key, until in history.items() if key.startswith("review/") and until}
+    keys = {key for key, until in invitations.items() if key.startswith("review/") and until}
     days = (now.isoweekday() - settings.get("check_in_day", 7)) % 7
     if days == 0 and now.time() < record.clock_time(settings.get("check_in_time", "18:00")):
         days = 7
     if days >= now.toordinal():
         return
-    path = record.week_path((now.date() - timedelta(days=days)).isoformat())
-    if days < now.isoweekday() or _started_by(documents, path):
-        keys.add(f"review/{Path(path).stem}")
-    completed = {Path(doc.path).stem for doc in documents if any(item.get("complete") for item in doc.entries)}
+    week = Path(record.week_path((now.date() - timedelta(days=days)).isoformat())).stem
+    if days < now.isoweekday() or history.started_by(week):
+        keys.add(f"review/{week}")
     for key in sorted(keys):
         week = key.removeprefix("review/")
-        if week not in completed and _ready(key, history, now):
+        if week not in history.reviewed and _ready(key, invitations, now):
             yield {"kind": "review", "id": key, "week": week}
 
 
-def _daily(documents, settings, history, now, planned_id, scheduled_for):
+def _daily(history, settings, invitations, now, planned_id, scheduled_for):
     if not settings.get("daily_reminders"):
         return
     today = now.date().isoformat()
     dates = {today}
     # An explicit postponement can cross a week boundary without moving the plan.
-    for key, until in history.items():
-        if key.startswith("daily/") and until and _ready(key, history, now):
+    for key, until in invitations.items():
+        if key.startswith("daily/") and until and _ready(key, invitations, now):
             dates.add(key.split("/")[1][:10])
     for week in sorted({Path(record.week_path(day)).stem for day in dates}):
-        view = plans.view(documents, week)
-        outcomes = plans.derive_outcomes(documents, view)
+        view = history.view(week)
+        outcomes = plans.derive_outcomes(history, view)
         for item in view["active"]:
             activity = item["id"]
             if item["date"] not in dates:
@@ -73,23 +61,23 @@ def _daily(documents, settings, history, now, planned_id, scheduled_for):
                 continue
             slot = datetime.combine(date.fromisoformat(item["date"]), schedule)
             key = f"daily/{slot.isoformat()}/{activity}"
-            if item["date"] != today and key not in history:
+            if item["date"] != today and key not in invitations:
                 continue
-            if now.replace(tzinfo=None) < slot or not _ready(key, history, now):
+            if now.replace(tzinfo=None) < slot or not _ready(key, invitations, now):
                 continue
             if activity == planned_id and scheduled_for and scheduled_for != slot.replace(tzinfo=now.tzinfo) and (
-                not history.get(key) or scheduled_for != record.local_timestamp(history[key])
+                not invitations.get(key) or scheduled_for != record.local_timestamp(invitations[key])
             ):
                 continue
             yield {"kind": "daily", "id": key, "planned_id": activity}
 
 
-def _invitations(documents, preferences, now, planned_id=None, scheduled_for=None):
+def _invitations(history, preferences, now, planned_id=None, scheduled_for=None):
     settings = preferences.entries[0] if preferences.entries else {}
-    history = settings.get("invitations", {})
+    invitations = settings.get("invitations", {})
     reservations = settings.get("reservations", {})
-    weekly = _weekly(documents, settings, history, now)
-    daily = _daily(documents, settings, history, now, planned_id, scheduled_for)
+    weekly = _weekly(history, settings, invitations, now)
+    daily = _daily(history, settings, invitations, now, planned_id, scheduled_for)
     for item in chain(weekly, daily):
         if _ready(item["id"], reservations, now):
             yield item
@@ -101,7 +89,7 @@ def _check(root, now, planned_id, scheduled_for, *, reserve):
         raise ValueError
     queued = record.local_timestamp(scheduled_for) if scheduled_for is not None else None
     preferences = record.load(root, "preferences.md")
-    invitations = list(_invitations(record.weeks(root), preferences, stamp, planned_id, queued))
+    invitations = list(_invitations(PlanningHistory(record.weeks(root)), preferences, stamp, planned_id, queued))
     version = preferences.version
     if reserve and invitations:
         if not preferences.entries:
@@ -159,7 +147,7 @@ def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None =
     # A reservation establishes eligibility at send time. Completing the walk
     # during delivery must not cause a delivered review to be offered again.
     if not reserved or until is not None:
-        eligible = {item["id"] for item in _invitations(record.weeks(root), preferences, now)}
+        eligible = {item["id"] for item in _invitations(PlanningHistory(record.weeks(root)), preferences, now)}
         if not set(ids) <= eligible:
             raise ValueError
     history.update(dict.fromkeys(ids, until))

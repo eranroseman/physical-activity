@@ -26,8 +26,10 @@ person's workspace root.
    `weeks/YYYY-Www.md`, resume from the saved review's `answers`.
 3. Handle explicit skips and substitution decisions through
    [plan](../plan/SKILL.md). For “keep it separate” record the declined
-   pairing with `decide`. Check `outcomes` on reopening and leave that
-   decision closed until the person reopens it. “I don't remember” leaves
+   pairing with `decide`. Send the full `versions` map from `week` including
+   the completed activity's file version from `read`. If the reads disagree,
+   discard the proposal and reread both sources. Check `outcomes` on reopening
+   and leave that decision closed until the person reopens it. “I don't remember” leaves
    the outcome unknown.
 4. Use the same `summary` as [progress](../progress/SKILL.md) for that week.
    Reflect what changed from the original plan, the agreed schedule,

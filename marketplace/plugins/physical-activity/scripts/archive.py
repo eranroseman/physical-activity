@@ -11,26 +11,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import progress
 import record
 import workspace
-
-
-def _weeks(documents):
-    weeks = {Path(doc.path).stem for doc in documents}
-    for doc in documents:
-        for entry in doc.entries:
-            # A corrected completion or an incoming move can have no file of its own.
-            # Opening the day again keeps the last agreed destination.
-            day = entry.get("date")
-            for change in entry.get("changes", []):
-                day = change.get("date") or day
-            if day:
-                weeks.add(Path(record.week_path(day)).stem)
-    return sorted(weeks)
+from history import PlanningHistory
 
 
 @record.write
 def export(root: Path) -> dict:
     base = workspace.managed_path(root, "")
     documents = record.weeks(root)
+    history = PlanningHistory(documents)
     originals = {doc.path: doc.original for doc in documents}
     directory = workspace.managed_path(root, "exports")
     directory.mkdir(exist_ok=True)
@@ -42,8 +30,8 @@ def export(root: Path) -> dict:
             for name in sorted(workspace.markdown_paths(base)):
                 raw = originals[name] if name in originals else workspace.managed_path(root, name).read_bytes()
                 archive.writestr(name, raw)
-            for week in _weeks(documents):
-                view = progress.weekly_view(documents, week)
+            for week in history.weeks:
+                view = progress.weekly_view(history, week)
                 archive.writestr(f"derived/{week}.json", json.dumps(view, indent=2, ensure_ascii=False))
             files = archive.namelist()
         record.check_write(root)

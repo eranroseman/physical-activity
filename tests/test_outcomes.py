@@ -18,7 +18,7 @@ def test_week_decisions(week45, call):
     version = call("week", week=WEEK)["versions"][PATH]
     for step, decision in enumerate((None, "decline", "substitute")):
         if decision:
-            saved = call("decide", **request, decision=decision, confirmed=step == 2, version=version)
+            saved = call("decide", **request, decision=decision, confirmed=step == 2, versions={PATH: version})
             assert saved["id"] == ids["friday"]
             version = saved["version"]
         result = call("outcomes", week=WEEK)
@@ -59,7 +59,7 @@ def test_clarified_fallback_retains_condition(record, call):
     monday = call("plan", **PLAN)["ids"][0]
     done = call("log", date="2026-12-14", type="indoor walk", minutes=10, intensity="light")
     link = call("decide", decision="link", planned_id=monday, activity_id=done["id"],
-                basis="rain", version=done["version"])
+                basis="rain", versions={PATH: done["version"]})
     assert link["id"] == monday
     assert call("read", path=PATH)["entries"][-1]["basis"] == "rain"
     assert call("outcomes", week=WEEK)["by_id"][monday] == "fulfilled"
@@ -77,12 +77,13 @@ def test_clarify_skip_and_correct(record, call):
     monday, wednesday, friday = call("plan", **PLAN)["ids"]
     done = call("log", date="2026-12-14", type="walk", minutes=20)
     assert call("outcomes", week=WEEK)["counts"]["unknown"] == 3
-    link = call("decide", decision="link", planned_id=monday, activity_id=done["id"], version=done["version"])
+    link = call("decide", decision="link", planned_id=monday, activity_id=done["id"],
+                versions={PATH: done["version"]})
     assert call("outcomes", week=WEEK)["by_id"][monday] == "partial"
     correction = call("correct", id=done["id"], fields={"minutes": 30}, version=link["version"])
-    skip = call("decide", decision="skip", planned_id=wednesday, version=correction["version"])
+    skip = call("decide", decision="skip", planned_id=wednesday, versions={PATH: correction["version"]})
     assert call("outcomes", week=WEEK)["by_id"] == {monday: "fulfilled", wednesday: "skipped", friday: "unknown"}
-    call("revise", id=monday, changes={"minutes": 40}, confirmed=True, version=skip["version"])
+    call("revise", id=monday, changes={"minutes": 40}, confirmed=True, versions={PATH: skip["version"]})
     assert call("outcomes", week=WEEK)["by_id"][monday] == "partial"
 
 
@@ -98,20 +99,23 @@ def test_no_implicit_substitution_or_double_credit(week45, call, record):
         {"decision": "link", "activity_id": "missing"}, {"decision": "decline", "planned_id": "missing"},
         {"decision": "skip", "planned_id": ids["wednesday"], "activity_id": None},
     ]:
-        assert "error" in call("decide", version=version, **(pair | invalid))
+        assert "error" in call("decide", versions={PATH: version}, **(pair | invalid))
     for planned in (ids["monday"], "missing"):
         assert "error" in call("log", type="walk", date="2026-12-14", minutes=30, planned_id=planned)
     assert (record / PATH).read_bytes() == before
-    declined = call("decide", decision="decline", version=version, **pair)
-    assert call("decide", decision="substitute", version=version, confirmed=True, **pair)["error"] == "conflict"
-    assert call("decide", decision="substitute", version=declined["version"], **pair)["error"] == "unconfirmed"
+    declined = call("decide", decision="decline", versions={PATH: version}, **pair)
+    assert call("decide", decision="substitute",
+                versions={PATH: version}, confirmed=True, **pair)["error"] == "conflict"
+    assert call("decide", decision="substitute",
+                versions={PATH: declined["version"]}, **pair)["error"] == "unconfirmed"
     assert call("outcomes", week=WEEK)["declined"] == [pair]
 
 
 def test_move_and_link_across_weeks(record, call):
     plan = call("plan", **PLAN)
     moved = plan["ids"][0]
-    call("revise", id=moved, changes={"date": "2026-12-21"}, version=plan["version"], confirmed=True)
+    call("revise", id=moved, changes={"date": "2026-12-21"},
+         versions={PATH: plan["version"], "weeks/2026-W52.md": "missing"}, confirmed=True)
     done = call("log", type="walk", date="2026-12-21", minutes=30, planned_id=moved)
     original = call("outcomes", week=WEEK)
     assert original["rescheduled"] == [moved]
@@ -130,7 +134,7 @@ def test_substitution_checks_both_versions_including_changes_during_save(root, r
     pair = dict(planned_id=plan["ids"][2], activity_id=dance["id"], decision="substitute", confirmed=True)
     before = {PATH: plan["version"], dance["path"]: dance["version"]}
     correction = call("correct", id=dance["id"], version=dance["version"], fields={"minutes": 1, "type": "stretch"})
-    assert call("decide", **pair, version=plan["version"])["error"] == "conflict"
+    assert call("decide", **pair, versions={PATH: plan["version"]})["error"] == "conflict"
     assert call("decide", **pair, versions=before)["error"] == "conflict"
     current = before | {dance["path"]: correction["version"]}
     target = record / dance["path"]
@@ -152,16 +156,16 @@ def test_substitution_checks_both_versions_including_changes_during_save(root, r
 def test_mistaken_skip_keeps_new_report_and_needs_confirmation_to_undo(record, call):
     plan = call("plan", **PLAN)
     monday = plan["ids"][0]
-    call("decide", planned_id=monday, decision="skip", version=plan["version"])
+    call("decide", planned_id=monday, decision="skip", versions={PATH: plan["version"]})
     saved = call("log", date="2026-12-14", type="walk", minutes=30, planned_id=monday)
     assert saved["needs_decision"] == monday
     assert call("outcomes", week=WEEK)["by_id"][monday] == "skipped"
-    undo = dict(planned_id=monday, decision="unskip", version=saved["version"])
+    undo = dict(planned_id=monday, decision="unskip", versions={PATH: saved["version"]})
     assert call("decide", **undo)["error"] == "unconfirmed"
-    assert call("decide", **(undo | {"version": plan["version"]}), confirmed=True)["error"] == "conflict"
+    assert call("decide", **(undo | {"versions": {PATH: plan["version"]}}), confirmed=True)["error"] == "conflict"
     undone = call("decide", **undo, confirmed=True)
     assert call("outcomes", week=WEEK)["by_id"][monday] == "unknown"
-    call("decide", planned_id=monday, decision="link", activity_id=saved["id"], version=undone["version"])
+    call("decide", planned_id=monday, decision="link", activity_id=saved["id"], versions={PATH: undone["version"]})
     assert call("outcomes", week=WEEK)["by_id"][monday] == "fulfilled"
     assert sum(e["kind"] == "completed" for e in call("read", path=PATH)["entries"]) == 1
 
@@ -171,7 +175,7 @@ def test_changed_substitution_requires_fresh_agreement_and_can_be_undone(week45,
     friday, dance = week45["friday"], week45["dance"]
     pair = dict(planned_id=friday, activity_id=dance)
     version = call("read", path=PATH)["version"]
-    accepted = call("decide", **pair, decision="substitute", version=version, confirmed=True)
+    accepted = call("decide", **pair, decision="substitute", versions={PATH: version}, confirmed=True)
     assert call("outcomes", week=WEEK)["by_id"][friday] == "fulfilled"
     if manual:
         path = record / PATH
@@ -183,16 +187,17 @@ def test_changed_substitution_requires_fresh_agreement_and_can_be_undone(week45,
     assert state["by_id"][friday] == "unknown"
     assert state["incompatible"] == {friday: dance} and friday not in state["links"]
     version = call("read", path=PATH)["version"]
-    assert call("decide", **pair, decision="unlink", version=version)["error"] == "unconfirmed"
+    assert call("decide", **pair, decision="unlink", versions={PATH: version})["error"] == "unconfirmed"
     assert "error" in call("decide", planned_id=friday, activity_id=week45["walk"], decision="unlink",
-                           confirmed=True, version=version)
-    undone = call("decide", **pair, decision="unlink", version=version, confirmed=True)
+                           confirmed=True, versions={PATH: version})
+    undone = call("decide", **pair, decision="unlink", versions={PATH: version}, confirmed=True)
     assert call("outcomes", week=WEEK)["incompatible"] == {}
     items = call("read", path=PATH)["entries"]
     assert any(i["id"] == dance for i in items)
     assert not any("activity_version" in i for i in items)
-    assert call("decide", **pair, decision="substitute", version=undone["version"])["error"] == "unconfirmed"
-    call("decide", **pair, decision="substitute", version=undone["version"], confirmed=True)
+    assert call("decide", **pair, decision="substitute",
+                versions={PATH: undone["version"]})["error"] == "unconfirmed"
+    call("decide", **pair, decision="substitute", versions={PATH: undone["version"]}, confirmed=True)
     assert call("outcomes", week=WEEK)["by_id"][friday] == "fulfilled"
 
 
@@ -203,7 +208,7 @@ def test_unversioned_substitution_can_be_reconfirmed_without_relogging(week45, r
     path.write_text(path.read_text().replace(header, f"{header}\n- activity_id: {dance}"))
     assert call("outcomes", week=WEEK)["incompatible"] == {friday: dance}
     pair = dict(planned_id=friday, activity_id=dance, decision="substitute",
-                version=call("read", path=PATH)["version"])
+                versions=call("week", week=WEEK)["versions"])
     assert call("decide", **pair)["error"] == "unconfirmed"
     accepted = call("decide", **pair, confirmed=True)
     call("correct", id=dance, version=accepted["version"], fields={"notes": "A new note", "type": "Dance"})
@@ -217,16 +222,18 @@ def test_unversioned_substitution_can_be_reconfirmed_without_relogging(week45, r
 def test_unlink_requires_current_activity_version_exact_pair_and_confirmation(record, call):
     plan = call("plan", **PLAN)
     monday, other, _ = plan["ids"]
-    call("revise", id=monday, changes={"date": "2026-12-21"}, version=plan["version"], confirmed=True)
+    call("revise", id=monday, changes={"date": "2026-12-21"},
+         versions={PATH: plan["version"], "weeks/2026-W52.md": "missing"}, confirmed=True)
     walk = call("log", type="walk", date="2026-12-21", minutes=30, planned_id=monday)
     source = record / walk["path"]
     edited = source.read_bytes().replace(b"type: walk", b"type: cycling") + "\n### Café\nGood ride!\n".encode()
     source.write_bytes(edited)
     planned = (record / PATH).read_bytes()
     request = {"planned_id": monday, "activity_id": walk["id"], "decision": "unlink",
-               "version": call("read", path=walk["path"])["version"], "confirmed": True}
+               "versions": call("week", week="2026-W52")["versions"], "confirmed": True}
     for change, error in [({"confirmed": 1}, "unconfirmed"), ({"planned_id": other}, "invalid_input"),
-                          ({"version": walk["version"]}, "conflict")]:
+                          ({"versions": {walk["path"]: walk["version"]}}, "conflict"),
+                          ({"versions": {walk["path"]: request["versions"][walk["path"]]}}, "conflict")]:
         assert call("decide", **(request | change))["error"] == error
         assert source.read_bytes() == edited
     assert call("decide", **request)["id"] == monday
@@ -252,7 +259,31 @@ def test_existing_link_and_conflicting_manual_edit(record, call):
 def test_reschedule_within_week(record, call):
     plan = call("plan", **PLAN)
     moved = plan["ids"][0]
-    call("revise", id=moved, changes={"schedule": "evening"}, version=plan["version"], confirmed=True)
+    call("revise", id=moved, changes={"schedule": "evening"}, versions={PATH: plan["version"]}, confirmed=True)
     result = call("outcomes", week=WEEK)
     assert result["rescheduled"] == [moved]
     assert result["counts"]["unknown"] == 3
+
+
+def test_link_and_unlink_check_original_files_after_both_dates_change(record, call):
+    planned = call("plan", **PLAN)["ids"][0]
+    destination = "2026-W52"
+    initial = call("week", week=WEEK)["versions"] | call("week", week=destination)["versions"]
+    call("revise", id=planned, changes={"date": "2026-12-21"}, confirmed=True, versions=initial)
+    walk = call("log", date="2026-12-09", type="walk", minutes=30)
+    corrected = call("correct", id=walk["id"], fields={"date": "2026-12-21"}, version=walk["version"])
+    active = call("week", week=destination)["versions"]
+    pair = {"planned_id": planned, "activity_id": walk["id"]}
+    for decision in ("link", "unlink"):
+        request = pair | {"decision": decision, "confirmed": True}
+        versions = active | {walk["path"]: corrected["version"]}
+        for key in (PATH, "weeks/2026-W52.md"):
+            missing = {path: value for path, value in versions.items() if path != key}
+            assert call("decide", **request, versions=missing)["error"] == "conflict"
+        stale = versions | {walk["path"]: walk["version"]}
+        assert call("decide", **request, versions=stale)["error"] == "conflict"
+        corrected = call("decide", **request, versions=versions)
+        assert corrected["id"] == planned
+        links = call("outcomes", week=destination)["links"]
+        assert links == ({planned: walk["id"]} if decision == "link" else {})
+    assert not (record / "weeks/2026-W52.md").exists()

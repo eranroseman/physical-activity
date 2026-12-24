@@ -42,8 +42,10 @@ exact condition as `basis`. Save the actual minutes in both cases.
 If uncertain, save separately. A `needs_decision` receipt means the report
 was saved separately. Clarify the existing skip or substitution before
 changing it. After clarifying an attempt, use `decide` with `link`, both
-IDs and the active week's `versions` plus the completed file's version
-from `read`. If `outcomes.incompatible` flags a previous attempt, save the
+IDs and one `versions` map combining the active week's full map with the
+completed file's version from `read`. If a shared version differs, discard
+the proposal and reread both sources before asking again.
+If `outcomes.incompatible` flags a previous attempt, save the
 new activity separately and clarify the old link first. A different
 activity needs a [substitution decision](../plan/SKILL.md).
 Leave unreported outcomes unknown. Never count a different activity for
@@ -60,9 +62,8 @@ with the person before retrying.
 If `correct` or `outcomes` reports an `incompatible` pair, ask whether to
 remove the link or [reconfirm a substitution](../plan/SKILL.md). With
 explicit agreement to remove it, use `decide` with `unlink`, both IDs,
-`confirmed: true` and both entries' versions as above. Keep the existing
-activity. Treat a substitution as a
-separate decision. An unreported duration alone leaves an attempt linked.
+`confirmed: true` and the full `versions` map as above. Keep the existing
+activity. Treat a substitution as a separate decision. An unreported duration alone leaves an attempt linked.
 
 For a self-reflection about an activity, call `reflect` once with the person's
 own words, local date and saved `activity_id`. For a weekly self-reflection,

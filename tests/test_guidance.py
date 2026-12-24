@@ -83,7 +83,7 @@ def test_record_command_examples(call, raw_call):
     week = Path(receipt["path"]).stem
     activity, = examples["plan"][0]["activities"]
     planned = call("plan", week=week, activities=[activity | {"date": None}] * 4,
-                   version=corrected["version"], confirmed=True)
+                   versions={receipt["path"]: corrected["version"]}, confirmed=True)
     indoor, match, swap, skip = planned["ids"]
     logged = raw_call("log", **(fallback | {"planned_id": indoor}))
     dance = call("log", date=walk["date"], type="dance", minutes=25)
@@ -92,7 +92,8 @@ def test_record_command_examples(call, raw_call):
     for decision, planned_id in [
         ("link", match), ("decline", swap), ("substitute", swap), ("skip", skip),
     ]:
-        request = decisions[decision] | {"planned_id": planned_id, "version": version}
+        assert set(decisions[decision]["versions"]) == {receipt["path"]}
+        request = decisions[decision] | {"planned_id": planned_id, "versions": {receipt["path"]: version}}
         if "activity_id" in request:
             request["activity_id"] = receipt["id"] if decision == "link" else dance["id"]
         version = raw_call("decide", **request)["version"]
@@ -101,11 +102,12 @@ def test_record_command_examples(call, raw_call):
     assert outcomes["by_id"] == {
         indoor: "fulfilled", match: "partial", swap: "fulfilled", skip: "skipped",
     }
-    unlink = decisions["unlink"] | {"planned_id": match, "activity_id": receipt["id"], "version": version}
+    unlink = decisions["unlink"] | {"planned_id": match, "activity_id": receipt["id"],
+                                    "versions": {receipt["path"]: version}}
     unlinked = raw_call("decide", **unlink)
     assert unlinked["id"] == match
     assert match not in run("outcomes")["links"]
-    undo = decisions["unskip"] | {"planned_id": skip, "version": unlinked["version"]}
+    undo = decisions["unskip"] | {"planned_id": skip, "versions": {receipt["path"]: unlinked["version"]}}
     assert raw_call("decide", **undo)["id"] == skip
     assert run("outcomes")["by_id"][skip] == "unknown"
 

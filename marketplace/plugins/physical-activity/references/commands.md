@@ -80,14 +80,16 @@ The result shows the local `original` plan, agreed `changes`, currently `active`
 commitments including incoming moves, and `outgoing` moves. Each activity
 includes its original `path` and `id`.
 
-Pass the complete `versions` map from the proposed week's `week` result to
-`plan` or `revise`. This includes the original files of incoming moves.
-Before proposing a move across weeks, call `week` for both the current
-and destination weeks. Pass the union of both maps to `revise`, including
-any `"missing"` values. If a shared path has different versions, reread
-both weeks. A single `version` works for a single contributing file. Create
-one entry per new occurrence. Use `date: null` for an open
-day. A `schedule` can be a local time like `12:30` or text like “after lunch”.
+Pass the complete `versions` map from `week` to `plan` or `revise`, even
+when only one file contributes. The map includes the original files of
+incoming moves. Before proposing a move across weeks, call `week` for
+both the current and destination weeks. Pass the union of both maps
+to `revise`, including any `"missing"` values. If a shared path has
+different versions, discard the proposal and reread both weeks before
+asking for agreement. A successful write returns the saved file's `version`.
+
+Create one entry per new occurrence. Use `date: null` for an open day.
+A `schedule` can be a local time like `12:30` or text like “after lunch”.
 Confirm the exact activities, any fallback and the condition for using it.
 Use `revise` for an agreed change to an existing commitment. Set `confirmed`
 to `true` only after agreement. A refusal or a correction to the reason
@@ -109,12 +111,13 @@ If the link is uncertain or the activity differs, log it separately. Use
 `decide` with `link` after clarifying an attempt, including an imported one.
 Include the optional `basis` here too if the person confirms the fallback condition.
 
-For `decide`, start with the active week's `versions` map. When pairing
-activities, include the completed entry's file path and version from `read`.
-For example, `"versions":{"weeks/2026-W51.md":"v1","weeks/2026-W52.md":"v2"}`
-checks a Friday plan and a Monday activity in different files. For a
-single file, use its `version` as shown below. Recheck the decision after
-a conflict.
+For every `decide` request, send the active week's `versions` map. For
+decisions involving a completed activity, including `unlink`, add the
+original file path and version from `read` to the same map. For example,
+`"versions":{"weeks/2026-W51.md":"v1","weeks/2026-W52.md":"v2"}` checks a
+Friday plan and a Monday activity in different files. If the two reads
+disagree on a shared path or the save reports a conflict, discard the
+proposal, reread the entries and recheck the decision with the person.
 
 A `needs_decision` receipt means the activity was saved separately because
 the commitment was skipped or already has a substitute. To undo a skip,
@@ -136,12 +139,12 @@ that activity for that commitment authorizes `confirmed: true`.
 | Operation | Request | Example result |
 | --- | --- | --- |
 | `log` | `{"record_id":"0123456789abcdef0123456789abcdef","date":"2026-12-14","type":"indoor walk","minutes":10,"planned_id":"p-123","basis":"rain"}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"link","version":"v3"}` | `{"id":"p-456","version":"v4"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"unlink","confirmed":true,"version":"v4"}` | `{"id":"p-456","version":"v5"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
-| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"unskip","confirmed":true,"version":"v8"}` | `{"id":"p-012","version":"v9"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"link","versions":{"weeks/2026-W51.md":"v3"}}` | `{"id":"p-456","version":"v4"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-456","activity_id":"a-456","decision":"unlink","confirmed":true,"versions":{"weeks/2026-W51.md":"v4"}}` | `{"id":"p-456","version":"v5"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"decline","versions":{"weeks/2026-W51.md":"v5"}}` | `{"id":"p-789","version":"v6"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"versions":{"weeks/2026-W51.md":"v6"}}` | `{"id":"p-789","version":"v7"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"skip","versions":{"weeks/2026-W51.md":"v7"}}` | `{"id":"p-012","version":"v8"}` |
+| `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"unskip","confirmed":true,"versions":{"weeks/2026-W51.md":"v8"}}` | `{"id":"p-012","version":"v9"}` |
 | `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
 
 ## CSV imports

@@ -150,7 +150,7 @@ def test_dance_substitution(week45, record, call):
     dance = week45["dance"]
     version = call("read", path=PATH)["version"]
     call("decide", planned_id=week45["friday"], activity_id=dance,
-         decision="substitute", confirmed=True, version=version)
+         decision="substitute", confirmed=True, versions={PATH: version})
     before = call("outcomes", week=WEEK)
     assert before["counts"]["fulfilled"] == 2
     example = Path(__file__).resolve().parents[1] / "examples/week/dance.csv"

@@ -26,9 +26,9 @@ def test_week45_each_step(week45, record, call):
     pairing = dict(planned_id=week45["friday"], activity_id=week45["dance"])
     path = "weeks/2026-W51.md"
     version = call("read", path=path)["version"]
-    declined = call("decide", **pairing, decision="decline", version=version)
+    declined = call("decide", **pairing, decision="decline", versions={path: version})
     check(2)
-    call("decide", **pairing, decision="substitute", confirmed=True, version=declined["version"])
+    call("decide", **pairing, decision="substitute", confirmed=True, versions={path: declined["version"]})
     check(3)
 
     csv = dict(file="imports/dance.csv", source="watch")

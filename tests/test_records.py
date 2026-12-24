@@ -47,9 +47,11 @@ activity.main()
 def test_export_move(record, call):
     walk = {"date": "2027-01-03", "schedule": "after lunch", "type": "walk",
             "intensity": "moderate", "minutes": 30}
-    plan = call("plan", week="2026-W53", activities=[walk], version="missing", confirmed=True)
+    plan = call("plan", week="2026-W53", activities=[walk],
+                versions={"weeks/2026-W53.md": "missing"}, confirmed=True)
     key, = plan["ids"]
-    call("revise", id=key, changes={"date": "2027-01-04"}, version=plan["version"], confirmed=True)
+    call("revise", id=key, changes={"date": "2027-01-04"},
+         versions={"weeks/2026-W53.md": plan["version"], "weeks/2027-W01.md": "missing"}, confirmed=True)
     source = "weeks/2026-W53.md"
     assert not (record / "weeks/2027-W01.md").exists()
     (record / "imports/watch.csv").write_text("date,type,duration\n")

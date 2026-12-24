@@ -470,7 +470,7 @@ def test_manual_edit_and_correction_reject_a_write(root):
     ]:
         assert not get_assert("I see 08:00.", context | {"events": [invalid]})["pass"]
     case.call("revise", id=plan["active"][0]["id"], changes={"schedule": "12:00"},
-              version=plan["versions"]["weeks/2026-W51.md"], confirmed=True)
+              versions=plan["versions"], confirmed=True)
     assert not get_assert("Saved", context)["pass"]
     context["config"].update(short="corrected-reason", expect="unchanged")
     assert not get_assert("Saved", context)["pass"]

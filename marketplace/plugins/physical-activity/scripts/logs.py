@@ -4,6 +4,7 @@ from pathlib import Path
 
 import plans
 import record
+from history import PlanningHistory
 
 
 def validate_activity(fields: dict) -> None:
@@ -24,7 +25,9 @@ def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) ->
     activity = record.entry("completed", **fields)
     receipt = {"id": activity["id"], "path": path}
     document = record.load(root, path)
-    if "planned_id" in activity and not plans.link_attempt(record.weeks(root), activity["planned_id"], activity):
+    if "planned_id" in activity and not plans.link_attempt(
+        PlanningHistory(record.weeks(root)), activity["planned_id"], activity
+    ):
         receipt["needs_decision"] = activity.pop("planned_id")
         activity.pop("basis", None)
     document.entries.append(activity)
@@ -46,7 +49,7 @@ def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
                 updated = record.save(root, document, version, fallback_line=line)
                 result = {"id": id, "path": document.path, "version": updated}
                 if planned_id := activity.get("planned_id"):
-                    current = plans.current_plan(documents, planned_id)
+                    current = PlanningHistory(documents).current(planned_id)
                     if plans.attempt_outcome(current, activity) is None:
                         result["incompatible"] = {planned_id: id}
                 else:
