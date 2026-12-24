@@ -63,7 +63,8 @@ If `correct` or `outcomes` reports an `incompatible` pair, ask whether to
 remove the link or [reconfirm a substitution](../plan/SKILL.md). With
 explicit agreement to remove it, use `decide` with `unlink`, both IDs,
 `confirmed: true` and the full `versions` map as above. Keep the existing
-activity. Treat a substitution as a separate decision. An unreported duration alone leaves an attempt linked.
+activity. Treat a substitution as a separate decision. An unreported
+duration alone leaves an attempt linked and settles its daily follow-up.
 
 For a self-reflection about an activity, call `reflect` once with the person's
 own words, local date and saved `activity_id`. For a weekly self-reflection,

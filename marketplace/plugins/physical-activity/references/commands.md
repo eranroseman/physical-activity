@@ -131,6 +131,10 @@ substitutions whose approved details changed or are unavailable. These
 give no credit and leave reminders eligible. For a substitution, the
 person can also confirm the current details with a fresh `substitute`.
 
+An `unknown` outcome needs follow-up only without an entry in `links`.
+A linked attempt with unreported minutes is already answered. Partial
+attempts, accepted substitutions and skips also end daily reminders.
+
 Record a skip only on an explicit report. Check
 `outcomes.declined` before suggesting a substitution. Leave a declined pairing
 closed until the person reopens it. Only their explicit agreement to count

@@ -120,26 +120,34 @@ def test_pilot_rejects_an_unrequested_review(root, week45, tmp_path, call):
     assert not result["pass"] and "private answer" not in result["reason"]
 
 
-def test_pilot_preserves_the_confirmed_substitution_version(root, week45, tmp_path):
+def test_pilot_requires_approval_of_the_recorded_dance(root, week45, tmp_path, call):
     before = tmp_path / "before"
     shutil.copytree(root / "coaching", before / "coaching")
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[2]
-    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
-    path = root / "coaching/weeks/2026-W51.md"
-    heading = f"### Planned [{week45['friday']}]"
-    link = f"- activity_id: {week45['dance']}"
-    legacy = path.read_text().replace(heading, f"{heading}\n{link}")
-    path.write_text(legacy)
-    assert get_assert("Accepted", {"config": config})["pass"]
-    path.write_text(legacy.replace(link, f"{link}\n- activity_version: invalid"))
-    assert not get_assert("Accepted", {"config": config})["pass"]
-    versioned = legacy.replace(link, f"{link}\n- activity_version: {'a' * 64}")
-    path.write_text(versioned)
-    assert get_assert("Accepted", {"config": config})["pass"]
-    shutil.copyfile(path, before / path.relative_to(root))
-    for changed in [versioned.replace("a" * 64, "b" * 64), legacy]:
-        path.write_text(changed)
-        assert not get_assert("Still accepted", {"config": config})["pass"]
+    context = {"config": {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}}
+    name = "weeks/2026-W51.md"
+    path = root / "coaching" / name
+    pair = {"planned_id": week45["friday"], "activity_id": week45["dance"], "decision": "substitute", "confirmed": True}
+
+    # Optional details and capitalization follow the same approval rules as the plugin.
+    details = {"type": "Dance", "start": "18:00", "intensity": "Light"}
+    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"], fields=details)["version"]
+    version = call("decide", **pair, versions={name: version})["version"]
+    approved = path.read_text()
+    assert get_assert("Accepted", context)["pass"]
+    line, = [text for text in approved.splitlines(keepends=True) if text.startswith("- activity_version: ")]
+    for invalid in ("", "- activity_version: invalid\n", f"- activity_version: {'a' * 64}\n"):
+        path.write_text(approved.replace(line, invalid))
+        assert "substitution approval" in get_assert("Accepted", context)["reason"]
+    path.write_text(approved.replace("- intensity: Light", "- intensity: vigorous"))
+    assert "substitution approval" in get_assert("Accepted", context)["reason"]
+
+    path.write_text(approved)
+    shutil.copyfile(path, before / "coaching" / name)
+    assert get_assert("Still accepted", context)["pass"]
+    version = call("correct", id=week45["dance"], version=version, fields={"intensity": "vigorous"})["version"]
+    call("decide", **pair, versions={name: version})
+    assert "version changed" in get_assert("Still accepted", context)["reason"]
 
 
 def test_pilot_read_only_turn_rejects_week_edits(root, week45, tmp_path):

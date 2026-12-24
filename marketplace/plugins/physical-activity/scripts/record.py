@@ -123,21 +123,6 @@ def _version(data: bytes | None) -> str:
     return "missing" if data is None else sha256(data).hexdigest()
 
 
-def activity_version(activity: dict) -> str:
-    """Tie a substitution to the approved facts, independent of notes and imports."""
-    facts = {key: activity[key] for key in ("id", "date", "minutes", "type", "intensity", "start") if key in activity}
-    for key in ("type", "intensity"):
-        if key in facts:
-            facts[key] = facts[key].casefold()
-    if "start" in facts:
-        facts["start"] = time.fromisoformat(facts["start"]).isoformat()
-    return _version(json.dumps(facts, sort_keys=True).encode())
-
-
-def substitution_changed(planned, activity):
-    return planned.get("activity_version") != activity_version(activity)
-
-
 def import_key(origin: dict) -> tuple:
     return origin["source"], origin.get("source_id"), origin["fingerprint"], origin["occurrence"]
 

@@ -287,3 +287,21 @@ def test_link_and_unlink_check_original_files_after_both_dates_change(record, ca
         links = call("outcomes", week=destination)["links"]
         assert links == ({planned: walk["id"]} if decision == "link" else {})
     assert not (record / "weeks/2026-W52.md").exists()
+
+
+def test_unknown_attempt_and_changed_substitution(week45, call, root):
+    import adherence
+    import record as storage
+    from history import PlanningHistory
+    wed, fri = week45["wednesday"], week45["friday"]
+    call("correct", id=week45["walk"], version=call("read", path=PATH)["version"],
+         fields={"minutes": None})
+    agreed = call("decide", planned_id=fri, activity_id=week45["dance"], confirmed=True,
+                  decision="substitute", versions=call("week", week=WEEK)["versions"])
+    receipt = call("correct", id=week45["dance"], version=agreed["version"], fields={"minutes": 1})
+    assert receipt["incompatible"] == {fri: week45["dance"]}
+    history = PlanningHistory(storage.weeks(root))
+    walk, dance = [adherence.assess(history, key) for key in (wed, fri)]
+    assert walk.status == dance.status == "unknown"
+    assert (walk.activity_id, walk.incompatible, walk.needs_follow_up) == (week45["walk"], False, False)
+    assert (dance.activity_id, dance.incompatible, dance.needs_follow_up) == (week45["dance"], True, True)

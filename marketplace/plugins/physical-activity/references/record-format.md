@@ -110,7 +110,7 @@ different reported intensity counts as partial. Capitalization and missing
 intensity have no effect. A fallback uses its own condition, type and duration.
 
 Activity types ignore capitalization. A matching attempt with unknown
-minutes stays linked. A type that matches neither the activity nor its
+minutes stays linked and needs no daily reminder. A type that matches neither the activity nor its
 fallback appears in `outcomes.incompatible` and leaves the reminder eligible.
 Confirm removal with [the unlink command](commands.md#outcomes-and-decisions)
 to clear just `planned_id` and `basis` before linking another attempt.
@@ -124,9 +124,10 @@ The original planned entry holds these optional decisions.
   substitution. Accepting it removes that pairing from `declined`.
 * `activity_version` records a fingerprint of that activity's ID, date,
   type, minutes, intensity and start time. Changing notes or attaching
-  a CSV keeps the approval. If the fingerprint is missing on an older
-  link or the approved details change, the outcome stays unknown until
-  the person [confirms or removes the link](commands.md#outcomes-and-decisions).
+  a CSV keeps the approval. If the fingerprint is missing or no longer
+  matches, including after a manual edit, the outcome stays unknown and
+  the reminder eligible until the person
+  [confirms or removes the link](commands.md#outcomes-and-decisions).
 
 An attempt or substitution links one completed activity to one commitment.
 The completed activity retains its own date, type and minutes.

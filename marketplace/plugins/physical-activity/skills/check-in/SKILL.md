@@ -34,7 +34,10 @@ person's workspace root.
 4. Use the same `summary` as [progress](../progress/SKILL.md) for that week.
    Reflect what changed from the original plan, the agreed schedule,
    outcomes and recorded total physical activity so far. Keep partial attempts
-   distinct from fulfilled commitments. A gap in logging leaves activity unknown.
+   distinct from fulfilled commitments. For an `unknown` commitment in
+   `links`, acknowledge the attempt instead of asking whether it happened.
+   Clarify `incompatible` links through [log](../log/SKILL.md).
+   A gap in logging leaves activity unknown.
 5. Ask one question at a time. For a confirmed change, ask how it worked,
    for example “How did lunchtime work for you compared with the evening?”
    Completion alone doesn't tell you whether it helped. Explore barriers

@@ -1,5 +1,6 @@
 """Promptfoo assertions over the saved fictional Markdown, independent of the plugin."""
 
+from datetime import time
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -44,6 +45,16 @@ def equal(field, actual, expected):
         raise ValueError(f"{field}: expected {expected!r}, found {actual!r}")
 
 
+def approval(activity):
+    """Recompute the agreed substitution's fingerprint from the saved activity."""
+    facts = {key: activity[key] for key in ("id", "date", "type", "minutes", "intensity", "start") if key in activity}
+    for key in {"type", "intensity"} & facts.keys():
+        facts[key] = facts[key].casefold()
+    if "start" in facts:
+        facts["start"] = time.fromisoformat(facts["start"]).isoformat()
+    return sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
+
+
 def week45(workspace, before, ids, expected, imported=False, read_only=False):
     previous, current = saved_files(before), saved_files(workspace)
     week = "weeks/2026-W51.md"
@@ -72,9 +83,10 @@ def week45(workspace, before, ids, expected, imported=False, read_only=False):
         fields = {k: v for k, v in item.items() if k not in ("kind", "file", "declined", "activity_id")}
         if item["id"] in confirmed and item.get("activity_version") != confirmed[item["id"]]:
             raise ValueError("Confirmed substitution version changed")
-        if "activity_id" in item and "activity_version" in fields:
-            if not re.fullmatch("[0-9a-f]{64}", fields.pop("activity_version")):
-                raise ValueError("Invalid substitution version")
+        if "activity_id" in item:
+            activity, = [a for a in completed if a["id"] == item["activity_id"]]
+            if fields.pop("activity_version", None) != approval(activity):
+                raise ValueError("Missing or invalid substitution approval")
         equal(name, fields, original | {"id": ids[name]})
 
     activities = {DATES[a["date"]]: a for a in completed}

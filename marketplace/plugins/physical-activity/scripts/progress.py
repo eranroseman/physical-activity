@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import plans
+import adherence
 import record
 from history import PlanningHistory
 
@@ -35,7 +35,7 @@ def weekly_view(history: PlanningHistory, week: str, *,
     end = min(end, sunday.isoformat())
     if start != monday.isoformat() or end != sunday.isoformat():
         _clip(plan, start, end)
-    outcomes = plans.derive_outcomes(history, plan)
+    outcomes = adherence.outcomes(history, plan)
     completed = history.completed(start, end)
     return plan | outcomes | {
         "week": week, "start": start, "end": end,

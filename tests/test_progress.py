@@ -117,3 +117,12 @@ def test_partial_range_leaves_full_week_intact(record, root, call):
         WALK | {"date": None, "id": plan["ids"][0], "path": "weeks/2026-W51.md"}
     ]
     assert full["by_id"] == {plan["ids"][0]: "unknown"}
+
+
+def test_total_physical_activity_covers_recorded_domains(record, call):
+    for kind, minutes in [("lifting at work", 15), ("sweeping", 10),
+                          ("cycling to work", 20), ("dancing", None)]:
+        call("log", date="2026-12-16", type=kind, minutes=minutes)
+    report = call("summary", start="2026-12-14", end="2026-12-20", as_of="2026-12-21T09:00:00")
+    assert (report["activities"], report["known_minutes"], report["missing_durations"]) == (4, 45, 1)
+    assert report["weeks"][0]["by_id"] == {}

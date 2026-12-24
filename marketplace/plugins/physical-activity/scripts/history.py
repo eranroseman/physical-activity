@@ -27,8 +27,8 @@ class PlanningHistory:
         self._current = {}
         self._destinations = {}
         self._completed = {}
-        self.activities = {}
-        self.attempts = {}
+        self._activities = {}
+        self._supporting = {}
         self.reviewed = set()
         for document in documents:
             week = Path(document.path).stem
@@ -36,14 +36,17 @@ class PlanningHistory:
             for entry in document.entries:
                 if entry["kind"] == "planned":
                     self._plan(week, document, entry)
+                    if "activity_id" in entry:
+                        self._supporting[entry["id"]] = entry["activity_id"]
                 elif entry["kind"] == "completed":
                     activity = deepcopy(entry)
-                    self.activities[entry["id"]] = activity
+                    self._activities[entry["id"]] = activity
                     if "planned_id" in entry:
-                        self.attempts[entry["planned_id"]] = activity
+                        self._supporting[entry["planned_id"]] = entry["id"]
                     self._completed.setdefault(entry["date"], []).append(activity)
                 elif entry.get("complete"):
                     self.reviewed.add(week)
+        self._supported = {activity: planned for planned, activity in self._supporting.items()}
         self._days = sorted(self._completed)
         actual = {Path(record.week_path(day)).stem for day in self._days}
         self.weeks: tuple[str, ...] = tuple(sorted(self._views.keys() | actual))
@@ -95,6 +98,13 @@ class PlanningHistory:
 
     def destination(self, planned_id: str) -> str:
         return self._destinations[planned_id]
+
+    def supported_by(self, activity_id: str) -> str | None:
+        """Return the commitment linked to an activity by attempt or substitution."""
+        return self._supported.get(activity_id)
+
+    def supporting(self, planned_id: str) -> dict | None:
+        return deepcopy(self._activities.get(self._supporting.get(planned_id)))
 
     def completed(self, start: str, end: str) -> list[dict]:
         days = self._days[bisect_left(self._days, start):bisect_right(self._days, end)]

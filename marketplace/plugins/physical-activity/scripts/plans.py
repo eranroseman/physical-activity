@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 
+import adherence
 import record
 from history import PlanningHistory, validate_week_path
 
@@ -84,17 +85,6 @@ def _find(documents, kind, key):
     raise ValueError
 
 
-def link_attempt(history, planned_id, activity) -> bool:
-    """A different activity requires a confirmed substitution."""
-    current = history.current(planned_id)
-    if current.get("skipped") or "activity_id" in current:
-        return False
-    if attempt_outcome(current, activity) is None or activity["id"] in current.get("declined", []):
-        raise ValueError
-    activity.update(planned_id=planned_id, basis=activity.get("basis", "attempt"))
-    return True
-
-
 @record.write
 def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, str],
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
@@ -133,7 +123,7 @@ def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, st
         if decision == "link":
             if basis is not None:
                 activity["basis"] = basis
-            link_attempt(history, planned_id, activity)
+            adherence.link_attempt(history, planned_id, activity)
             document = source
         elif decision == "decline":
             declined = planned.setdefault("declined", [])
@@ -143,68 +133,13 @@ def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, st
             if activity_id in planned.get("declined", []):
                 planned["declined"].remove(activity_id)
             planned["activity_id"] = activity_id
-            planned["activity_version"] = record.activity_version(activity)
+            planned["activity_version"] = adherence.activity_version(activity)
     else:
         raise ValueError
     saved = _save_proposal(root, document, versions, weeks, activity_path)
     return {"id": planned_id, "version": saved}
 
 
-def attempt_outcome(plan, activity) -> str | None:
-    """None marks an incompatible link. An untimed attempt is still an attempt."""
-    kind = activity["type"].casefold()
-    ordinary = kind == plan["type"].casefold()
-    fallback = plan.get("fallback")
-    alternative = fallback and kind == fallback["type"].casefold()
-    if not ordinary and not alternative:
-        return None
-    if activity["minutes"] is None:
-        return "unknown"
-    if alternative and activity.get("basis") == fallback["condition"]:
-        required = fallback["minutes"]
-    elif ordinary:
-        if "intensity" in activity and activity["intensity"].casefold() != plan["intensity"].casefold():
-            return "partial"
-        required = plan["minutes"]
-    else:
-        return "partial"
-    return "fulfilled" if activity["minutes"] >= required else "partial"
-
-
-def derive_outcomes(history: PlanningHistory, plan: dict) -> dict:
-    attempts = history.attempts
-    counts = {"fulfilled": 0, "partial": 0, "skipped": 0, "unknown": 0}
-    by_id, links, incompatible, declined = {}, {}, {}, []
-    for current in plan["active"]:
-        key = current["id"]
-        original = history.current(key)
-        for activity in original.get("declined", []):
-            declined.append({"planned_id": key, "activity_id": activity})
-        if "activity_id" in original:
-            activity = history.activities[original["activity_id"]]
-            if record.substitution_changed(original, activity):
-                incompatible[key] = activity["id"]
-                status = "unknown"
-            else:
-                links[key] = activity["id"]
-                status = "fulfilled"
-        elif key in attempts:
-            status = attempt_outcome(current, attempts[key])
-            if status is None:
-                incompatible[key] = attempts[key]["id"]
-                status = "unknown"
-            else:
-                links[key] = attempts[key]["id"]
-        else:
-            status = "skipped" if original.get("skipped") else "unknown"
-        counts[status] += 1
-        by_id[key] = status
-    moved = {change["id"] for change in plan["changes"] if "date" in change or "schedule" in change}
-    rescheduled = [item["id"] for item in plan["original"] if item["id"] in moved]
-    return {"by_id": by_id, "counts": counts, "links": links, "incompatible": incompatible,
-            "declined": declined, "rescheduled": rescheduled}
-
-
 def outcomes(root: Path, *, week: str) -> dict:
     history = PlanningHistory(record.weeks(root))
-    return derive_outcomes(history, history.view(week))
+    return adherence.outcomes(history, history.view(week))

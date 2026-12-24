@@ -225,6 +225,33 @@ def test_incompatible_attempt_keeps_reminder_due_and_preserves_activity(record, 
     assert (entry["id"], entry["type"], entry["planned_id"]) == (done["id"], "cycling", walk)
 
 
+@pytest.mark.parametrize("report", ["partial", "untimed", "substitute", "skip"])
+def test_settled_outcome_suppresses_daily_follow_up_until_it_changes(record, call, report):
+    path = "weeks/2026-W51.md"
+    call("update", section="preferences", version="missing", fields={"daily_reminders": True})
+    plan = call("plan", week="2026-W51", activities=[WALK], confirmed=True, versions={path: "missing"})
+    walk, = plan["ids"]
+    if report == "skip":
+        call("decide", planned_id=walk, decision="skip", versions={path: plan["version"]})
+    elif report == "substitute":
+        done = call("log", date=WALK["date"], type="dance", minutes=25)
+        daily, = call("due", now=WEDNESDAY)["invitations"]
+        assert daily["planned_id"] == walk
+        call("decide", planned_id=walk, activity_id=done["id"], decision="substitute",
+             versions={path: done["version"]}, confirmed=True)
+    else:
+        done = call("log", date=WALK["date"], type="walk", planned_id=walk,
+                    minutes=10 if report == "partial" else None)
+    assert call("due", now=WEDNESDAY)["invitations"] == []
+    version = call("read", path=path)["version"]
+    if report == "skip":
+        call("decide", planned_id=walk, decision="unskip", versions={path: version}, confirmed=True)
+    else:
+        call("correct", id=done["id"], version=version, fields={"type": "cycling"})
+    daily, = call("due", now=WEDNESDAY)["invitations"]
+    assert daily["planned_id"] == walk
+
+
 def test_sunday_review(record, call):
     assert call("due", now="2026-12-20T17:59:00-06:00")["invitations"] == []
     assert len(call("due", now="2026-12-20T18:00:00-06:00")["invitations"]) == 1

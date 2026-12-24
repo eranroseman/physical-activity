@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from itertools import chain
 from pathlib import Path
 
-import plans
+import adherence
 import record
 from history import PlanningHistory
 
@@ -46,13 +46,11 @@ def _daily(history, settings, invitations, now, planned_id, scheduled_for):
         if key.startswith("daily/") and until and _ready(key, invitations, now):
             dates.add(key.split("/")[1][:10])
     for week in sorted({Path(record.week_path(day)).stem for day in dates}):
-        view = history.view(week)
-        outcomes = plans.derive_outcomes(history, view)
-        for item in view["active"]:
+        for item in history.view(week)["active"]:
             activity = item["id"]
             if item["date"] not in dates:
                 continue
-            if activity in outcomes["links"] or outcomes["by_id"][activity] == "skipped":
+            if not adherence.assess(history, activity).needs_follow_up:
                 continue
             schedule = record.clock_time(item["schedule"])
             if schedule is None:

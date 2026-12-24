@@ -32,6 +32,8 @@ minutes with a shared scale and exact values.
   Count a move only in its destination week and show the reschedule at its
   origin. List `undated` commitments separately in a partial week. An
   applicable fallback or accepted substitution can fulfill a commitment.
+  An `unknown` commitment in `links` was attempted without a reported
+  duration. One in `incompatible` needs its link clarified.
   Respect declined pairs across conversations.
 - **Consistency** describes patterns in active days, duration and adherence.
   For four or twelve weeks, show `active_weeks` and `returns` after gaps

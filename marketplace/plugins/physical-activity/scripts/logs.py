@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import plans
+import adherence
 import record
 from history import PlanningHistory
 
@@ -25,7 +25,7 @@ def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) ->
     activity = record.entry("completed", **fields)
     receipt = {"id": activity["id"], "path": path}
     document = record.load(root, path)
-    if "planned_id" in activity and not plans.link_attempt(
+    if "planned_id" in activity and not adherence.link_attempt(
         PlanningHistory(record.weeks(root)), activity["planned_id"], activity
     ):
         receipt["needs_decision"] = activity.pop("planned_id")
@@ -48,14 +48,9 @@ def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
                 line = lines.get(next(iter(fields)), lines["id"])
                 updated = record.save(root, document, version, fallback_line=line)
                 result = {"id": id, "path": document.path, "version": updated}
-                if planned_id := activity.get("planned_id"):
-                    current = PlanningHistory(documents).current(planned_id)
-                    if plans.attempt_outcome(current, activity) is None:
-                        result["incompatible"] = {planned_id: id}
-                else:
-                    for doc in documents:
-                        for item in doc.entries:
-                            if item.get("activity_id") == id and record.substitution_changed(item, activity):
-                                result["incompatible"] = {item["id"]: id}
+                history = PlanningHistory(documents)
+                planned_id = history.supported_by(id)
+                if planned_id is not None and adherence.assess(history, planned_id).incompatible:
+                    result["incompatible"] = {planned_id: id}
                 return result
     return {"error": "not_found"}
