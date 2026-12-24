@@ -1,12 +1,35 @@
-venv
-sources
+# Python: virtualenvs, bytecode, and packaging/build output
 .venv/
+venv/
 __pycache__/
 *.py[cod]
-.pytest_cache/
+*.egg-info/
 build/
 dist/
-*.egg-info/
 
+# Test caches
+.pytest_cache/
+
+# Node: installed dependencies for the promptfoo eval suite
 /evals/node_modules/
+
+# Generated eval run output
 /evals/results/
+
+# Agent workspaces: SDD reports are never committed (see AGENTS.md)
+.superpowers/
+
+# Reference material: third-party PDFs and links kept local, not versioned
+sources/
+
+# Local secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
