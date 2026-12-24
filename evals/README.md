@@ -34,8 +34,10 @@ December 20, 2026 at 6 PM. The runner supplies this clock in the conversation
 instructions and checks script timestamps. Each route uses a named skill
 from the installed copy. Turn 3 starts a new thread on the same files. The
 runner checks each resumed thread ID. The disposable command wrapper records
-calls outside the workspace. After the turn 8 receipt, it fails the next
-summary once. Turn 10 checks the retry and catches any extra log call.
+calls outside the workspace. Turn 8 checks the untimed walk's receipt against
+the saved entry and file version. Turn 9 fails the next summary once and
+checks its dates and clock even if the coach immediately retries. Turn 10
+checks the retry and catches any extra log call.
 
 ## Inspect the evidence
 
@@ -48,9 +50,13 @@ and workspace are removed when the runner exits.
 
 The [Python assertion](https://www.promptfoo.dev/docs/configuration/expected-outputs/python/)
 checks Markdown against the [independent expectations](../examples/week/expected.json).
+After each live turn it also checks that Git ignores `coaching/` and tracks
+none of its files. The pilot preserves the weekly review throughout and
+compares every file byte for byte when a step repeats.
 The first successful snapshot is checked again with an intentionally wrong
-count. A nonzero exit indicates a failure or incomplete run. Missing provider
-evidence leaves the affected check untested.
+count. That offline check uses the saved files alone. A nonzero exit indicates
+a failure or incomplete run. Missing provider evidence leaves the affected
+check untested.
 
 Review the actual replies and tool activity against the
 [release rubric](../docs/evals.md#recommended-release-checks). Saved links

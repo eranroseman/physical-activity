@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 
@@ -6,6 +8,149 @@ SUNDAY = "2026-12-20T18:00:00-06:00"
 MONDAY = "2026-12-21T18:00:00-06:00"
 TUESDAY = "2026-12-22T09:00:00-06:00"
 WALK = {"date": "2026-12-16", "type": "walk", "intensity": "moderate", "minutes": 30, "schedule": "18:00"}
+
+
+def test_single_digit_hour_takes_precedence_over_default(record, call):
+    call("update", section="preferences", fields={"daily_reminders": True, "reminder_time": "17:00"},
+         version="missing")
+    plan = call("plan", week="2026-W51", activities=[WALK | {"schedule": "9:00"}],
+                confirmed=True, version="missing")
+    assert call("due", now="2026-12-16T08:59:59-06:00")["invitations"] == []
+    due = call("due", now="2026-12-16T09:00:00-06:00")
+    assert [item["planned_id"] for item in due["invitations"]] == plan["ids"]
+
+
+def test_single_digit_hour_in_reminder_preferences(record, call):
+    settings = {"daily_reminders": True, "check_in_day": 3, "check_in_time": "8:15", "reminder_time": "8:15"}
+    call("update", section="preferences", fields=settings, version="missing")
+    call("plan", week="2026-W51", activities=[WALK | {"schedule": "after breakfast"}],
+         confirmed=True, version="missing")
+    assert call("due", now="2026-12-16T08:14:59-06:00")["invitations"] == []
+    due = call("due", now="2026-12-16T08:15:00-06:00")
+    assert [item["kind"] for item in due["invitations"]] == ["review", "daily"]
+
+
+def test_bad_clock_is_not_a_prose_schedule(record, call):
+    result = call("plan", week="2026-W51", activities=[WALK | {"schedule": "9:60"}],
+                  confirmed=True, version="missing")
+    assert result == {"error": "invalid_input"}
+    assert not list((record / "weeks").iterdir())
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_opt_out_cancels_postponed_daily_reminders_but_keeps_reviews(record, call, legacy):
+    call("update", section="preferences", fields={"daily_reminders": True, "check_in_day": 3}, version="missing")
+    call("plan", week="2026-W51", activities=[WALK], confirmed=True, version="missing")
+    due = call("due", now=WEDNESDAY)
+    review, daily = due["invitations"]
+    call("acknowledge", ids=[review["id"], daily["id"]], version=due["version"], until=TUESDAY)
+    if legacy:
+        # Earlier versions disabled delivery but kept pending postponements.
+        path = record / "preferences.md"
+        path.write_text(path.read_text().replace("daily_reminders: true", "daily_reminders: false"))
+        off = call("read", path="preferences.md")
+    else:
+        settings = call("read", path="preferences.md")
+        off = call("update", section="preferences", fields={"daily_reminders": False}, version=settings["version"])
+    assert call("due", now=TUESDAY)["invitations"] == [review]
+    call("update", section="preferences", fields={"daily_reminders": True}, version=off["version"])
+    later = call("due", now="2027-08-16T18:00:00-05:00")
+    assert review in later["invitations"]
+    assert all(item["kind"] == "review" for item in later["invitations"])
+
+
+@pytest.mark.parametrize("source", ["corrected", "incoming"])
+def test_missed_review_uses_the_effective_week_even_with_no_local_file(record, call, source):
+    if source == "corrected":
+        monday = call("log", date="2026-12-21", type="walk", minutes=30)
+        assert call("due", now=MONDAY)["invitations"] == []
+        call("correct", id=monday["id"], fields={"date": "2026-12-20"}, version=monday["version"])
+    else:
+        plan = call("plan", week="2026-W52", activities=[WALK | {"date": "2026-12-21"}],
+                    confirmed=True, version="missing")
+        assert call("due", now=MONDAY)["invitations"] == []
+        call("revise", id=plan["ids"][0], changes={"date": "2026-12-20"}, version=plan["version"], confirmed=True)
+    assert not (record / "weeks/2026-W51.md").exists()
+    assert call("due", now=MONDAY)["invitations"] == [
+        {"kind": "review", "week": "2026-W51", "id": "review/2026-W51"}
+    ]
+
+
+def test_reservation_requires_an_expiry(record, call):
+    call("update", section="preferences", fields={"daily_reminders": True}, version="missing")
+    path = record / "preferences.md"
+    path.write_text(path.read_text() + '- reservations: {"review/2026-W51":null}\n')
+    assert call("read", path="preferences.md") == {"error": "invalid_record", "path": "preferences.md", "line": 3}
+
+
+def test_reservations_cannot_be_set_by_preference_updates(record, call):
+    result = call("update", section="preferences", fields={"reservations": {"review/2026-W51": TUESDAY}},
+                  version="missing")
+    assert result == {"error": "invalid_input"}
+    assert not (record / "preferences.md").exists()
+
+
+def test_competing_scheduled_checks_reserve_one_combined_invitation(record, call):
+    call("update", section="preferences", fields={"daily_reminders": True, "check_in_day": 3}, version="missing")
+    walk, = call("plan", week="2026-W51", activities=[WALK], confirmed=True, version="missing")["ids"]
+    queued = {"planned_id": walk, "scheduled_for": WEDNESDAY}
+    preview = call("due", now=WEDNESDAY)
+    assert call("due", now=WEDNESDAY, **queued) == preview
+    assert [item["kind"] for item in preview["invitations"]] == ["review", "daily"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(call, "reserve", now=WEDNESDAY, **fields) for fields in ({}, queued)]
+    results = [job.result() for job in jobs]
+    assert all("invitations" in result for result in results)
+    assert [result["invitations"] for result in results if result["invitations"]] == [preview["invitations"]]
+    assert call("due", now=WEDNESDAY)["invitations"] == []
+    delivery, = [result for result in results if result["invitations"]]
+    ids = [item["id"] for item in delivery["invitations"]]
+    call("log", date=WALK["date"], type="walk", minutes=30, planned_id=walk)
+    assert "version" in call("acknowledge", ids=ids, version=delivery["version"])
+    assert call("due", now="2026-12-16T19:00:00-06:00")["invitations"] == []
+
+
+def test_abandoned_delivery_can_retry_then_be_postponed(record, call):
+    assert call("reserve", now=WEDNESDAY).get("invitations") == []
+    assert not (record / "preferences.md").exists()
+    first = call("reserve", now=SUNDAY)
+    review, = first["invitations"]
+    assert call("reserve", now="2026-12-20T18:09:59-06:00")["invitations"] == []
+    retry = call("reserve", now="2026-12-20T18:10:00-06:00")
+    assert retry["invitations"] == [review]
+    ids = [review["id"]]
+    assert call("acknowledge", ids=ids, version=first["version"])["error"] == "conflict"
+    sent = call("acknowledge", ids=ids, version=retry["version"])
+    assert "version" in call("acknowledge", ids=ids, version=sent["version"], until=TUESDAY)
+    assert call("due", now=MONDAY)["invitations"] == []
+    assert call("reserve", now=TUESDAY)["invitations"] == [review]
+
+
+def test_earlier_delivery_can_be_acknowledged_while_next_one_is_reserved(record, call):
+    call("update", section="preferences", fields={"daily_reminders": True, "check_in_day": 3}, version="missing")
+    call("plan", week="2026-W51", activities=[WALK | {"schedule": "18:05"}], confirmed=True, version="missing")
+    first = call("reserve", now=WEDNESDAY)
+    second = call("reserve", now="2026-12-16T18:05:00-06:00")
+    review, = first["invitations"]
+    daily, = second["invitations"]
+    assert "error" in call("acknowledge", ids=[daily["id"]], version=first["version"])
+    assert "version" in call("acknowledge", ids=[review["id"]], version=first["version"])
+    assert "version" in call("acknowledge", ids=[daily["id"]], version=second["version"], until=TUESDAY)
+    assert call("due", now="2026-12-16T19:00:00-06:00")["invitations"] == []
+    assert call("due", now=TUESDAY)["invitations"] == [daily]
+
+
+def test_opt_out_keeps_review_reservation_only(record, call):
+    call("update", section="preferences", fields={"daily_reminders": True, "check_in_day": 3}, version="missing")
+    call("plan", week="2026-W51", activities=[WALK], confirmed=True, version="missing")
+    reserved = call("reserve", now=WEDNESDAY)
+    assert "invitations" in reserved
+    review, daily = reserved["invitations"]
+    settings = call("read", path="preferences.md")
+    off = call("update", section="preferences", fields={"daily_reminders": False}, version=settings["version"])
+    call("update", section="preferences", fields={"daily_reminders": True}, version=off["version"])
+    assert call("due", now=WEDNESDAY)["invitations"] == [daily]
+    assert call("due", now="2026-12-16T18:10:00-06:00")["invitations"] == [review, daily]
 
 
 @pytest.mark.parametrize("change", ["complete", "move", "disable", "unchanged"])

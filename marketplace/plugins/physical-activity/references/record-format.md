@@ -23,7 +23,10 @@ walk its own identifier even if both walks have the same details. The date,
 type and minutes are required. Use `unknown` for an unreported duration.
 Start time, intensity and notes are optional. Times are local.
 
-The script reads named bullets immediately below the entry heading. A blank
+The script reads named bullets immediately below the entry heading. Keep
+the identifier in brackets. Entry names such as `### Completed` are
+reserved. A damaged identifier stops the read and reports the line.
+Spaces at the end of a heading are harmless. A blank
 line or a new heading ends the field list. Write free notes there in any
 Markdown you like. A field uses one physical line. For a multiline value,
 use a double-quoted JSON string with `\n` for each line break.
@@ -50,7 +53,8 @@ on its own.
 * `goals.md` holds the agreed activity goal as `goal` text.
 * `preferences.md` supports `activities` text, `check_in_day` (Monday 1
   through Sunday 7), `check_in_time`, `daily_reminders` (`true` or `false`)
-  and `reminder_time`. Times are local, such as `18:00`. The default weekly
+  and `reminder_time`. Local schedules accept both `9:00` and `09:00`.
+  Use two hour digits for a completed activity's `start`. The default weekly
   check-in is Sunday at 18:00. Daily reminders start disabled.
 
 ## Reflections
@@ -112,6 +116,11 @@ The original planned entry holds these optional decisions.
   declined to count as substitutions for this commitment.
 * `activity_id` identifies the one existing completed activity accepted as a
   substitution. Accepting it removes that pairing from `declined`.
+* `activity_version` records a fingerprint of that activity's ID, date,
+  type, minutes, intensity and start time. Changing notes or attaching
+  a CSV keeps the approval. If the fingerprint is missing on an older
+  link or the approved details change, the outcome stays unknown until
+  the person [confirms or removes the link](commands.md#outcomes-and-decisions).
 
 An attempt or substitution links one completed activity to one commitment.
 The completed activity retains its own date, type and minutes.
@@ -135,7 +144,9 @@ Daily reminders apply to dated activities with a specific local time.
 For a schedule such as “after lunch”, the script uses `reminder_time` if
 the person chose one. In `preferences.md`, `invitations` maps each invitation
 ID to `null` for delivery or a local date and time with UTC offset for a
-postponement. Each invitation has its own status.
+postponement. The script stores a ten-minute expiration for each pending
+delivery in `reservations`. Turning off daily reminders clears their
+postponements and reservations. Weekly invitations keep their own status.
 
 A week can have one review. The `answers` object holds confirmed answers by
 topic. The `complete` flag records whether the person finished the check-in.

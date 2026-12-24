@@ -1,6 +1,9 @@
 """Manage the local coaching workspace."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -11,6 +14,8 @@ DIRECTORIES = ("coaching", "coaching/weeks", "coaching/reflections", "coaching/i
 RECORDS = ("profile.md", "goals.md", "preferences.md")
 WEEK = re.compile(r"weeks/([0-9]{4})-W([0-9]{2})\.md")
 RULE = b"/coaching/"
+PENDING = {"prefix": ".physical-activity-pending-", "suffix": ".tmp", "delete": False}
+_locked_root = ContextVar("locked_root", default=None)
 
 
 class UnsafeWorkspace(Exception):
@@ -120,6 +125,28 @@ def _protected(root: Path, *, install: bool = False) -> bool:
 def ensure_protected(root: Path) -> None:
     if not _protected(root):
         raise UnsafeWorkspace
+
+
+@contextmanager
+def locked(root: Path):
+    """Serialize saves, inventory changes and batches on the workspace directory."""
+    owner = (os.getpid(), root.resolve())
+    if _locked_root.get() == owner:
+        # Batch writes already hold the lock. Recheck protection before each save.
+        ensure_protected(root)
+        yield managed_path(root, "")
+        return
+    lock = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        ensure_protected(root)
+        token = _locked_root.set(owner)
+        try:
+            yield managed_path(root, "")
+        finally:
+            _locked_root.reset(token)
+    finally:
+        os.close(lock)
 
 
 def week_paths(directory: Path):

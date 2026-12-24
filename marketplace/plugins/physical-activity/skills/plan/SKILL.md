@@ -15,6 +15,7 @@ the existing entry when discussing an activity already logged.
    before the first save. Require `protected: true` from `setup`. Use `read`
    for relevant goals, preferences and constraints. For commitments, use
    `week` for the local ISO week. Start from `active`, including incoming moves.
+   Before proposing a move to another week, read that week too.
 2. Show one proposal grounded in the person's reason. Include FITT, schedule
    and fallback for the affected activities. Keep the exact proposal and
    its versions in this conversation. Ask for agreement. Drop the proposal on
@@ -25,8 +26,9 @@ the existing entry when discussing an activity already logged.
      the entire `versions` map from `week`. Count incoming moves in the
      proposal and keep their existing entries. For flexible days use `date: null`.
    - **Existing commitment.** Call `revise` with its ID, only the agreed
-     changes and the version at its original `path`. A Sunday move to Monday
-     is one revision. Check both weeks with `week` to see the outgoing move
+     changes and the combined `versions` maps for the current and destination
+     weeks. A Sunday move to Monday is one revision. Check both weeks with
+     `week` to see the outgoing move
      and the same ID active in the new week.
    - **Activity goal.** Agree separately. Call `update` on `goals` using
      the version from `read` of `goals.md`. Leave the weekly plan intact.
@@ -39,8 +41,12 @@ the existing entry when discussing an activity already logged.
 Check `outcomes` for existing links and declined pairs before suggesting a
 substitution. [Clarify incompatible attempts](../log/SKILL.md) first.
 Respect a refusal until the person explicitly reopens it.
-Use `read` to identify the existing completed activity. With both IDs and
-the version at the planned entry's original `path`, call `decide` with `decline` for
+Use `read` to identify the existing completed activity. Include its file
+version with the active week's `versions`. With both IDs, call `decide` with `decline` for
 “keep it separate” or `substitute` and `confirmed: true` for explicit acceptance.
 Report the decision after success. Never log the activity again. Use `skip`
 only when the person explicitly reports skipping that commitment.
+With explicit agreement, undo a skip with `unskip` or remove a substitution
+with `unlink` and both IDs. Include `confirmed: true` in either case.
+If approved details changed or are missing, ask whether the current
+activity still counts. Fresh agreement allows `substitute` for that same pair.

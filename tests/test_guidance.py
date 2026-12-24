@@ -31,7 +31,10 @@ def test_scheduled_check_example(record, call):
     review, = due["invitations"]
     assert review["kind"] == "review" and review["week"] == "2026-W51"
     assert not (record / "preferences.md").exists()
-    assert "version" in call("acknowledge", ids=[review["id"]], version=due["version"])
+    reserved = call("reserve", **request)
+    assert reserved["invitations"] == [review]
+    assert call("reserve", **request)["invitations"] == []
+    assert "version" in call("acknowledge", ids=[review["id"]], version=reserved["version"])
     assert call("due", **request)["invitations"] == []
 
 
@@ -62,7 +65,9 @@ def test_record_command_examples(call):
 
     before = run("week")
     plan = run("plan", versions=before["versions"])
-    run("revise", id=plan["ids"][0], version=plan["version"])
+    versions = run("week")["versions"] | call("week", week="2027-W01")["versions"]
+    assert examples["revise"][0]["versions"].keys() == versions.keys()
+    run("revise", id=plan["ids"][0], versions=versions)
     assert run("week")["outgoing"][0]["id"] == plan["ids"][0]
 
     # The decision examples refer to four commitments in the logged week.
@@ -88,5 +93,9 @@ def test_record_command_examples(call):
         indoor: "fulfilled", match: "partial", swap: "fulfilled", skip: "skipped",
     }
     unlink = decisions["unlink"] | {"planned_id": match, "activity_id": receipt["id"], "version": version}
-    assert call("decide", **unlink)["id"] == match
+    unlinked = call("decide", **unlink)
+    assert unlinked["id"] == match
     assert match not in run("outcomes")["links"]
+    undo = decisions["unskip"] | {"planned_id": skip, "version": unlinked["version"]}
+    assert call("decide", **undo)["id"] == skip
+    assert run("outcomes")["by_id"][skip] == "unknown"

@@ -80,11 +80,13 @@ log again. Two separate walks can have identical details.
 A saved preference alone schedules nothing. For notifications, use Scheduled
 in the Codex desktop app with the **original local project** and the
 [reminder prompt](marketplace/plugins/physical-activity/references/reminders.md#schedule-the-check).
-Set checks for the agreed times, verify them in the scheduler and update
+Set one check per distinct time, verify the checks in the scheduler and update
 or remove them when plans or preferences change. Leave the app running
 with the project accessible and writable. A fresh Git worktree omits the
 record. Without scheduling, the coach can offer a missed check-in during
-a suitable conversation.
+a suitable conversation. The delivery check reserves each invitation for
+ten minutes so overlapping runs can share one message. An interruption
+after sending but before acknowledgement can cause a repeat after expiry.
 
 ## Manage your record
 
@@ -111,7 +113,10 @@ any copies you keep elsewhere.
 **Delete.** Ask the coach to preview deletion. Check the exact paths before
 confirming. The preview includes record Markdown, generated ZIPs and all
 CSVs or files with an activity CSV header under `imports/`, even before
-import. Unrelated files and Git exclusion remain. Deletion cannot remove
+import. It also covers `.physical-activity-pending-*.tmp` from interrupted
+saves and exports. Older versions used generic temporary names. Check
+those files manually because they can also belong to other programs.
+Unrelated files and Git exclusion remain. Deletion cannot remove
 external copies, backups, Git history, conversations, provider records
 or scheduled tasks. Manage scheduled checks separately.
 

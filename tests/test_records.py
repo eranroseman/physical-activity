@@ -1,8 +1,44 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 from zipfile import ZipFile
 
 import pytest
+
+
+@pytest.mark.parametrize("operation", ["correct", "export"])
+def test_abandoned_private_copies_are_in_confirmed_deletion(root, record, call, operation):
+    saved = call("log", date="2026-12-16", type="walk", minutes=20, notes="By the river")
+    scripts = Path(__file__).resolve().parents[1] / "marketplace/plugins/physical-activity/scripts"
+    fields = {} if operation == "export" else {
+        "id": saved["id"], "version": saved["version"], "fields": {"minutes": 25},
+    }
+    # Terminate just before replacement, without running the writer's cleanup.
+    interrupted = subprocess.run([sys.executable, "-B", "-c", """
+import os, sys
+sys.path.insert(0, sys.argv.pop(1))
+import activity
+os.replace = lambda *_: os._exit(61)
+activity.main()
+""", scripts, operation], input=json.dumps(fields), text=True, cwd=root)
+    assert interrupted.returncode == 61
+    abandoned, = [p for p in record.rglob("*") if p.is_file() and p != record / saved["path"]]
+    if operation == "export":
+        with ZipFile(abandoned) as z:
+            assert b"By the river" in z.read(saved["path"])
+    else:
+        assert b"By the river" in abandoned.read_bytes()
+    unrelated = abandoned.with_name("tmp12345678")
+    unrelated.write_text("Keep")
+    other = abandoned.with_name(".physical-activity-pending-notebook")
+    other.write_text("Free notes")
+    preview = call("deletion_preview")
+    assert set(preview["paths"]) == {saved["path"], str(abandoned.relative_to(record))}
+    assert call("delete_record", version=preview["version"], confirmed=True)["remaining"] == []
+    assert not abandoned.exists()
+    assert unrelated.read_text() == "Keep"
+    assert other.read_text() == "Free notes"
 
 
 def test_export_move(record, call):

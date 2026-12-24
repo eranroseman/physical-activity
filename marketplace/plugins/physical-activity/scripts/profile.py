@@ -10,7 +10,7 @@ def update(root: Path, *, section: str, fields: dict, version: str, confirmed: b
     path = f"{section}.md"
     if path not in workspace.RECORDS or not isinstance(fields, dict) or not fields:
         raise ValueError
-    if fields.keys() - record.FIELDS[section] or "invitations" in fields:
+    if fields.keys() - record.FIELDS[section] or fields.keys() & {"invitations", "reservations"}:
         raise ValueError
     if not isinstance(version, str) or type(confirmed) is not bool:
         raise ValueError
@@ -19,7 +19,15 @@ def update(root: Path, *, section: str, fields: dict, version: str, confirmed: b
     document = record.load(root, path)
     if not document.entries:
         document.entries.append(record.entry(section))
-    document.entries[0].update(fields)
+    settings = document.entries[0]
+    # Older records may still hold postponements from before the opt-out.
+    if "daily_reminders" in fields and (not fields["daily_reminders"] or not settings.get("daily_reminders")):
+        for field in ("invitations", "reservations"):
+            history = settings.get(field, {})
+            for key in list(history):
+                if key.startswith("daily/") and history[key] is not None:
+                    del history[key]
+    settings.update(fields)
     saved = record.save(root, document, version)
     return {"path": path, "version": saved, "fields": fields}
 

@@ -99,6 +99,25 @@ def test_invalid_contributor_does_not_echo_input(record, call):
     assert result == {"error": "invalid_input"}
 
 
+@pytest.mark.parametrize("incoming", [True, False])
+def test_revise_rechecks_target_week_including_new_contributors(record, call, incoming):
+    plan = call("plan", week="2026-W51", activities=[WALK], version="missing", confirmed=True)
+    move = {"id": plan["ids"][0], "changes": {"date": "2026-12-21"}, "confirmed": True}
+    source = call("week", week="2026-W51")["versions"]
+    before = source | call("week", week="2026-W52")["versions"]
+    if incoming:
+        other = call("plan", week="2026-W50", activities=[WALK], version="missing", confirmed=True)
+        call("revise", id=other["ids"][0], changes=move["changes"], version=other["version"], confirmed=True)
+    else:
+        call("plan", week="2026-W52", activities=[WALK | move["changes"]], version="missing", confirmed=True)
+    assert call("revise", **move, version=plan["version"])["error"] == "conflict"
+    assert call("revise", **move, versions=before)["error"] == "conflict"
+    assert call("week", week="2026-W51")["changes"] == []
+    fresh = source | call("week", week="2026-W52")["versions"]
+    assert call("revise", **move, versions=fresh)["id"] == move["id"]
+    assert len(call("week", week="2026-W52")["active"]) == 2
+
+
 def test_incoming_move_during_first_plan_save(root, record, call, monkeypatch):
     import plans
     import record as storage

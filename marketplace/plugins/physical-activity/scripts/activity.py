@@ -32,6 +32,7 @@ OPERATIONS = {
     "apply_import": imports.apply_import,
     "summary": progress.summary,
     "due": reminders.due,
+    "reserve": reminders.reserve,
     "acknowledge": reminders.acknowledge,
     "review": profile.review,
     "export": archive.export,

@@ -1,9 +1,10 @@
 """Read and patch editable Markdown without rewriting unrelated lines."""
 
 from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, time
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -16,7 +17,7 @@ import workspace
 
 
 WEEK = workspace.WEEK
-HEADING = re.compile(r"### ([A-Z][a-z]+) \[([a-z]-[0-9a-f-]+)\]")
+HEADING = re.compile(r" {0,3}###\s+([A-Za-z]+)\s*(\[.*|[a-z]-.*|)")
 PREFIXES = {"completed": "a", "planned": "p", "profile": "u", "preferences": "s",
             "goals": "g", "reflection": "f", "review": "r"}
 ACTIVITY_FIELDS = {"date", "type", "minutes", "start", "intensity", "notes"}
@@ -28,9 +29,10 @@ PROFILE_FIELDS = {
 SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
 FIELDS = {
     "completed": ACTIVITY_FIELDS | {"planned_id", "basis", "provenance"},
-    "planned": PLAN_FIELDS | {"change", "skipped", "declined", "activity_id"},
+    "planned": PLAN_FIELDS | {"change", "skipped", "declined", "activity_id", "activity_version"},
     "profile": PROFILE_FIELDS,
-    "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time", "invitations"},
+    "preferences": {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time",
+                    "invitations", "reservations"},
     "goals": {"goal"},
     "reflection": {"date", "text", "activity_id"},
     "review": {"answers", "complete"},
@@ -45,7 +47,7 @@ REQUIRED = {
 LINKS = {"planned_id": "planned", "activity_id": "completed"}
 TEXT_FIELDS = (
     (ACTIVITY_FIELDS - {"minutes"}) | LINKS.keys() | SKIPPABLE | {"text", "check_in_time", "reminder_time"}
-    | {"schedule", "condition", "basis"}
+    | {"schedule", "condition", "basis", "activity_version"}
 )
 
 
@@ -86,6 +88,16 @@ def local_timestamp(value: str) -> datetime:
     return stamp
 
 
+def clock_time(value: str) -> time | None:
+    """Separate a local clock time from a descriptive schedule."""
+    value = value.strip()
+    if not re.fullmatch(r"[0-9:]+", value) or ":" not in value:
+        return None
+    if not re.fullmatch(r"[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?", value):
+        raise ValueError
+    return time.fromisoformat("0" + value if value[1] == ":" else value)
+
+
 def _file(root: Path, path: str) -> Path:
     match = WEEK.fullmatch(path)
     if match:
@@ -107,6 +119,21 @@ def _bytes(target: Path) -> bytes | None:
 
 def _version(data: bytes | None) -> str:
     return "missing" if data is None else sha256(data).hexdigest()
+
+
+def activity_version(activity: dict) -> str:
+    """Tie a substitution to the approved facts, independent of notes and imports."""
+    facts = {key: activity[key] for key in ("id", "date", "minutes", "type", "intensity", "start") if key in activity}
+    for key in ("type", "intensity"):
+        if key in facts:
+            facts[key] = facts[key].casefold()
+    if "start" in facts:
+        facts["start"] = time.fromisoformat(facts["start"]).isoformat()
+    return _version(json.dumps(facts, sort_keys=True).encode())
+
+
+def substitution_changed(planned, activity):
+    return planned.get("activity_version") != activity_version(activity)
 
 
 def import_key(origin: dict) -> tuple:
@@ -140,7 +167,7 @@ def validate(name: str, value, kind: str = "") -> None:
     elif name == "answers":
         if not isinstance(value, dict) or not all(key.strip() for key in value):
             raise ValueError
-    elif name == "invitations":
+    elif name in {"invitations", "reservations"}:
         if not isinstance(value, dict):
             raise ValueError
         for key, until in value.items():
@@ -148,7 +175,7 @@ def validate(name: str, value, kind: str = "") -> None:
                 datetime.fromisoformat(key.split("/")[1])
             elif not re.fullmatch(r"review/\d{4}-W\d\d", key):
                 raise ValueError
-            if until is not None:
+            if until is not None or name == "reservations":
                 local_timestamp(until)
     elif name == "declined":
         if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
@@ -177,12 +204,14 @@ def validate(name: str, value, kind: str = "") -> None:
             raise ValueError
         if name == "date":
             week_path(value)
-        if name == "schedule" and re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
-            time.fromisoformat(value)
-        if name in {"start", "check_in_time", "reminder_time"}:
-            if not re.fullmatch(r"[0-9]{2}:[0-9]{2}(:[0-9]{2})?", value):
+        if name == "activity_version" and not re.fullmatch("[0-9a-f]{64}", value):
+            raise ValueError
+        if name in {"schedule", "start", "check_in_time", "reminder_time"}:
+            clock = clock_time(value)
+            if name != "schedule" and clock is None:
                 raise ValueError
-            time.fromisoformat(value)
+            if name == "start" and (value[2:3] != ":" or value != value.strip()):
+                raise ValueError
 
 
 def _encode(name: str, value) -> bytes:
@@ -224,7 +253,7 @@ def _parse(path: str, data: bytes | None) -> Document:
             text = raw.decode("utf-8")
             if line == 1:
                 text = text.removeprefix("\ufeff")
-            heading = HEADING.fullmatch(text)
+            heading = HEADING.fullmatch(text.rstrip())
             if heading and (kind := heading[1].lower()) in PREFIXES:
                 if path in workspace.RECORDS or f"{kind}.md" in workspace.RECORDS:
                     if path != f"{kind}.md" or document.entries:
@@ -233,7 +262,9 @@ def _parse(path: str, data: bytes | None) -> Document:
                     raise ValueError
                 if kind == "review" and any(item["kind"] == kind for item in document.entries):
                     raise ValueError
-                key = heading[2]
+                if not heading[2].startswith("[") or not heading[2].endswith("]"):
+                    raise ValueError
+                key = heading[2][1:-1]
                 if key in document.spans or not re.fullmatch(
                     PREFIXES[kind] + r"-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key
                 ):
@@ -263,9 +294,24 @@ def _parse(path: str, data: bytes | None) -> Document:
         except ValueError:
             raise RecordError("invalid_record", path, line) from None
     for item in document.entries:
+        if "activity_version" in item and "activity_id" not in item:
+            raise RecordError("invalid_record", path, document.spans[item["id"]]["activity_version"])
         if REQUIRED[item["kind"]] - item.keys():
             raise RecordError("invalid_record", path, document.spans[item["id"]]["id"])
     return document
+
+
+_validation_cache = ContextVar("validation_cache", default=None)
+
+
+@contextmanager
+def week_cache():
+    """Reuse only unchanged, read-only documents during one batch of writes."""
+    token = _validation_cache.set({})
+    try:
+        yield
+    finally:
+        _validation_cache.reset(token)
 
 
 def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
@@ -276,8 +322,18 @@ def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
         paths.add(candidate.path)
     documents = []
     entries = {}
+    # Callers of weeks(root) edit their results. Never share those mutable entries.
+    cache = _validation_cache.get() if candidate else None
     for path in sorted(paths):
-        doc = candidate if candidate and path == candidate.path else _parse(path, _bytes(_file(root, path)))
+        if candidate and path == candidate.path:
+            doc = candidate
+        else:
+            data = _bytes(_file(root, path))
+            doc = cache.get(path) if cache is not None else None
+            if doc is None or doc.original != data:
+                doc = _parse(path, data)
+                if cache is not None:
+                    cache[path] = doc
         documents.append(doc)
         for item in doc.entries:
             key = item["id"]
@@ -319,9 +375,10 @@ def weeks(root: Path, candidate: Document | None = None) -> list[Document]:
     return documents
 
 
-def _check_references(root: Path, document: Document) -> None:
+def _check_references(root: Path, document: Document) -> list[Document]:
     if WEEK.fullmatch(document.path) or any(LINKS.keys() & item.keys() for item in document.entries):
-        weeks(root, document)
+        return weeks(root, document)
+    return []
 
 
 def load(root: Path, path: str) -> Document:
@@ -341,7 +398,7 @@ def _render(doc: Document) -> tuple[bytes, int]:
     first = len(lines) + 1
     for item in doc.entries:
         spans = doc.spans.get(item["id"], {})
-        for name in {"planned_id", "basis"} & (spans.keys() - item.keys()):
+        for name in {"planned_id", "basis", "activity_id", "activity_version", "skipped"} & (spans.keys() - item.keys()):
             line = spans[name]
             first = min(first, line)
             lines[line - 1] = b""
@@ -380,36 +437,38 @@ def _render(doc: Document) -> tuple[bytes, int]:
     return b"".join(lines), first
 
 
-def save(root: Path, document: Document, expected: str, *, guard: Callable[[], None] | None = None,
+def save(root: Path, document: Document, expected: str, *, guard: Callable[[list[Document]], None] | None = None,
          fallback_line: int = 1) -> str:
     """Serialize cooperating writers and recheck the editor's bytes just before replacement."""
     path = document.path
     data, line = _render(document)
     if data == document.original:
         line = fallback_line
-    lock = os.open(root, os.O_RDONLY)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        workspace.ensure_protected(root)
+    with workspace.locked(root):
         target = _file(root, path)
         if document.version != expected or _version(_bytes(target)) != expected:
             raise RecordError("conflict", path, line)
         candidate = _parse(path, data)
         if candidate.entries != document.entries:
             raise RecordError("invalid_record", path, line)
-        _check_references(root, candidate)
-        stream = NamedTemporaryFile(dir=target.parent, delete=False)
+        stream = NamedTemporaryFile(dir=target.parent, **workspace.PENDING)
         temporary = Path(stream.name)
         try:
             with stream:
                 stream.write(data)
+            validated = _check_references(root, candidate)
             if guard:
-                guard()
+                # Check approvals against the same snapshot, before this replacement.
+                current = [doc for doc in validated if doc is not candidate]
+                if expected != "missing":
+                    current.append(_parse(path, document.original))
+                guard(current)
             if _version(_bytes(target)) != expected:
                 raise RecordError("conflict", path, line)
             os.replace(temporary, target)
+            cache = _validation_cache.get()
+            if cache is not None:
+                cache[path] = candidate
         finally:
             temporary.unlink(missing_ok=True)
         return candidate.version
-    finally:
-        os.close(lock)

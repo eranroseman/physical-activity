@@ -1,7 +1,5 @@
 """Export the local coaching record and delete only a confirmed inventory."""
 
-from contextlib import contextmanager
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -15,18 +13,6 @@ import imports
 import progress
 import record
 import workspace
-
-
-@contextmanager
-def _protected(root: Path):
-    # Share record.save's lock so a save cannot land partway through a snapshot.
-    lock = os.open(root, os.O_RDONLY)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        workspace.ensure_protected(root)
-        yield workspace.managed_path(root, "")
-    finally:
-        os.close(lock)
 
 
 def _weeks(documents):
@@ -44,13 +30,13 @@ def _weeks(documents):
 
 
 def export(root: Path) -> dict:
-    with _protected(root) as base:
+    with workspace.locked(root) as base:
         documents = record.weeks(root)
         originals = {doc.path: doc.original for doc in documents}
         directory = workspace.managed_path(root, "exports")
         directory.mkdir(exist_ok=True)
         path = f"exports/coaching-{uuid4().hex}.zip"
-        stream = NamedTemporaryFile(dir=directory, delete=False)
+        stream = NamedTemporaryFile(dir=directory, **workspace.PENDING)
         temporary = Path(stream.name)
         try:
             with stream, ZipFile(stream, "w", ZIP_DEFLATED) as archive:
@@ -69,6 +55,11 @@ def export(root: Path) -> dict:
 
 def _inventory(root, base):
     paths = list(workspace.markdown_paths(base))
+    # No cooperating writer can still be using these files under the lock.
+    for directory in (base, base / "weeks", base / "reflections", base / "exports"):
+        for path in directory.glob(workspace.PENDING["prefix"] + "?*" + workspace.PENDING["suffix"]):
+            if path.is_file():
+                paths.append(str(path.relative_to(base)))
     for path in (base / "imports").rglob("*"):
         name = str(path.relative_to(base))
         target = workspace.managed_path(root, name)
@@ -84,7 +75,7 @@ def _inventory(root, base):
 
 
 def deletion_preview(root: Path) -> dict:
-    with _protected(root) as base:
+    with workspace.locked(root) as base:
         digests, version = _inventory(root, base)
         return {"paths": list(digests), "version": version}
 
@@ -92,7 +83,7 @@ def deletion_preview(root: Path) -> dict:
 def delete_record(root: Path, *, version: str, confirmed: bool) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    with _protected(root) as base:
+    with workspace.locked(root) as base:
         digests, current = _inventory(root, base)
         if version != current:
             return {"error": "conflict"}

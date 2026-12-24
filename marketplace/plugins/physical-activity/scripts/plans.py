@@ -15,15 +15,11 @@ def _path(week: str) -> str:
     return path
 
 
-def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
-         versions: dict | None = None, version: str | None = None) -> dict:
-    if confirmed is not True:
-        return {"error": "unconfirmed"}
-    if not isinstance(activities, list) or not activities:
-        raise ValueError
-    path = _path(week)
+def _save_proposal(root, document, version, versions, weeks, activity_path=None):
+    """Check every contributing file while the writer holds the record lock."""
+    path = document.path
     if versions is None:
-        versions = {path: version}
+        versions = {**{source: "missing" for source in weeks}, path: version}
     if not isinstance(versions, dict) or path not in versions:
         raise ValueError
     if any(not record.WEEK.fullmatch(key) or not isinstance(value, str) for key, value in versions.items()):
@@ -31,12 +27,24 @@ def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
     if version is not None and version != versions[path]:
         raise ValueError
 
-    def check_proposal():
-        current = view(record.weeks(root), week)["versions"]
+    def check_proposal(documents):
+        current = {doc.path: doc.version for doc in documents if doc.path == activity_path}
+        for source in weeks:
+            current.update(view(documents, Path(source).stem)["versions"])
         for source in sorted(versions.keys() | current.keys()):
             if current.get(source) != versions.get(source):
                 raise record.RecordError("conflict", source, 1)
 
+    return record.save(root, document, versions[path], guard=check_proposal)
+
+
+def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
+         versions: dict | None = None, version: str | None = None) -> dict:
+    if confirmed is not True:
+        return {"error": "unconfirmed"}
+    if not isinstance(activities, list) or not activities:
+        raise ValueError
+    path = _path(week)
     document = record.load(root, path)
     if any(item["kind"] == "planned" for item in document.entries):
         return {"error": "plan_exists", "path": path}
@@ -49,20 +57,29 @@ def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
         item = record.entry("planned", **fields)
         document.entries.append(item)
         ids.append(item["id"])
-    return {"ids": ids, "version": record.save(root, document, versions[path], guard=check_proposal)}
+    return {"ids": ids, "version": _save_proposal(root, document, version, versions, {path})}
 
 
-def revise(root: Path, *, id: str, changes: dict, version: str, confirmed: bool) -> dict:
+def _destination(source, item):
+    # Opening the day leaves the activity in its most recently agreed week.
+    for change in reversed(item.get("changes", [])):
+        if change.get("date"):
+            return record.week_path(change["date"])
+    return source
+
+
+def revise(root: Path, *, id: str, changes: dict, confirmed: bool,
+           versions: dict | None = None, version: str | None = None) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    if not isinstance(version, str):
-        raise ValueError
     record.validate("change", changes, "planned")
     for document in record.weeks(root):
         for item in document.entries:
             if item["kind"] == "planned" and item["id"] == id:
+                weeks = {_destination(document.path, item)}
                 item.setdefault("changes", []).append(changes)
-                return {"id": id, "version": record.save(root, document, version)}
+                weeks.add(_destination(document.path, item))
+                return {"id": id, "version": _save_proposal(root, document, version, versions, weeks)}
     return {"error": "not_found"}
 
 
@@ -82,13 +99,9 @@ def view(documents: list[record.Document], week: str) -> dict:
             current = reference | {key: value for key, value in item.items() if key in record.PLAN_FIELDS}
             if source == path:
                 result["original"].append(current.copy())
-            destination = source
             for change in item.get("changes", []):
                 current.update(change)
-                # Opening the day leaves the activity in its most recently agreed week.
-                if change.get("date"):
-                    destination = record.week_path(change["date"])
-            if destination == path:
+            if _destination(source, item) == path:
                 result["active"].append(current)
             elif source == path:
                 result["outgoing"].append(current)
@@ -119,25 +132,38 @@ def current_plan(documents, planned_id):
     return current
 
 
-def link_attempt(documents, planned_id, activity):
+def link_attempt(documents, planned_id, activity) -> bool:
     """A different activity requires a confirmed substitution."""
     current = current_plan(documents, planned_id)
+    if current.get("skipped") or "activity_id" in current:
+        return False
     if attempt_outcome(current, activity) is None or activity["id"] in current.get("declined", []):
         raise ValueError
     activity.update(planned_id=planned_id, basis=activity.get("basis", "attempt"))
+    return True
 
 
-def decide(root: Path, *, planned_id: str, decision: str, version: str,
+def decide(root: Path, *, planned_id: str, decision: str, version: str | None = None,
+           versions: dict | None = None,
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
     if basis is not None and decision != "link":
         raise ValueError
-    if decision in {"substitute", "unlink"} and confirmed is not True:
+    if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
         return {"error": "unconfirmed"}
     documents = record.weeks(root)
     document, planned = _find(documents, "planned", planned_id)
-    if planned.get("skipped") or "activity_id" in planned:
+    weeks = {_destination(document.path, planned)}
+    activity_path = None
+    if decision == "unskip" and activity_id is None and planned.get("skipped"):
+        del planned["skipped"]
+    elif decision == "unlink" and activity_id and planned.get("activity_id") == activity_id:
+        activity_path = _find(documents, "completed", activity_id)[0].path
+        del planned["activity_id"]
+        planned.pop("activity_version", None)
+    elif planned.get("skipped") or ("activity_id" in planned and
+                                   (decision != "substitute" or planned["activity_id"] != activity_id)):
         raise ValueError
-    if decision == "skip" and activity_id is None:
+    elif decision == "skip" and activity_id is None:
         planned["skipped"] = True
     elif decision == "unlink":
         document, activity = _find(documents, "completed", activity_id)
@@ -145,8 +171,13 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
             raise ValueError
         del activity["planned_id"]
         activity.pop("basis", None)
+        activity_path = document.path
+        # Removing an attempt only needs the exact pair in its completed entry.
+        if versions is None:
+            weeks.clear()
     elif decision in {"link", "decline", "substitute"}:
         source, activity = _find(documents, "completed", activity_id)
+        activity_path = source.path
         if "planned_id" in activity:
             raise ValueError
         if decision == "link":
@@ -162,9 +193,11 @@ def decide(root: Path, *, planned_id: str, decision: str, version: str,
             if activity_id in planned.get("declined", []):
                 planned["declined"].remove(activity_id)
             planned["activity_id"] = activity_id
+            planned["activity_version"] = record.activity_version(activity)
     else:
         raise ValueError
-    return {"id": planned_id, "version": record.save(root, document, version)}
+    saved = _save_proposal(root, document, version, versions, weeks, activity_path)
+    return {"id": planned_id, "version": saved}
 
 
 def attempt_outcome(plan, activity) -> str | None:
@@ -199,8 +232,13 @@ def derive_outcomes(documents: list[record.Document], plan: dict) -> dict:
         for activity in original.get("declined", []):
             declined.append({"planned_id": key, "activity_id": activity})
         if "activity_id" in original:
-            links[key] = original["activity_id"]
-            status = "fulfilled"
+            activity = entries[original["activity_id"]]
+            if record.substitution_changed(original, activity):
+                incompatible[key] = activity["id"]
+                status = "unknown"
+            else:
+                links[key] = activity["id"]
+                status = "fulfilled"
         elif key in attempts:
             status = attempt_outcome(current, attempts[key])
             if status is None:

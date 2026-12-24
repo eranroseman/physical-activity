@@ -4,6 +4,7 @@ from pathlib import Path
 
 import plans
 import record
+import workspace
 
 
 def validate_activity(fields: dict) -> None:
@@ -21,20 +22,16 @@ def log(root: Path, *, date: str, type: str, minutes: int | None, **optional) ->
     validate_activity(fields)
     path = record.week_path(date)
     activity = record.entry("completed", **fields)
-    # An append has no prior version from the user. Rebase it if another
-    # writer added an activity between our read and save.
-    while True:
+    receipt = {"id": activity["id"], "path": path}
+    # Serialize the initial read too, including the first log in a new week.
+    with workspace.locked(root):
         document = record.load(root, path)
-        if "planned_id" in activity:
-            plans.link_attempt(record.weeks(root), activity["planned_id"], activity)
+        if "planned_id" in activity and not plans.link_attempt(record.weeks(root), activity["planned_id"], activity):
+            receipt["needs_decision"] = activity.pop("planned_id")
+            activity.pop("basis", None)
         document.entries.append(activity)
-        try:
-            version = record.save(root, document, document.version)
-        except record.RecordError as error:
-            if error.response["error"] == "conflict":
-                continue
-            raise
-        return {"id": activity["id"], "path": path, "version": version}
+        receipt["version"] = record.save(root, document, document.version)
+        return receipt
 
 
 def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
@@ -53,5 +50,10 @@ def correct(root: Path, *, id: str, version: str, fields: dict) -> dict:
                     current = plans.current_plan(documents, planned_id)
                     if plans.attempt_outcome(current, activity) is None:
                         result["incompatible"] = {planned_id: id}
+                else:
+                    for doc in documents:
+                        for item in doc.entries:
+                            if item.get("activity_id") == id and record.substitution_changed(item, activity):
+                                result["incompatible"] = {item["id"]: id}
                 return result
     return {"error": "not_found"}

@@ -73,46 +73,68 @@ def _parse(data, file, source):
             origin["occurrence"] = occurrences[fingerprint]
         row.update(fields=fields, provenance=origin, status="new")
         rows.append(row)
-    return rows, occurrences
+    return rows
 
 
-def _could_overlap(left, right):
-    if "start" not in left or "start" not in right or left["start"][:5] == right["start"][:5]:
-        return True
-    earlier, later = sorted((left, right), key=lambda item: item["start"])
-    if earlier["minutes"] is None:
-        return True
-    start, other = (datetime.fromisoformat(f'{item["date"]}T{item["start"]}') for item in (earlier, later))
-    return (other - start).total_seconds() < earlier["minutes"] * 60
+def _still_active(start, fields, when):
+    if "start" not in fields or fields["minutes"] is None:
+        return start.date() == when.date()
+    return (start.replace(second=0) == when.replace(second=0)
+            or (when - start).total_seconds() < fields["minutes"] * 60)
 
 
-def _matches(fields, activities):
-    candidates = [
-        entry for entry in activities
-        if fields["type"].casefold() == entry["type"].casefold()
-        and _could_overlap(fields, entry)
-    ]
-    candidates.sort(key=lambda e: (e["minutes"] != fields["minutes"], "start" not in e))
-    return [entry["id"] for entry in candidates]
+def _find_overlaps(rows, activities):
+    # Compare each outing only with those still in progress. A missing time
+    # suggests same-day matches, but cannot establish a midnight crossing.
+    outings = [(r["fields"], r) for r in rows if r["status"] in {"new", "conflicting"}]
+    if not outings:
+        return
+    outings.extend((entry, None) for _, entry in activities.values())
+    # A saved line can still overlap a pending one after a manual correction.
+    for row in rows:
+        if row["status"] == "repeated" and row["matches"]:
+            outings.append((row["fields"] | {"id": row["matches"][0]}, None))
+    by_type = defaultdict(list)
+    for fields, row in outings:
+        start = datetime.fromisoformat(f'{fields["date"]}T{fields.get("start", "00:00")}')
+        by_type[fields["type"].casefold()].append((start, fields, row))
+    for group in by_type.values():
+        active = []
+        for when, fields, row in sorted(group, key=lambda event: event[0]):
+            active = [event for event in active if _still_active(event[0], event[1], when)]
+            for start, other, peer in active:
+                if "start" not in fields and start.date() != when.date():
+                    continue
+                if row and peer:
+                    row.setdefault("overlaps", []).append(peer["line"])
+                    peer.setdefault("overlaps", []).append(row["line"])
+                elif row:
+                    row["matches"].append(other["id"])
+                elif peer:
+                    peer["matches"].append(fields["id"])
+            active.append((when, fields, row))
+
+
+def _read_csv(root, file, source):
+    data = workspace.managed_path(root, file).read_bytes()
+    return data, sha256(json.dumps([file, source]).encode() + data).hexdigest()
 
 
 def _review(root, file, source):
     if not isinstance(source, str) or not source.strip() or Path(file).parts[:1] != ("imports",):
         raise ValueError
     workspace.ensure_protected(root)
-    data = workspace.managed_path(root, file).read_bytes()
-    digest = sha256(json.dumps([file, source]).encode() + data).hexdigest()
-    rows, occurrences = _parse(data, file, source)
+    data, digest = _read_csv(root, file, source)
+    rows = _parse(data, file, source)
     documents = {doc.path: doc for doc in record.weeks(root)}
     activities, history = {}, {}
-    by_date, by_id = defaultdict(list), defaultdict(list)
+    by_id = defaultdict(list)
     for doc in documents.values():
         for entry in doc.entries:
             if entry["kind"] != "completed":
                 continue
             key = entry["id"]
             activities[key] = (doc.path, entry)
-            by_date[entry["date"]].append(entry)
             for origin in entry.get("provenance", []):
                 if origin["source"] == source:
                     history[record.import_key(origin)] = key
@@ -136,13 +158,22 @@ def _review(root, file, source):
         elif identity in first:
             row.update(status="repeated", same_as=first[identity])
         elif source_id and (source_id in by_id or len(variants[source_id]) > 1):
-            row.update(status="conflicting", matches=by_id[source_id])
-        else:
-            fields = row["fields"]
-            row["matches"] = _matches(fields, by_date[fields["date"]])
-            if row["matches"] or (not source_id and occurrences[origin["fingerprint"]] > 1):
-                row["status"] = "ambiguous"
+            row["status"] = "conflicting"
         first.setdefault(identity, row["line"])
+
+    _find_overlaps(rows, activities)
+    for row in rows:
+        if row["status"] == "invalid":
+            continue
+        if "overlaps" in row:
+            row["overlaps"].sort()
+        if row["status"] in {"new", "conflicting"}:
+            candidates = [activities[key][1] for key in row["matches"]]
+            candidates.sort(key=lambda e: (e["minutes"] != row["fields"]["minutes"], "start" not in e))
+            prior = by_id.get(row["provenance"].get("source_id"), [])
+            row["matches"] = list(dict.fromkeys(prior + [entry["id"] for entry in candidates]))
+            if row["status"] == "new" and (row["matches"] or row.get("overlaps")):
+                row["status"] = "ambiguous"
         # Keep the original target even if a later edit removes the match.
         other_weeks = {
             key: activities[key][0] for key in row["matches"] if activities[key][0] != row["path"]
@@ -160,7 +191,13 @@ def preview(root: Path, *, file: str, source: str) -> dict:
 
 
 def apply_import(root: Path, *, file: str, source: str, digest: str, versions: dict, decisions: dict) -> dict:
+    with workspace.locked(root), record.week_cache():
+        return _apply(root, file, source, digest, versions, decisions)
+
+
+def _apply(root, file, source, digest, versions, decisions):
     review, documents, activities = _review(root, file, source)
+    snapshot = {path: doc.version for path, doc in documents.items()}
     if digest != review["digest"]:
         raise record.RecordError("conflict", file, 1)
     if not isinstance(versions, dict) or not isinstance(decisions, dict):
@@ -214,12 +251,38 @@ def apply_import(root: Path, *, file: str, source: str, digest: str, versions: d
             continue
         result["unresolved"].setdefault(week, []).append(line)
 
+    conflicts = {}
+
+    def check_matches(weeks):
+        # An editor can add or remove a candidate in a different week without
+        # taking the workspace lock. Re-run matching once per external change.
+        actual = {week.path: week.version for week in weeks}
+        if snapshot != actual:
+            latest, _, _ = _review(root, file, source)
+            for row in latest["rows"]:
+                line = row["line"]
+                if line not in resolved or row["status"] == "invalid":
+                    continue
+                relevant = {row["path"]}
+                for state in (current, latest["versions"]):
+                    relevant.update(state.get("matches", {}).get(str(line), {}).values())
+                for other in sorted(relevant):
+                    if snapshot.get(other) != actual.get(other):
+                        conflicts[resolved[line][0]] = other
+                        break
+            snapshot.clear()
+            snapshot.update(actual)
+        if _read_csv(root, file, source)[1] != digest:
+            raise record.RecordError("conflict", file, 1)
+        if path in conflicts:
+            raise record.RecordError("conflict", conflicts[path], 1)
+
     for path, ids in sorted(pending.items()):
         week = Path(path).stem
         if week in result["failed"]:
             continue
         try:
-            record.save(root, documents[path], versions.get(path))
+            snapshot[path] = record.save(root, documents[path], versions.get(path), guard=check_matches)
         except record.RecordError as error:
             result["failed"][week] = error.response
         except (workspace.UnsafeWorkspace, OSError):

@@ -35,7 +35,8 @@ identify an entry and get its current version before a correction.
 Identifiers and versions above are abbreviated. A nonzero exit returns an
 `error`, with `path` and `line` when available. Stop on `unsafe_workspace`.
 For a conflict, read the current file and check the disputed change with the
-person before retrying. Confirm only successful writes.
+person before retrying. If the record was deleted, stop and ask whether
+they want to start a new one. Confirm only successful writes.
 
 ## Onboarding and reflections
 
@@ -64,12 +65,14 @@ saved. Keep chat history out of these requests.
 Use `week` before proposing a plan or change. Weeks run Monday through Sunday.
 The result shows the local `original` plan, agreed `changes`, currently `active`
 commitments including incoming moves, and `outgoing` moves. Each activity
-includes its original `path` and `id`. Use that path in `versions` to find
-the version for `revise`, even after a move.
+includes its original `path` and `id`.
 
 Pass the complete `versions` map from the proposed week's `week` result to
-`plan`. This includes the original files of incoming moves. A single
-`version` still works when only the week's own file contributes. Create
+`plan` or `revise`. This includes the original files of incoming moves.
+Before proposing a move across weeks, call `week` for both the current
+and destination weeks. Pass the union of both maps to `revise`, including
+any `"missing"` values. If a shared path has different versions, reread
+both weeks. A single `version` works for a single contributing file. Create
 one entry per new occurrence. Use `date: null` for an open
 day. A `schedule` can be a local time like `12:30` or text like “after lunch”.
 Confirm the exact activities, any fallback and the condition for using it.
@@ -82,7 +85,7 @@ and confirm the change again.
 | --- | --- | --- |
 | `week` | `{"week":"2026-W53"}` | `{"original":[],"changes":[],"active":[],"outgoing":[],"versions":{"weeks/2026-W53.md":"missing"}}` |
 | `plan` | `{"week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"versions":{"weeks/2026-W53.md":"missing"},"confirmed":true}` | `{"ids":["p-123"],"version":"v1"}` |
-| `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"version":"v1","confirmed":true}` | `{"id":"p-123","version":"v2"}` |
+| `revise` | `{"id":"p-123","changes":{"date":"2027-01-04"},"versions":{"weeks/2026-W53.md":"v1","weeks/2027-W01.md":"missing"},"confirmed":true}` | `{"id":"p-123","version":"v2"}` |
 
 ## Outcomes and decisions
 
@@ -91,20 +94,28 @@ optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
 fallback condition, such as `rain`, only when the person reports it applied.
 If the link is uncertain or the activity differs, log it separately. Use
 `decide` with `link` after clarifying an attempt, including an imported one.
-Supply the completed activity file's current version from `read`. Include
-the optional `basis` here too if the person confirms the fallback condition.
+Include the optional `basis` here too if the person confirms the fallback condition.
 
-If a correction or manual edit changes the activity type, check `outcomes`.
-`incompatible` maps each affected planned ID to the completed activity ID.
-The correction receipt also flags an incompatible pair. It gives no credit
-and leaves the reminder eligible. Ask whether to remove that attempt link.
-After confirmation use `decide` with `unlink`, both IDs and the completed
-activity file's current version. This preserves the activity. Reread after
-a conflict and clarify the pairing again. A replacement attempt or a
-substitution needs its own decision.
+For `decide`, start with the active week's `versions` map. When pairing
+activities, include the completed entry's file path and version from `read`.
+For example, `"versions":{"weeks/2026-W51.md":"v1","weeks/2026-W52.md":"v2"}`
+checks a Friday plan and a Monday activity in different files. For a
+single file, use its `version` as shown below. Recheck the decision after
+a conflict.
 
-For `skip`, `decline` and `substitute`, use `week.versions` at the planned
-activity's original `path`. Record a skip only on an explicit report. Check
+A `needs_decision` receipt means the activity was saved separately because
+the commitment was skipped or already has a substitute. To undo a skip,
+confirm the planned ID and use `unskip`. To remove an attempt or substitution,
+confirm both IDs and use `unlink`. Both require `confirmed: true` and preserve
+the completed entry. Linking it again is a separate decision.
+
+Check `outcomes` after corrections or manual edits. Its `incompatible` map
+and the correction receipt identify attempts that no longer match and
+substitutions whose approved details changed or are unavailable. These
+give no credit and leave reminders eligible. For a substitution, the
+person can also confirm the current details with a fresh `substitute`.
+
+Record a skip only on an explicit report. Check
 `outcomes.declined` before suggesting a substitution. Leave a declined pairing
 closed until the person reopens it. Only their explicit agreement to count
 that activity for that commitment authorizes `confirmed: true`.
@@ -117,6 +128,7 @@ that activity for that commitment authorizes `confirmed: true`.
 | `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"decline","version":"v5"}` | `{"id":"p-789","version":"v6"}` |
 | `decide` | `{"planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"version":"v6"}` | `{"id":"p-789","version":"v7"}` |
 | `decide` | `{"planned_id":"p-012","decision":"skip","version":"v7"}` | `{"id":"p-012","version":"v8"}` |
+| `decide` | `{"planned_id":"p-012","decision":"unskip","confirmed":true,"version":"v8"}` | `{"id":"p-012","version":"v9"}` |
 | `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
 
 ## CSV imports
@@ -129,11 +141,14 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
 1. Call `preview` with `{"file":"imports/dance.csv","source":"watch"}`.
    It returns `digest`, `versions` and `rows`. Each row has its starting
    `line` (the header is line 1), `status` and possible activity IDs in
-   `matches`. Valid rows include `fields`, `path` and `provenance`.
+   `matches`. The optional `overlaps` lists other CSV lines that could
+   describe the same outing, including across midnight. Valid rows
+   include `fields`, `path` and `provenance`.
 2. Use `"new"` for a new outing. Overlapping times can suggest the same
    activity even when the start times differ. For `ambiguous` rows ask which activity
    matches or whether this was a separate outing. For `conflicting` rows,
-   review the changed details under the same source ID with the person.
+   review the changed details under the same source ID and any matching
+   manual entries with the person.
    An existing activity ID attaches the source and preserves all corrections
    and links. Resolve any change to the activity or plan separately.
    Leave `repeated` rows alone. Identify `invalid` rows by line for repair.
@@ -142,7 +157,8 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
    confirming a match, use
    `{"file":"imports/dance.csv","source":"watch","digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"decisions":{"2":"a-789"}}`.
    For two confirmed distinct walks, use `{"2":"new","3":"new"}` as the
-   decisions.
+   decisions. For one outing in two unsaved rows, save the chosen line
+   first. Preview again and attach the other line to that activity ID.
 
 Report `saved` and `repeated` activity IDs by week. Undecided or invalid
 lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
@@ -168,21 +184,23 @@ and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
 
 ## Reminders and weekly answers
 
-Use local timestamps with UTC offsets. Call `due` immediately before
-delivery, or when the person is open to a follow-up after logging. It
-checks today's planned activities, postponed reminders and the latest
-weekly check-in. It saves nothing. A queued activity check includes the
-original `planned_id` and `scheduled_for`. The weekly check runs separately.
+Use local timestamps with UTC offsets. Use `due` for a read-only preview.
+Call `reserve` immediately before delivery. Both check today's activities,
+postponed reminders and the latest weekly check-in. A queued activity
+check includes the original `planned_id` and `scheduled_for`. The weekly
+check remains eligible independently.
 
-Offer all returned `invitations` together in one message. If none are due,
-stop. Acknowledge only the IDs actually delivered. To postpone some of them,
-pass their IDs and the agreed future `until`. Use the version from `due`,
+Offer the reserved `invitations` together in one message. Stop if none
+are due. A reservation keeps other checks from sending the same invitation
+for ten minutes. Reserve again if that time elapses before delivery.
+Acknowledge only the IDs actually delivered. To postpone some of them,
+pass their IDs and the agreed future `until`. Use the version from `reserve`,
 then the new version from each `acknowledge` in that exchange. Recheck
 eligibility after a conflict.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
-| `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `reserve` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
 | `acknowledge` | `{"ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
 | `acknowledge` | `{"ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |
 
@@ -206,7 +224,9 @@ Call `deletion_preview` with `{}` and show the exact `paths` under `coaching/`.
 These include profile, goal and preference files, weekly files, dated
 reflections and ZIPs created by `export` under `exports/`. Under `imports/`,
 the preview includes all `.csv` files and any file with a valid activity
-CSV header, even without an extension or before import.
+CSV header, even without an extension or before import. Interrupted saves
+and exports can leave `.physical-activity-pending-*.tmp` files. The preview
+includes them in the record root, `weeks/`, `reflections/` and `exports/`.
 Explain that the command leaves unrelated files and Git exclusion
 in place. It cannot remove copies elsewhere, backups, Git history, Codex
 conversations, provider records or scheduled tasks.

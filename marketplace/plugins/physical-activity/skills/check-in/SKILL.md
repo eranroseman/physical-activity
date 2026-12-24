@@ -11,9 +11,10 @@ Follow [the coaching approach](../../references/coaching.md) and
 person's workspace root.
 
 1. [Log](../log/SKILL.md) any new activity first. A quick log ends there.
-   For scheduled checks, missed reviews and postponements, follow
-   [reminders](../../references/reminders.md). An invitation alone starts
-   no interview. A person can request a review at any time.
+   For scheduled checks and missed reviews, follow
+   [reminders](../../references/reminders.md) to `reserve` invitations before
+   delivery, acknowledge them and handle postponements. Wait for acceptance
+   before starting a review. A person can request a review at any time.
 2. Use `status`. Before a first save explain local Markdown under
    `coaching/`, Git exclusion and configured AI provider processing of
    information sent to Codex. Require `protected: true` from `setup`.

@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -58,16 +59,65 @@ def test_overlapping_walk_decision_survives_replay(record, call, distinct):
     assert [e["id"] for e in call("read", path=PATH)["entries"]] == ([walk, saved] if distinct else [walk])
 
 
+@pytest.mark.parametrize("distinct", [False, True])
+def test_overlapping_csv_rows_can_be_one_or_two_outings(record, call, distinct):
+    (record / CSV["file"]).write_text(
+        "date,type,duration,start,source_id\n2026-12-16,walk,20,12:00,x\n"
+        "2026-12-16,Walk,19,12:01,y\n"
+    )
+    review = call("preview", **CSV)
+    assert [row["status"] for row in review["rows"]] == ["ambiguous", "ambiguous"]
+    assert [row["overlaps"] for row in review["rows"]] == [[3], [2]]
+    assert apply(call, review, {})["unresolved"] == {WEEK: [2, 3]}
+    if distinct:
+        ids = apply(call, review, {"2": "new", "3": "new"})["saved"][WEEK]
+        assert len(set(ids)) == 2
+    else:
+        first = apply(call, review, {"2": "new"})
+        walk, = first["saved"][WEEK]
+        assert first["unresolved"] == {WEEK: [3]}
+        next_review = call("preview", **CSV)
+        assert next_review["rows"][1]["matches"] == [walk]
+        assert apply(call, next_review, {"3": walk})["saved"] == {WEEK: [walk]}
+        ids = [walk, walk]
+    replay(call, ids)
+    entries = call("read", path=PATH)["entries"]
+    assert [e["minutes"] for e in entries] == ([20, 19] if distinct else [20])
+
+
+@pytest.mark.parametrize("saved_first", [True, False])
+def test_match_across_midnight_preserves_original_week(record, call, saved_first):
+    sunday = ("2026-12-20", "23:58", 20)
+    monday = ("2026-12-21", "00:01", 17)
+    (date, start, minutes), (day, time, duration) = (sunday, monday) if saved_first else (monday, sunday)
+    saved = call("log", date=date, start=start, type="walk", minutes=minutes, notes="My notes")
+    walk = saved["id"]
+    week = Path(saved["path"]).stem
+    (record / CSV["file"]).write_text(f"date,type,start,duration\n{day},walk,{time},{duration}\n")
+    review = call("preview", **CSV)
+    row, = review["rows"]
+    assert (row["status"], row["matches"]) == ("ambiguous", [walk])
+    assert apply(call, review, {"2": walk})["saved"] == {week: [walk]}
+    before = (record / saved["path"]).read_bytes()
+    assert apply(call, call("preview", **CSV), {})["repeated"] == {week: [walk]}
+    assert (record / saved["path"]).read_bytes() == before
+    assert list((record / "weeks").iterdir()) == [record / saved["path"]]
+    entry, = call("read", path=saved["path"])["entries"]
+    assert (entry["id"], entry["date"], entry["minutes"], entry["notes"]) == (walk, date, minutes, "My notes")
+
+
 def test_import_timing_boundaries_and_unknown_duration(record, call):
     walk = call("log", date="2026-12-16", type="walk", minutes=None, start="12:00")["id"]
     (record / CSV["file"]).write_text(
         "date,type,duration,start\n2026-12-16,walk,20,11:40\n"
         "2026-12-16,walk,20,11:40:01\n2026-12-16,walk,20,12:01\n"
+        "2026-12-17,walk,10,00:00\n"
     )
     preview = call("preview", **CSV)
     assert [(r["status"], r["matches"]) for r in preview["rows"]] == [
-        ("new", []), ("ambiguous", [walk]), ("ambiguous", [walk]),
+        ("ambiguous", []), ("ambiguous", [walk]), ("ambiguous", [walk]), ("new", []),
     ]
+    assert [r.get("overlaps", []) for r in preview["rows"]] == [[3], [2], [], []]
     assert apply(call, preview, {"4": walk})["saved"] == {WEEK: [walk]}
     assert call("read", path=PATH)["entries"][0]["minutes"] is None
 
@@ -80,6 +130,20 @@ def test_two_identical_walks(record, call):
     assert len(set(ids)) == 2
     replay(call, ids)
     assert len([e for e in call("read", path="weeks/2026-W51.md")["entries"] if e["kind"] == "completed"]) == 2
+
+
+def test_corrected_first_line_is_still_a_candidate_for_the_second(record, call):
+    (record / CSV["file"]).write_text("date,type,duration,start\n" + "2026-12-16,walk,10,12:00\n" * 2)
+    walk, = apply(call, call("preview", **CSV), {"2": "new"})["saved"][WEEK]
+    version = call("read", path=PATH)["version"]
+    call("correct", id=walk, fields={"start": "13:00"}, version=version)
+    review = call("preview", **CSV)
+    second = review["rows"][1]
+    assert (second["status"], second["matches"]) == ("ambiguous", [walk])
+    assert apply(call, review, {"3": walk})["saved"] == {WEEK: [walk]}
+    replay(call, [walk, walk])
+    activity, = call("read", path=PATH)["entries"]
+    assert activity["start"] == "13:00"
 
 
 def test_dance_substitution(week45, record, call):
@@ -237,6 +301,128 @@ def test_duplicate_source_id_in_one_file(record, call):
     assert len(call("read", path=PATH)["entries"]) == 1
 
 
+def test_conflicting_variants_can_both_match_a_manual_activity(record, call):
+    walk = call("log", date="2026-12-16", type="walk", minutes=21, start="12:00")["id"]
+    (record / CSV["file"]).write_text(
+        "date,type,duration,start,source_id\n2026-12-16,walk,20,12:00,w\n"
+        "2026-12-16,walk,19,12:01,w\n"
+    )
+    review = call("preview", **CSV)
+    assert [(r["status"], r["matches"]) for r in review["rows"]] == [("conflicting", [walk])] * 2
+    assert apply(call, review, {"2": walk, "3": walk})["saved"] == {WEEK: [walk]}
+    replay(call, [walk, walk])
+    activity, = call("read", path=PATH)["entries"]
+    assert activity["minutes"] == 21 and len(activity["provenance"]) == 2
+
+
+@pytest.mark.parametrize("adding", [True, False])
+def test_cross_week_source_change_during_apply_blocks_only_affected_week(record, root, call, monkeypatch, adding):
+    import imports
+
+    file = record / CSV["file"]
+    header = "date,type,duration,source_id\n"
+    file.write_text(header + "2026-12-16,walk,10,w\n")
+    apply(call, call("preview", **CSV), {"2": "new"})
+    week = record / PATH
+    with_source = week.read_text()
+    without_source = with_source.partition("- provenance:")[0]
+    week.write_text(without_source if adding else with_source)
+    file.write_text(header + "2026-12-21,walk,15,w\n2026-12-28,swim,20,s\n")
+    review = call("preview", **CSV)
+    save = imports.record.save
+
+    def edit_other_week(root, document, expected, **kwargs):
+        if document.path == "weeks/2026-W52.md":
+            week.write_text(with_source if adding else without_source)
+        return save(root, document, expected, **kwargs)
+
+    monkeypatch.setattr(imports.record, "save", edit_other_week)
+    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+                                  decisions={"2": "new", "3": "new"})
+    assert result["failed"] == {"2026-W52": {"error": "conflict", "path": PATH, "line": 1}}
+    assert result["saved"].keys() == {"2026-W53"}
+    assert not (record / "weeks/2026-W52.md").exists()
+    assert week.read_text() == (with_source if adding else without_source)
+
+
+def test_changed_week_revalidated_during_batch(record, root, call, monkeypatch):
+    import imports
+
+    manual = call("log", date="2026-12-16", type="walk", minutes=10)
+    (record / CSV["file"]).write_text("date,type,duration\n2026-12-21,walk,15\n2026-12-28,swim,20\n")
+    review = call("preview", **CSV)
+    save = imports.record.save
+
+    def reuse_pending_id(root, document, expected, **kwargs):
+        if document.path == "weeks/2026-W53.md":
+            week = record / PATH
+            week.write_text(week.read_text().replace(manual["id"], document.entries[0]["id"]))
+        return save(root, document, expected, **kwargs)
+
+    monkeypatch.setattr(imports.record, "save", reuse_pending_id)
+    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+                                  decisions={"2": "new", "3": "new"})
+    assert result["saved"].keys() == {"2026-W52"}
+    assert result["failed"]["2026-W53"]["error"] == "invalid_record"
+    assert not (record / "weeks/2026-W53.md").exists()
+
+
+def test_changed_csv_during_apply_is_not_saved(record, root, monkeypatch):
+    import imports
+
+    file = record / CSV["file"]
+    file.write_text("date,type,duration\n2026-12-21,walk,15\n")
+    review = imports.preview(root, **CSV)
+    save = imports.record.save
+
+    def change_source(root, document, expected, **kwargs):
+        file.write_text("date,type,duration\n2026-12-21,walk,25\n")
+        return save(root, document, expected, **kwargs)
+
+    monkeypatch.setattr(imports.record, "save", change_source)
+    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+                                  decisions={"2": "new"})
+    assert result["failed"] == {"2026-W52": {"error": "conflict", "path": CSV["file"], "line": 1}}
+    assert not list((record / "weeks").iterdir())
+
+
+@pytest.mark.parametrize("edit", [False, True])
+def test_batch_parse_count_scales_with_weeks(record, root, monkeypatch, edit):
+    import imports
+
+    count = 12
+    dates = [date(2026, 1, 5) + timedelta(weeks=i) for i in range(count)]
+    (record / CSV["file"]).write_text("date,type,duration\n" + "".join(f"{day},walk,10\n" for day in dates))
+    review = imports.preview(root, **CSV)
+    parse = imports.record._parse
+    read_bytes = imports.record._bytes
+    parses = 0
+    prior_reads = 0
+
+    def count_week_reads(target):
+        nonlocal prior_reads
+        if target.is_file() and target.name.startswith("2026-"):
+            prior_reads += 1
+        return read_bytes(target)
+
+    def count_parses(path, data):
+        nonlocal parses
+        parses += 1
+        if edit and parses == 1:
+            (record / "weeks/2025-W50.md").write_text("Unrelated note\n")
+        return parse(path, data)
+
+    monkeypatch.setattr(imports.record, "_parse", count_parses)
+    monkeypatch.setattr(imports.record, "_bytes", count_week_reads)
+    result = imports.apply_import(root, **CSV, digest=review["digest"], versions=review["versions"],
+                                  decisions={str(i + 2): "new" for i in range(count)})
+    assert len(result["saved"]) == count
+    # Each replacement checks bytes once per earlier week. Reuse this same
+    # snapshot for CSV matching and the candidate's reference validation.
+    assert prior_reads <= count * (count - 1) // 2
+    assert parses <= 2 * count + 2  # Load and validate each save, plus the edited file.
+
+
 def test_second_week_write_error_does_not_claim_saved_ids(record, call, root, monkeypatch):
     import imports
 
@@ -246,10 +432,10 @@ def test_second_week_write_error_does_not_claim_saved_ids(record, call, root, mo
     preview = call("preview", **CSV)
     save = imports.record.save
 
-    def fail_second_week(root, document, expected):
+    def fail_second_week(root, document, expected, **kwargs):
         if document.path == "weeks/2026-W52.md":
             raise OSError
-        return save(root, document, expected)
+        return save(root, document, expected, **kwargs)
 
     monkeypatch.setattr(imports.record, "save", fail_second_week)
     result = imports.apply_import(root, **CSV, digest=preview["digest"], versions=preview["versions"],

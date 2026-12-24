@@ -18,6 +18,8 @@ lunch might choose this plan for a week with rain in the forecast.
 
 Keep **one pending proposal in the conversation only**. Remember the person's
 reason, the exact change, the affected entries and the versions you read.
+For a move across weeks, include both weeks and their incoming commitments.
+For a substitution, include the completed activity's file.
 Say why you are suggesting it and what would change. Leave the current plan
 and goal in force while the person considers it.
 
@@ -45,3 +47,5 @@ A different activity still counts toward overall activity. Ask before
 counting it as a substitution. Remember a refusal for that pairing across
 conversations. Only the person can reopen it. Acceptance links the existing
 activity once and leaves the overall total unchanged.
+If the person corrects a skip or substitution, keep the activity and
+[undo the decision](commands.md#outcomes-and-decisions) they identify.

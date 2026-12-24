@@ -121,6 +121,99 @@ def test_move_and_link_across_weeks(record, call):
     assert destination["links"] == {moved: done["id"]}
 
 
+def test_substitution_checks_both_versions_including_changes_during_save(root, record, call, monkeypatch):
+    import plans
+    import record as storage
+
+    plan = call("plan", **PLAN)
+    dance = call("log", date="2026-12-21", type="dance", minutes=25)
+    pair = dict(planned_id=plan["ids"][2], activity_id=dance["id"], decision="substitute", confirmed=True)
+    before = {PATH: plan["version"], dance["path"]: dance["version"]}
+    correction = call("correct", id=dance["id"], version=dance["version"], fields={"minutes": 1, "type": "stretch"})
+    assert call("decide", **pair, version=plan["version"])["error"] == "conflict"
+    assert call("decide", **pair, versions=before)["error"] == "conflict"
+    current = before | {dance["path"]: correction["version"]}
+    target = record / dance["path"]
+    open_temp = storage.NamedTemporaryFile
+
+    def edit_activity(**kwargs):
+        target.write_text(target.read_text().replace("minutes: 1", "minutes: 5"))
+        return open_temp(**kwargs)
+
+    monkeypatch.setattr(storage, "NamedTemporaryFile", edit_activity)
+    with pytest.raises(storage.RecordError) as error:
+        plans.decide(root, **pair, versions=current)
+    assert error.value.response == {"error": "conflict", "path": dance["path"], "line": 1}
+    assert call("outcomes", week=WEEK)["links"] == {}
+    fresh = current | {dance["path"]: call("read", path=dance["path"])["version"]}
+    assert call("decide", **pair, versions=fresh)["id"] == pair["planned_id"]
+
+
+def test_mistaken_skip_keeps_new_report_and_needs_confirmation_to_undo(record, call):
+    plan = call("plan", **PLAN)
+    monday = plan["ids"][0]
+    call("decide", planned_id=monday, decision="skip", version=plan["version"])
+    saved = call("log", date="2026-12-14", type="walk", minutes=30, planned_id=monday)
+    assert saved["needs_decision"] == monday
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "skipped"
+    undo = dict(planned_id=monday, decision="unskip", version=saved["version"])
+    assert call("decide", **undo)["error"] == "unconfirmed"
+    assert call("decide", **(undo | {"version": plan["version"]}), confirmed=True)["error"] == "conflict"
+    undone = call("decide", **undo, confirmed=True)
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "unknown"
+    call("decide", planned_id=monday, decision="link", activity_id=saved["id"], version=undone["version"])
+    assert call("outcomes", week=WEEK)["by_id"][monday] == "fulfilled"
+    assert sum(e["kind"] == "completed" for e in call("read", path=PATH)["entries"]) == 1
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_changed_substitution_requires_fresh_agreement_and_can_be_undone(week45, record, call, manual):
+    friday, dance = week45["friday"], week45["dance"]
+    pair = dict(planned_id=friday, activity_id=dance)
+    version = call("read", path=PATH)["version"]
+    accepted = call("decide", **pair, decision="substitute", version=version, confirmed=True)
+    assert call("outcomes", week=WEEK)["by_id"][friday] == "fulfilled"
+    if manual:
+        path = record / PATH
+        path.write_text(path.read_text().replace("type: dance", "type: stretch"))
+    else:
+        correction = call("correct", id=dance, version=accepted["version"], fields={"minutes": 1})
+        assert correction["incompatible"] == {friday: dance}
+    state = call("outcomes", week=WEEK)
+    assert state["by_id"][friday] == "unknown"
+    assert state["incompatible"] == {friday: dance} and friday not in state["links"]
+    version = call("read", path=PATH)["version"]
+    assert call("decide", **pair, decision="unlink", version=version)["error"] == "unconfirmed"
+    assert "error" in call("decide", planned_id=friday, activity_id=week45["walk"], decision="unlink",
+                           confirmed=True, version=version)
+    undone = call("decide", **pair, decision="unlink", version=version, confirmed=True)
+    assert call("outcomes", week=WEEK)["incompatible"] == {}
+    items = call("read", path=PATH)["entries"]
+    assert any(i["id"] == dance for i in items)
+    assert not any("activity_version" in i for i in items)
+    assert call("decide", **pair, decision="substitute", version=undone["version"])["error"] == "unconfirmed"
+    call("decide", **pair, decision="substitute", version=undone["version"], confirmed=True)
+    assert call("outcomes", week=WEEK)["by_id"][friday] == "fulfilled"
+
+
+def test_unversioned_substitution_can_be_reconfirmed_without_relogging(week45, record, call):
+    friday, dance = week45["friday"], week45["dance"]
+    path = record / PATH
+    header = f"### Planned [{friday}]"
+    path.write_text(path.read_text().replace(header, f"{header}\n- activity_id: {dance}"))
+    assert call("outcomes", week=WEEK)["incompatible"] == {friday: dance}
+    pair = dict(planned_id=friday, activity_id=dance, decision="substitute",
+                version=call("read", path=PATH)["version"])
+    assert call("decide", **pair)["error"] == "unconfirmed"
+    accepted = call("decide", **pair, confirmed=True)
+    call("correct", id=dance, version=accepted["version"], fields={"notes": "A new note", "type": "Dance"})
+    assert call("outcomes", week=WEEK)["links"][friday] == dance
+    extra = call("log", planned_id=friday, date="2026-12-18", minutes=20, type="walk")
+    assert extra["needs_decision"] == friday
+    assert call("outcomes", week=WEEK)["links"][friday] == dance
+    assert call("read", path=PATH)["entries"][-1]["id"] == extra["id"]
+
+
 def test_unlink_requires_current_activity_version_exact_pair_and_confirmation(record, call):
     plan = call("plan", **PLAN)
     monday, other, _ = plan["ids"]

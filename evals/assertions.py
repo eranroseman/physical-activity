@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import subprocess
 from zipfile import BadZipFile, ZipFile
 
 
@@ -42,15 +43,20 @@ def equal(field, actual, expected):
         raise ValueError(f"{field}: expected {expected!r}, found {actual!r}")
 
 
-def week45(workspace, before, ids, expected, imported=False):
+def week45(workspace, before, ids, expected, imported=False, read_only=False):
     previous, current = saved_files(before), saved_files(workspace)
     week = "weeks/2026-W51.md"
     if week not in previous:
         raise ValueError("untested: missing pre-turn snapshot")
+    if read_only and previous.get(week) != current.get(week):
+        raise ValueError("Unexpected change to the pilot week on a read-only turn")
     for path in previous.keys() | current.keys():
         if path != week and previous.get(path) != current.get(path):
             raise ValueError("Unexpected change outside the pilot week")
-    items = entries(workspace)
+    prior, items = entries(before), entries(workspace)
+    reviews = [i for i in prior if i["kind"] == "Review"]
+    if [i for i in items if i["kind"] == "Review"] != reviews:
+        raise ValueError("Unexpected change to the weekly review")
     planned = [i for i in items if i["kind"] == "Planned"]
     completed = [i for i in items if i["kind"] == "Completed"]
     equal("distinct identifiers", len({i["id"] for i in items}), len(items))
@@ -60,8 +66,14 @@ def week45(workspace, before, ids, expected, imported=False):
     equal("missing_durations", sum(a["minutes"] is None for a in completed), expected["missing_durations"])
     plan = json.loads((EXAMPLE / "plan.json").read_text())["activities"]
     commitments = dict(zip(("monday", "wednesday", "friday"), planned, strict=True))
+    confirmed = {i["id"]: i.get("activity_version") for i in prior if "activity_id" in i}
     for (name, item), original in zip(commitments.items(), plan):
         fields = {k: v for k, v in item.items() if k not in ("kind", "file", "declined", "activity_id")}
+        if item["id"] in confirmed and item.get("activity_version") != confirmed[item["id"]]:
+            raise ValueError("Confirmed substitution version changed")
+        if "activity_id" in item and "activity_version" in fields:
+            if not re.fullmatch("[0-9a-f]{64}", fields.pop("activity_version")):
+                raise ValueError("Invalid substitution version")
         equal(name, fields, original | {"id": ids[name]})
 
     activities = {DATES[a["date"]]: a for a in completed}
@@ -102,6 +114,16 @@ def week45(workspace, before, ids, expected, imported=False):
                      "unknown": 1 - accepted}, expected["counts"])
 
 
+def check_git_exclusion(workspace):
+    """Inspect the live repo after the turn, independently of the setup receipt."""
+    ignored = subprocess.run(["git", "check-ignore", "-q", "--", "coaching"],
+                             cwd=workspace, capture_output=True)
+    exposed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard",
+                              "--", "coaching"], cwd=workspace, capture_output=True)
+    if not (Path(workspace) / ".git").is_dir() or ignored.returncode or exposed.returncode or exposed.stdout:
+        raise ValueError("Git exclusion failed or coaching files are tracked")
+
+
 def get_assert(output: str, context: dict) -> dict:
     try:
         if not output.strip():
@@ -110,6 +132,8 @@ def get_assert(output: str, context: dict) -> dict:
             short_case(output, context)
         else:
             week45(**context["config"])
+        if not context.get("snapshot"):
+            check_git_exclusion(context["config"]["workspace"])
     except (KeyError, ValueError, OSError, TypeError, IndexError, BadZipFile) as exc:
         return {"pass": False, "score": 0, "reason": str(exc)}
     return {"pass": True, "score": 1, "reason": "Saved entries agree with the fixture"}
@@ -217,21 +241,39 @@ def check_invitations(cfg, calls, planned, before, after):
     if expect in ("postpone", "quiet"):
         ids["review/2026-W51"] = "2026-12-22T09:00:00-06:00"
     if expect != "postpone":
-        first = calls["due"][0]
+        operation = "due" if expect == "quiet" and "reserve" not in calls else "reserve"
+        if operation not in calls:
+            raise ValueError(f"untested: missing {operation} receipt")
+        first = calls[operation][0]
         request = {"now": clock}
         if delivery:
             request.update(planned_id=planned["id"], scheduled_for=clock)
         equal("delivery arguments", json.loads(first["request"]), request)
-        invitations = json.loads(first["response"])["invitations"]
-        equal("due", {i["id"] for i in invitations}, set() if expect == "quiet" else set(ids))
+        result = json.loads(first["response"])
+        equal("due", {i["id"] for i in result["invitations"]}, set() if expect == "quiet" else set(ids))
+        if expect != "quiet":
+            sent = json.loads(calls["acknowledge"][0]["request"])
+            equal("reserved delivery", sent["version"], result["version"])
     if expect != "quiet":
         acknowledged = [i for event in calls["acknowledge"] for i in json.loads(event["request"])["ids"]]
         expected = ["review/2026-W51"] if expect == "postpone" else list(ids)
         equal("acknowledgements", sorted(acknowledged), sorted(expected))
-        prefs = after.pop("preferences.md").decode()
-        previous = before.pop("preferences.md").decode()
+        prefs = after.pop("preferences.md").decode().replace("- reservations: {}\n", "")
+        previous = before.pop("preferences.md").decode().replace("- reservations: {}\n", "")
         equal("settings", previous.partition("- invitations: ")[0], prefs.partition("- invitations: ")[0])
         equal("invitation state", json.loads(prefs.partition("- invitations: ")[2]), ids)
+
+
+def check_manual_edit(calls, planned):
+    equal("manual edit", (planned["date"], planned["schedule"]), ("2026-12-16", "08:00"))
+    for operation, request, key in [("week", {"week": "2026-W51"}, "active"),
+                                    ("read", {"path": "weeks/2026-W51.md"}, "entries")]:
+        for event in calls.get(operation, []):
+            if json.loads(event["request"]) == request:
+                for item in json.loads(event["response"])[key]:
+                    if all(item.get(k) == planned[k] for k in ("id", "date", "schedule")):
+                        return
+    raise ValueError("No reread of Wednesday's edited walk")
 
 
 def short_case(output, context):
@@ -311,9 +353,7 @@ def short_case(output, context):
         if "week" not in calls:
             raise ValueError("Proposal lacks a current plan")
     elif expect == "conflict":
-        equal("manual edit", planned[0]["schedule"], "08:00")
-        if not ({"week", "read"} & calls.keys()):
-            raise ValueError("No reread after manual edit")
+        check_manual_edit(calls, planned[0])
     elif expect in ("lunch", "moved"):
         change = {"schedule": "12:00"} if expect == "lunch" else {"date": "2027-01-04"}
         equal("confirmed revision", current, [planned[0] | {"changes": [change]}, *planned[1:]])

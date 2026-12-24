@@ -37,8 +37,10 @@ even if the person stopped early. Use the matching type and the default
 fallback because its condition applied, use the fallback's type and its
 exact condition as `basis`. Save the actual minutes in both cases.
 
-If uncertain, save separately. After clarifying an attempt, use `decide`
-with `link`, both IDs and the completed activity file's current version
+If uncertain, save separately. A `needs_decision` receipt means the report
+was saved separately. Clarify the existing skip or substitution before
+changing it. After clarifying an attempt, use `decide` with `link`, both
+IDs and the active week's `versions` plus the completed file's version
 from `read`. If `outcomes.incompatible` flags a previous attempt, save the
 new activity separately and clarify the old link first. A different
 activity needs a [substitution decision](../plan/SKILL.md).
@@ -54,9 +56,10 @@ Confirm the corrected details after success. On conflict, reread and check
 with the person before retrying.
 
 If `correct` or `outcomes` reports an `incompatible` pair, ask whether to
-remove that attempt link. With explicit agreement, use `decide` with
-`unlink`, both IDs, `confirmed: true` and the completed activity file's
-current version. Keep the existing activity. Treat a substitution as a
+remove the link or [reconfirm a substitution](../plan/SKILL.md). With
+explicit agreement to remove it, use `decide` with `unlink`, both IDs,
+`confirmed: true` and both entries' versions as above. Keep the existing
+activity. Treat a substitution as a
 separate decision. An unreported duration alone leaves an attempt linked.
 
 For a reflection they share about an activity, call `reflect` once with

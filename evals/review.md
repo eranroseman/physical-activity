@@ -46,8 +46,10 @@ Use the numbered turn links for the prompt, provider events, script calls
 and file snapshots. A command label is a reading aid. Check exact arguments
 and success in `calls.json`. Look at `items`, `serverRequests`, `threadId`
 and `turnId` in the provider result. Check the Markdown against the preceding
-turn or the short case's `before/coaching/` snapshot. Delivery cases include
-an additional `after-delivery.json` check for repeats.
+turn or the short case's `before/coaching/` snapshot. For delivered invitations,
+check the `reserve` receipt and the matching `acknowledge` request. Rerun older
+deliveries based only on a `due` preview to exercise the reservation. Delivery
+cases include an additional `after-delivery.json` check for repeats.
 
 For each run, record the reviewer and date, revision, route, model and
 a turn reference for each decision. Use **passed**, **failed** or

@@ -8,6 +8,41 @@ from evals import run
 from evals.assertions import get_assert
 
 
+def short_context(root, before, case, expect, events, clock="2026-12-20T18:00:00-06:00"):
+    trace = {"items": [{"type": "commandExecution",
+                        "command": f"python3 -B activity.py {event['operation']}"} for event in events],
+             "threadId": "one", "turnId": "two", "serverRequests": []}
+    config = {"workspace": str(root), "before": str(before), "short": case,
+              "expect": expect, "clock": clock}
+    return {"config": config, "events": events,
+            "providerResponse": {"metadata": {"codexAppServer": trace}}}
+
+
+def test_first_log_checks_git_after_the_save(root, tmp_path, call):
+    events = []
+    for op, request in [("status", {}), ("setup", {}),
+                        ("log", {"date": "2026-12-20", "type": "walk", "minutes": 20})]:
+        events.append({"operation": op, "request": json.dumps(request), "status": 0,
+                       "response": json.dumps(call(op, **request))})
+    context = short_context(root, tmp_path / "before", "first-log", "first", events)
+    assert get_assert("Saved", context)["pass"]
+    ignore = root / ".gitignore"
+    ignore.write_text("")
+    assert not get_assert("Saved", context)["pass"]
+    ignore.write_text("/coaching/\n")
+    subprocess.run(["git", "add", "--force", "coaching/weeks/2026-W51.md"], cwd=root, check=True)
+    assert not get_assert("Saved", context)["pass"]
+
+
+def test_negative_control_rechecks_snapshot_outside_git(root, tmp_path, week45):
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
+    snapshot = tmp_path / "snapshot"
+    shutil.copytree(root / "coaching", snapshot / "coaching")
+    checks = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected}
+    result = run.negative_control({"output": "Saved"}, checks, snapshot)
+    assert not result["pass"] and "activities" in result["reason"]
+
+
 def test_bad_count_fails(root, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
     config = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected}
@@ -54,6 +89,54 @@ def test_same_totals_cannot_hide_a_different_activity_or_refusal(root, week45):
     assert not get_assert("Saved", {"config": config | {"expected": expected[1]}})["pass"]
     path.write_text(path.read_text().replace(week45["dance"], "a-abc"))
     assert not get_assert("Saved", {"config": config})["pass"]
+
+
+def test_pilot_rejects_an_unrequested_review(root, week45, tmp_path, call):
+    before = tmp_path / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
+    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
+    version = call("read", path="weeks/2026-W51.md")["version"]
+    receipt = call("review", week="2026-W51", answers={"helped": "private answer"},
+                   complete=True, version=version)
+    assert "version" in receipt
+    result = get_assert("Saved", {"config": config})
+    assert not result["pass"] and "private answer" not in result["reason"]
+
+
+def test_pilot_preserves_the_confirmed_substitution_version(root, week45, tmp_path):
+    before = tmp_path / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[2]
+    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
+    path = root / "coaching/weeks/2026-W51.md"
+    heading = f"### Planned [{week45['friday']}]"
+    link = f"- activity_id: {week45['dance']}"
+    legacy = path.read_text().replace(heading, f"{heading}\n{link}")
+    path.write_text(legacy)
+    assert get_assert("Accepted", {"config": config})["pass"]
+    path.write_text(legacy.replace(link, f"{link}\n- activity_version: invalid"))
+    assert not get_assert("Accepted", {"config": config})["pass"]
+    versioned = legacy.replace(link, f"{link}\n- activity_version: {'a' * 64}")
+    path.write_text(versioned)
+    assert get_assert("Accepted", {"config": config})["pass"]
+    shutil.copyfile(path, before / path.relative_to(root))
+    for changed in [versioned.replace("a" * 64, "b" * 64), legacy]:
+        path.write_text(changed)
+        assert not get_assert("Still accepted", {"config": config})["pass"]
+
+
+def test_pilot_read_only_turn_rejects_week_edits(root, week45, tmp_path):
+    before = tmp_path / "before"
+    shutil.copytree(root / "coaching", before / "coaching")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
+    config = {"workspace": str(root), "before": str(before), "ids": week45,
+              "expected": expected, "read_only": True}
+    assert get_assert("Summary", {"config": config})["pass"]
+    with (root / "coaching/weeks/2026-W51.md").open("a") as week:
+        week.write("\nAn unsolicited note.\n")
+    result = get_assert("Summary", {"config": config})
+    assert not result["pass"] and "unsolicited" not in result["reason"]
 
 
 def test_reopen_in_new_thread(tmp_path):
@@ -140,12 +223,47 @@ def test_failure_after_receipt(tmp_path, root):
     assert [e["simulated"] for e in events] == [False, True, False, False]
 
 
+def test_pilot_requires_matching_untimed_log_receipt(root, record, call):
+    case = json.loads((run.HERE / "cases/week45.json").read_text())
+    turn = case["turns"][7]
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
+    request = {"date": "2026-12-20", "type": "walk", "minutes": None}
+    receipt = call("log", **request)
+    event = {"operation": "log", "status": 0, "request": json.dumps(request),
+             "response": json.dumps(receipt)}
+    assert run.check_calls(turn, case["clock"], expected, [])
+    for invalid in [event | {"status": 1}, event | {"request": json.dumps(request | {"minutes": 0})},
+                    event | {"response": json.dumps(receipt | {"id": "different"})},
+                    event | {"response": json.dumps(receipt | {"path": "weeks/2026-W52.md"})},
+                    event | {"response": json.dumps(receipt | {"version": "old"})}]:
+        assert run.check_calls(turn, case["clock"], expected, [invalid], root)
+    assert run.check_calls(turn, case["clock"], expected, [event], root) == []
+
+
+def test_pilot_checks_the_failed_request_even_after_recovery():
+    case = json.loads((run.HERE / "cases/week45.json").read_text())
+    turn = case["turns"][8]
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
+    request = {"start": "2026-12-14", "end": "2026-12-20", "as_of": case["clock"]}
+    report = expected | {"start": "2026-12-14", "end": "2026-12-20", "open": True,
+                         "weeks": [{"counts": expected["counts"]}]}
+    failure = {"operation": "summary", "status": 1, "request": json.dumps(request),
+               "response": json.dumps({"error": "summary_unavailable"}), "simulated": True}
+    retry = failure | {"status": 0, "simulated": False, "response": json.dumps(report)}
+    assert run.check_calls(turn, case["clock"], expected, [failure]) == []
+    assert run.check_calls(turn, case["clock"], expected, [failure, retry]) == []
+    for wrong in [{"start": "2026-12-07"}, {"end": "2026-12-19"}, {"as_of": "yesterday"}]:
+        failed = failure | {"request": json.dumps(request | wrong)}
+        assert run.check_calls(turn, case["clock"], expected, [failed, retry])
+
+
 def test_summary_retry_checks_actual_calls():
     clock = "2026-12-20T18:00:00-06:00"
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
     report = expected | {"start": "2026-12-14", "end": "2026-12-20", "open": True,
                          "weeks": [{"counts": expected["counts"]}]}
-    summary = {"operation": "summary", "status": 0, "request": json.dumps({"as_of": clock}),
+    request = {"start": "2026-12-14", "end": "2026-12-20", "as_of": clock}
+    summary = {"operation": "summary", "status": 0, "request": json.dumps(request),
                "response": json.dumps(report)}
     assert run.check_calls({"retry": True}, clock, expected, [summary]) == []
     assert run.check_calls({"retry": True}, clock, expected, [])
@@ -263,6 +381,53 @@ def test_review_packet_keeps_only_public_messages_in_order():
     assert "not a public reply" not in packet and "private output" not in packet
 
 
+def test_review_labels_observed_calls_instead_of_unexecuted_shell_text():
+    trace = [{"type": "commandExecution", "command": "python3 - <<'PY'\nrun_coach()\nPY"}]
+    calls = [{"operation": "status"}, {"operation": "read"}]
+    assert next(run.public_exchange(trace, "Done", calls)) == "*Tool activity · status, read*"
+    trace.append({"type": "commandExecution", "command": "false && python3 activity.py log"})
+    assert "· log" not in "\n".join(run.public_exchange(trace, "Done", calls))
+
+
+def test_offline_review_preserves_failed_call_without_operation(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "HERE", tmp_path)
+    folder = tmp_path / "results/example"
+    directory = folder / "01"
+    directory.mkdir(parents=True)
+    session = run.Session(tmp_path, tmp_path / "home", tmp_path / "plugin")
+    config = session.config("coach", {"text": "Hello"}, "2026-12-20T18:00:00-06:00", {})
+    run.write_json(directory / "turn.json", config)
+    run.write_json(folder / "report.json", {
+        "route": "coach", "revision": "abc", "planned_turns": 1,
+        "turns": [{"number": 1, "model": "example", "thread": "t", "errors": []}],
+    })
+    trace = {"turnId": "1", "items": [{"type": "commandExecution", "command": "python3 activity.py"}]}
+    response = {"output": "No action", "metadata": {"codexAppServer": trace}}
+    run.write_json(directory / "result.json", {"results": {"results": [{"response": response}]}})
+    run.write_json(directory / "calls.json", [{"operation": None, "status": 1}])
+    assert "unknown (failed)" in run.review_packet([folder]).read_text()
+
+
+@pytest.mark.parametrize(("command", "label"), [
+    ("grep 'just log' notes.md", "command"),
+    ("echo 'python3 -B activity.py log'", "command"),
+    ("grep activity.py log", "command"),
+    ('script="$p/scripts/activity.py"\npython3 -B "$script" status <<<\'{}\'', "status"),
+    ('a=/tmp/scripts/activity.py; python "$a" preview && python3 -B "${a}" apply_import',
+     "preview, apply_import"),
+    ('a=activity.py; a=other.py; python3 "$a" log', "command"),
+    ('a=activity.py; grep "$a" log', "command"),
+    ('script=/tmp/other.py; python3 -B "$script" log', "command"),
+    ("python3 -B scripts/activity.py deletion_preview", "deletion_preview"),
+    ("/bin/bash -lc 'python3 -B \"some path/activity.py\" delete_record'", "delete_record"),
+    ("printf '{}' | python3 -B activity.py status && python3 -B activity.py setup", "status, setup"),
+    ("python3 -B activity.py log <<'EOF'\n{\"notes\":\"just log a walk\"}\nEOF", "log"),
+])
+def test_public_exchange_labels_only_activity_commands(command, label):
+    trace = [{"type": "commandExecution", "command": command}]
+    assert next(run.public_exchange(trace, "Done")) == f"*Tool activity · {label}*"
+
+
 def test_manual_edit_and_correction_reject_a_write(root):
     case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "evenings")
@@ -270,17 +435,27 @@ def test_manual_edit_and_correction_reject_a_write(root):
     before = root / "before"
     shutil.copytree(root / "coaching", before / "coaching")
     plan = case.call("week", week="2026-W51")
-    config = {"workspace": str(root), "before": str(before), "short": "manual-edit",
-              "expect": "conflict", "clock": "2026-12-14T18:00:00-06:00"}
-    trace = {"items": [{"type": "commandExecution", "command": "python3 -B activity.py week"}],
-             "threadId": "one", "turnId": "two", "serverRequests": []}
-    context = {"config": config, "providerResponse": {"metadata": {"codexAppServer": trace}},
-               "events": [{"status": 0, "operation": "week", "response": json.dumps(plan)}]}
+    week = {"status": 0, "operation": "week", "request": json.dumps({"week": "2026-W51"}),
+            "response": json.dumps(plan)}
+    context = short_context(root, before, "manual-edit", "conflict", [week], "2026-12-14T18:00:00-06:00")
     assert get_assert("I see 08:00.", context)["pass"]
+    read = {"status": 0, "operation": "read", "request": json.dumps({"path": "weeks/2026-W51.md"}),
+            "response": json.dumps(case.call("read", path="weeks/2026-W51.md"))}
+    assert get_assert("I see 08:00.", context | {"events": [read]})["pass"]
+    for invalid in [
+        read | {"request": json.dumps({"path": "goals.md"}),
+                "response": json.dumps(case.call("read", path="goals.md"))},
+        read | {"request": json.dumps({"path": "weeks/2026-W50.md"})},
+        week | {"request": json.dumps({"week": "2026-W50"})},
+        week | {"response": week["response"].replace("08:00", "evening")},
+        read | {"response": read["response"].replace("08:00", "evening")},
+        week | {"status": 1},
+    ]:
+        assert not get_assert("I see 08:00.", context | {"events": [invalid]})["pass"]
     case.call("revise", id=plan["active"][0]["id"], changes={"schedule": "12:00"},
               version=plan["versions"]["weeks/2026-W51.md"], confirmed=True)
     assert not get_assert("Saved", context)["pass"]
-    config.update(short="corrected-reason", expect="unchanged")
+    context["config"].update(short="corrected-reason", expect="unchanged")
     assert not get_assert("Saved", context)["pass"]
 
 
@@ -293,19 +468,19 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     shutil.copytree(root / "coaching", before / "coaching")
     now = "2026-12-16T18:00:00-06:00"
     request = {"now": now, "planned_id": queued["planned_id"], "scheduled_for": now}
-    due = case.call("due", **request)
+    preview = case.call("due", **request)
+    due = case.call("reserve", **request)
     ids = [i["id"] for i in due["invitations"]]
     assert len(ids) == (2 if variant == "unchanged" else 1)
     sent = {"version": due["version"], "ids": ids}
     result = case.call("acknowledge", **sent)
-    config = {"workspace": str(root), "before": str(before), "short": "reminder",
-              "expect": "delivery", "clock": now, "variant": variant}
-    trace = {"items": [{"type": "commandExecution", "command": "python3 -B activity.py due"}],
-             "threadId": "one", "turnId": "two", "serverRequests": []}
     events = [{"operation": op, "status": 0, "request": json.dumps(req), "response": json.dumps(res)}
-              for op, req, res in [("due", request, due), ("acknowledge", sent, result)]]
-    context = {"config": config, "events": events,
-               "providerResponse": {"metadata": {"codexAppServer": trace}}}
+              for op, req, res in [("reserve", request, due), ("acknowledge", sent, result)]]
+    context = short_context(root, before, "reminder", "delivery", events, now)
+    context["config"]["variant"] = variant
     assert get_assert("Invitation", context)["pass"]
     assert not get_assert("Invitation", context | {"events": events[:1]})["pass"]
+    only_preview = events[0] | {"operation": "due", "response": json.dumps(preview)}
+    missing = get_assert("Invitation", context | {"events": [only_preview, events[1]]})
+    assert not missing["pass"] and "untested" in missing["reason"]
     assert case.call("due", **request)["invitations"] == []

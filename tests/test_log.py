@@ -1,6 +1,60 @@
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
+
+
+def test_confirmed_deletion_cannot_overtake_log_to_new_week(record, root, call, monkeypatch):
+    import archive
+    import logs
+    import record as storage
+
+    call("log", date="2026-12-14", type="walk", minutes=20)
+    preview = archive.deletion_preview(root)
+    save = storage.save
+    started, finished = Event(), Event()
+
+    def delete():
+        started.set()
+        result = archive.delete_record(root, version=preview["version"], confirmed=True)
+        finished.set()
+        return result
+
+    def race(*args, **kwargs):
+        nonlocal deleting
+        deleting = pool.submit(delete)
+        assert started.wait(5)
+        finished.wait(0.3)
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(storage, "save", race)
+    deleting = None
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        saved = logs.log(root, date="2026-12-21", type="walk", minutes=15)
+    assert deleting.result() == {"error": "conflict"}
+    assert (record / saved["path"]).is_file()
+
+
+def test_pending_append_never_recreates_a_deleted_week(record, root, call, monkeypatch):
+    import archive
+    import logs
+    import record as storage
+
+    first = call("log", date="2026-12-14", type="walk", minutes=20)
+    preview = archive.deletion_preview(root)
+    save = storage.save
+
+    def delete_before_save(*args, **kwargs):
+        monkeypatch.setattr(storage, "save", save)
+        archive.delete_record(root, version=preview["version"], confirmed=True)
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(storage, "save", delete_before_save)
+    with pytest.raises(storage.RecordError) as error:
+        logs.log(root, date="2026-12-14", type="walk", minutes=30)
+    assert error.value.response["error"] == "conflict"
+    assert not (record / first["path"]).exists()
+    assert not call("status")["initialized"]
 
 
 def test_reopen_quick_log(record, call):

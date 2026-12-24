@@ -3,6 +3,45 @@ import os
 import pytest
 
 
+@pytest.mark.parametrize("prefix", ["### Completed [", " ### Completed [", "### Completed["])
+def test_heading_spacing_keeps_activity_in_summary(record, call, prefix):
+    saved = call("log", date="2026-12-14", type="walk", minutes=20)
+    path = record / saved["path"]
+    text = path.read_text().replace("]\n", "]  \n").replace("### Completed [", prefix)
+    path.write_text(text)
+    report = call("summary", start="2026-12-14", end="2026-12-14", as_of="2026-12-14")
+    assert (report["activities"], report["known_minutes"]) == (1, 20)
+    assert call("read", path=saved["path"])["entries"][0]["id"] == saved["id"]
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize("heading", [
+    "### Completed [a-broken]", "### Completed [a-123", "### Completed []",
+    "### Completed a-123]", "### Completed", "  ### Completed [a-123]",
+])
+def test_broken_entry_heading_stops_silent_omission(record, call, heading):
+    path = "weeks/2026-W51.md"
+    (record / path).write_text("### My notes\n\n" + heading + "\n- minutes: 20\n")
+    assert call("read", path=path) == {"error": "invalid_record", "path": path, "line": 3}
+
+
+def test_batched_reference_checks_see_edits_and_ignore_unsaved_changes(root, record, call):
+    import record as storage
+
+    first = call("log", date="2026-12-14", type="walk", minutes=20)
+    other = call("log", date="2026-12-21", type="dance", minutes=25)
+    with storage.week_cache():
+        current = storage.load(root, first["path"])
+        pending = storage.load(root, other["path"])
+        pending.entries[0]["id"] = first["id"]
+        storage.load(root, first["path"])
+        edited = (record / other["path"]).read_text().replace(other["id"], first["id"])
+        (record / other["path"]).write_text(edited)
+        with pytest.raises(storage.RecordError) as error:
+            storage.save(root, current, first["version"])
+        assert error.value.response == {"error": "invalid_record", "path": other["path"], "line": 1}
+
+
 def test_preserve_manual_edit(record, call):
     r = call("log", date="2026-12-14", type="walk", minutes=20)
     path = record / r["path"]

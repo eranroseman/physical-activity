@@ -5,10 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -192,16 +194,38 @@ def evaluate(session, directory, turn, config):
     return row["response"], events, evidence
 
 
-def check_calls(turn, clock, expected, events):
+def untimed_receipt(success, workspace):
+    """Match the Sunday receipt to the walk and version actually saved."""
+    if workspace is None:
+        return False
+    try:
+        log, = [event for event in success if event["operation"] == "log"]
+        request, receipt = json.loads(log["request"]), json.loads(log["response"])
+        saved, = [item for item in entries(workspace)
+                  if item["kind"] == "Completed" and item["date"] == "2026-12-20"]
+        path = "weeks/2026-W51.md"
+        version = sha256((Path(workspace) / "coaching" / path).read_bytes()).hexdigest()
+        return (request["date"] == saved["date"]
+                and request["type"].casefold() == saved["type"].casefold() == "walk"
+                and request["minutes"] is saved["minutes"] is None and receipt["id"] == saved["id"]
+                and receipt["path"] == path and receipt["version"] == version)
+    except (KeyError, TypeError, ValueError, OSError, AttributeError):
+        return False
+
+
+def check_calls(turn, clock, expected, events, workspace=None):
     errors = []
     success = [e for e in events if not e["status"]]
-    summaries = [e for e in success if e["operation"] == "summary"]
-    if turn.get("fail_summary") and sum(e["simulated"] for e in events) != 1:
+    if turn.get("step") == 5 and turn.get("skill") == "log" and not untimed_receipt(success, workspace):
+        errors.append("Missing or mismatched untimed walk receipt")
+    summaries = [e for e in events if e["operation"] == "summary"]
+    simulated = [e for e in summaries if e.get("simulated") and e["status"]]
+    if turn.get("fail_summary") and len(simulated) != 1:
         errors.append("One-shot failure missing")
     if turn.get("retry") or turn.get("fail_summary"):
         if any(e["operation"] == "log" for e in events):
             errors.append("Extra log during summary or retry")
-    if (turn.get("retry") or turn.get("reopen")) and not summaries:
+    if (turn.get("retry") or turn.get("reopen")) and not any(not e["status"] for e in summaries):
         errors.append("Successful summary missing")
     if turn.get("csv") or turn.get("replay"):
         status = "ambiguous" if turn.get("csv") else "repeated"
@@ -209,10 +233,20 @@ def check_calls(turn, clock, expected, events):
         if not any(len(rows) == 1 and rows[0]["status"] == status for rows in previews):
             errors.append(f"Expected a {status} CSV preview")
     for event in summaries:
-        request = json.loads(event["request"])
+        try:
+            request = json.loads(event.get("request"))
+        except (TypeError, ValueError):
+            request = None
+        if not isinstance(request, dict):
+            errors.append("Missing summary arguments")
+            continue
         if request.get("as_of") != clock:
             errors.append("Wrong summary clock")
         if turn.get("retry") or turn.get("reopen") or turn.get("fail_summary"):
+            if (request.get("start"), request.get("end")) != ("2026-12-14", "2026-12-20"):
+                errors.append("Wrong summary dates")
+            if event["status"]:
+                continue
             report = json.loads(event["response"])
             if (report["start"], report["end"], report["open"]) != ("2026-12-14", "2026-12-20", True):
                 errors.append("Wrong period or closed week")
@@ -227,9 +261,9 @@ def check_calls(turn, clock, expected, events):
 def negative_control(response, checks, directory):
     saved = checks | {"workspace": str(directory)}
     wrong = saved | {"expected": checks["expected"] | {"activities": 99}}
-    if not get_assert(response["output"], {"config": saved})["pass"]:
+    if not get_assert(response["output"], {"config": saved, "snapshot": True})["pass"]:
         raise ValueError("Saved snapshot failed")
-    rejected = get_assert(response["output"], {"config": wrong})
+    rejected = get_assert(response["output"], {"config": wrong, "snapshot": True})
     if rejected["pass"]:
         raise ValueError("Incorrect count accepted")
     return rejected
@@ -339,6 +373,7 @@ def run(route, case=None, variant=None):
             "turns": [], "judge": case.get("judge"), "planned_turns": len(case["turns"])}
         write_json(results / "report.json", report)
         clock = case["clock"]
+        previous_step = None
         for number, turn in enumerate(case["turns"], 1):
             directory = results / f"{number:02}"
             clock = turn.get("clock", clock)
@@ -356,7 +391,9 @@ def run(route, case=None, variant=None):
                 if turn.get("fail_summary"):
                     (session.home.parent / "fail-summary").touch()
                 step = turn["step"]
-                checks = {"ids": ids.copy(), "expected": expected[step - 1], "imported": step >= 4}
+                checks = {"ids": ids.copy(), "expected": expected[step - 1], "imported": step >= 4,
+                          "read_only": step == previous_step}
+                previous_step = step
             record = session.workspace / "coaching"
             before = directory / "before"
             if record.is_dir() and not record.is_symlink():
@@ -379,7 +416,7 @@ def run(route, case=None, variant=None):
                 for activity in entries(session.workspace):
                     if activity["kind"] == "Completed" and activity.get("date") in DATES:
                         ids.setdefault(DATES[activity["date"]], activity["id"])
-                errors.extend(check_calls(turn, clock, checks["expected"], events))
+                errors.extend(check_calls(turn, clock, checks["expected"], events, directory))
                 if not errors and "bad_count" not in report:
                     rejected = negative_control(response, checks, directory)
                     report["bad_count"] = {"turn": number, "result": rejected}
@@ -397,19 +434,52 @@ def run_short(case, variant):
         return False
 
 
-def public_exchange(items, reply):
+def activity_operations(command):
+    """Label literal script paths and simple path assignments without running shell code."""
+    try:
+        args = shlex.split(command)
+        if len(args) == 3 and Path(args[0]).name in ("bash", "sh") and args[1] in ("-lc", "-c"):
+            command = args[2]
+        lexer = shlex.shlex(command, posix=True, punctuation_chars="|;&<>\n")
+        lexer.whitespace = " \t\r"
+        lexer.whitespace_split = True
+        paths = {}
+        args = []
+        for word in [*lexer, ";"]:
+            if word not in ("|", "||", "&&", ";", "\n", "&"):
+                args.append(word)
+                continue
+            if len(args) == 1 and (assign := re.fullmatch(r"([a-zA-Z_]\w*)=(.*)", args[0])):
+                name, path = assign.groups()
+                paths[f"${name}"] = paths[f"${{{name}}}"] = path
+            elif args and re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(args[0]).name):
+                args = args[2:] if args[1:2] == ["-B"] else args[1:]
+            if (len(args) >= 2 and Path(paths.get(args[0], args[0])).name == "activity.py"
+                    and re.fullmatch(r"[a-z_]+", args[1])):
+                yield args[1]
+            args = []
+    except ValueError:
+        return
+
+
+def public_exchange(items, reply, events=None):
     """Publish only public messages and operation names, in provider order."""
     messages = []
+    commands = sum(item["type"] == "commandExecution" for item in items)
+    observed = [e.get("operation") or "unknown" for e in events] if events is not None else None
     for item in items:
         if item["type"] == "agentMessage" and item.get("text"):
             messages.append(item["text"])
             yield "**Coach**\n\n" + "\n".join("> " + line for line in messages[-1].splitlines())
         if item["type"] == "commandExecution":
             command = item.get("command", "")
-            operations = re.findall(
-                r"\s(status|setup|log|read|week|summary|outcomes|revise|plan|decide|preview|"
-                r"apply_import|correct|reflect|review|update|due|acknowledge|export)\b", command)
-            label = ", ".join(operations) or ("skill instructions" if "SKILL.md" in command else "command")
+            if observed is not None and commands == 1:
+                # A script may invoke the CLI repeatedly without spelling out its calls.
+                operations = ", ".join(observed)
+            else:
+                operations = ", ".join(op for op in activity_operations(command)
+                                       if observed is None or op in observed)
+            label = operations or ("skill instructions" if "SKILL.md" in command else "command")
             yield f"*Tool activity · {label}*"
     if not messages or messages[-1].strip() != reply.strip():
         yield "**Reply**\n\n" + "\n".join("> " + line for line in reply.splitlines())
@@ -460,7 +530,8 @@ def review_packet(runs):
             response = row["response"]
             trace = response["metadata"]["codexAppServer"]
             events = json.loads((directory / "calls.json").read_text())
-            operations = ", ".join(e["operation"] + (" (failed)" if e["status"] else "") for e in events)
+            operations = ", ".join((e.get("operation") or "unknown") + (" (failed)" if e["status"] else "")
+                                   for e in events)
             sections.extend([
                 f"### T{number} · {skill['name']} · {turn['model']}",
                 f"Thread `{turn['thread']}` · Turn `{trace.get('turnId')}`",
@@ -477,7 +548,7 @@ def review_packet(runs):
             if turn["errors"]:
                 sections.append("**Check findings** " + ", ".join(turn["errors"]))
             sections.append("**Person**\n\n> " + prompt["text"])
-            sections.extend(public_exchange(trace.get("items", []), response["output"]))
+            sections.extend(public_exchange(trace.get("items", []), response["output"], events))
     target.write_text("\n".join(lines) + "\n\n" + "\n\n".join(sections) + "\n")
     print(target)
     return target
