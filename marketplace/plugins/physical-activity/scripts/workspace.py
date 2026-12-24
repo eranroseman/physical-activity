@@ -279,6 +279,21 @@ def require_active(root: Path, record_id: str) -> None:
         raise RecordStateError("unconfirmed")
 
 
+@contextmanager
+def locked_record(root: Path, record_id: str, *, allow_revoked: bool = False):
+    """Check identity before enforcing Git exclusion, even on a fresh workspace."""
+    with _root_lock(root) as base:
+        protected = _protected(root)
+        if allow_revoked:
+            if require_record(root, record_id) == "new":
+                raise RecordStateError("unconfirmed")
+        else:
+            require_active(root, record_id)
+        if not protected:
+            raise UnsafeWorkspace
+        yield base
+
+
 def _rotate(root: Path, record_id: str, state: str) -> str:
     marker = managed_path(root, STATE_FILE)
     new_id = uuid4().hex

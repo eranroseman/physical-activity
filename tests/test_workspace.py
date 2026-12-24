@@ -253,13 +253,13 @@ def test_writer_checks_identity_without_reading_private_contents(root, record, c
         return read(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", private)
-    with workspace.locked(root):
-        workspace.require_active(root, old)
+    with workspace.locked_record(root, old) as base:
+        assert base == record
     version = call("deletion_preview")["version"]
     assert call("delete_record", version=version, confirmed=True)["remaining"] == []
     closed = call("status")["record_id"]
-    with workspace.locked(root):
-        for record_id, reason in [(old, "conflict"), (closed, "unconfirmed")]:
-            with pytest.raises(workspace.RecordStateError) as error:
-                workspace.require_active(root, record_id)
-            assert error.value.response == {"error": reason}
+    for record_id, reason in [(old, "conflict"), (closed, "unconfirmed")]:
+        with pytest.raises(workspace.RecordStateError) as error:
+            with workspace.locked_record(root, record_id):
+                pytest.fail("Unexpected access to the record")
+        assert error.value.response == {"error": reason}

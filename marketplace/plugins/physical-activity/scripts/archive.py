@@ -65,9 +65,8 @@ def deletion_preview(root: Path) -> dict:
 
 
 def delete_record(root: Path, *, record_id: str, version: str, confirmed: bool) -> dict:
-    with workspace.locked(root):
-        state = workspace.require_record(root, record_id)
-        if confirmed is not True or state == "new":
+    with workspace.locked_record(root, record_id, allow_revoked=True):
+        if confirmed is not True:
             return {"error": "unconfirmed"}
         digests, current = _inventory(root, record_id)
         if version != current:

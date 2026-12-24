@@ -247,3 +247,10 @@ def test_failed_revocation_preserves_record(root, record, call, monkeypatch):
         archive.delete_record(root, record_id=old, version=version, confirmed=True)
     assert {p: p.read_bytes() for p in record.iterdir() if p.is_file()} == before
     assert call("status")["state"] == "active"
+
+
+@pytest.mark.parametrize(("record_id", "error"), [("bad", "invalid_input"), ("f" * 32, "conflict")])
+def test_delete_checks_record_id_before_exclusion_on_fresh_workspace(root, raw_call, record_id, error):
+    result = raw_call("delete_record", record_id=record_id, version="0" * 64, confirmed=True)
+    assert result == {"error": error}
+    assert list(root.iterdir()) == [root / ".git"]
