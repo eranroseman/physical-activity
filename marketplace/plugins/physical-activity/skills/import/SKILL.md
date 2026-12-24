@@ -26,7 +26,7 @@ person's workspace root.
    the difference and check any matching manual entry. Leave uncertain rows
    unresolved.
 4. For an authorized import call `apply_import` with that `record_id`, file,
-   source, preview's `digest` and `versions`, and decisions keyed by line.
+   source, preview's `review` unchanged and decisions keyed by line.
    Use `new` for each distinct outing. For a confirmed duplicate use the
    existing completed activity ID to preserve its corrections, self-reflections
    and plan link. If two lines describe one unsaved outing, ask which

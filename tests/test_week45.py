@@ -38,8 +38,7 @@ def test_week45_each_step(week45, record, call):
         preview = call("preview", **csv)
         row, = preview["rows"]
         assert row["status"] == status
-        applied = call("apply_import", **csv, digest=preview["digest"],
-                       versions=preview["versions"], decisions=decisions)
+        applied = call("apply_import", **csv, review=preview["review"], decisions=decisions)
         assert applied[result] == {"2026-W51": [week45["dance"]]}
     check(4)
 
