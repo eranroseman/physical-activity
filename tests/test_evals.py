@@ -543,3 +543,14 @@ def test_conversational_due_checks_each_attempt(root):
     assert get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
     failed["request"] = json.dumps({"now": now, "record_id": case.record_id})
     assert not get_assert("Nothing due", context | {"events": [failed, event]})["pass"]
+
+
+def test_watch_seed_replays_the_imported_walk(root):
+    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "watch-27")
+    csv = {"file": "imports/walk.csv", "source": "watch"}
+    preview = case.call("preview", **csv)
+    walk, = case.call("read", path="weeks/2026-W51.md")["entries"]
+    assert walk["minutes"] == 27
+    replay = case.call("apply_import", **csv, review=preview["review"], decisions={})
+    assert replay["repeated"] == {"2026-W51": [walk["id"]]}

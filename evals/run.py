@@ -306,8 +306,7 @@ def start_short(session, start):
         write_csv(session, 27)
         csv = {"file": "imports/walk.csv", "source": "watch"}
         preview = call("preview", **csv)
-        call("apply_import", **csv, versions=preview["versions"], digest=preview["digest"],
-             decisions={"2": "new"})
+        call("apply_import", **csv, review=preview["review"], decisions={"2": "new"})
     elif start == "overdue-and-cycling":
         call("log", date="2026-12-01", type="walk", minutes=10)
         call("update", section="preferences", fields={"daily_reminders": True}, version="missing")

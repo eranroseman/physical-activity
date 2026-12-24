@@ -118,8 +118,7 @@ def test_delete_includes_import_by_header(record, call, filename):
     for name, data in keep.items():
         (record / name).write_bytes(data)
     review = call("preview", file=source, source="watch")
-    result = call("apply_import", file=source, source="watch", digest=review["digest"],
-                  versions=review["versions"], decisions={"2": "new"})
+    result = call("apply_import", file=source, source="watch", review=review["review"], decisions={"2": "new"})
     assert result["saved"]["2026-W51"]
     preview = call("deletion_preview")
     assert preview["paths"] == [source, "weeks/2026-W51.md"]

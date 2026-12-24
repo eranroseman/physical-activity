@@ -159,7 +159,7 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
 `source` name across exports from one device or service.
 
 1. Call `preview` with `{"file":"imports/dance.csv","source":"watch"}`.
-   It returns `digest`, `versions` and `rows`. Each row has its starting
+   It returns `rows` and `review`. Each row has its starting
    `line` (the header is line 1), `status` and possible activity IDs in
    `matches`. The optional `overlaps` lists other CSV lines that could
    describe the same outing, including across midnight. Valid rows
@@ -172,17 +172,20 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
    An existing activity ID attaches the source and preserves all corrections
    and links. Resolve any change to the activity or plan separately.
    Leave `repeated` rows alone. Identify `invalid` rows by line for repair.
-3. Call `apply_import` with the same file and source, both values returned
-   by preview and a decision for each resolved line. For example, after
+3. Call `apply_import` with the same file and source, preview's `review`
+   unchanged and a decision for each resolved line. The `review` records the
+   weekly files behind each match. For example, after
    confirming a match, use
-   `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"decisions":{"2":"a-789"}}`.
+   `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","review":{"digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"lines":{"2":{"path":"weeks/2026-W51.md","matches":{"a-789":"weeks/2026-W51.md"}}}},"decisions":{"2":"a-789"}}`.
    For two confirmed distinct walks, use `{"2":"new","3":"new"}` as the
    decisions. For one outing in two unsaved rows, save the chosen line
    first. Preview again and attach the other line to that activity ID.
 
 Report `saved` and `repeated` activity IDs by week. Undecided or invalid
 lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
-bad date). Check `failed` for any weeks that did not save. After a conflict
+bad date). Check `failed` for any weeks that did not save. Any edit to a
+line's weekly file or a file with one of its matches, even to notes, makes
+that decision stale. The `path` names the changed file. After a conflict
 or partial save within the same record, preview again. Previously saved rows replay automatically.
 
 ## Check-in and progress

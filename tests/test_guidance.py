@@ -125,3 +125,15 @@ def test_restart_examples(raw_call):
     restart = json.loads(request.replace("fedcba9876543210fedcba9876543210", closed))
     current = raw_call("setup", **restart)["record_id"]
     assert current not in {active, closed}
+
+
+def test_csv_match_example(record, record_id, call, raw_call):
+    commands = (PLUGIN / "references/commands.md").read_text().split("## CSV imports")[1]
+    preview, request, _ = [json.loads(text) for text in re.findall(r"\x60(\{.*?\})\x60", commands.split("\n## ")[0])]
+    (record / preview["file"]).write_text("date,type,duration\n2026-12-19,dance,25\n")
+    dance = call("log", date="2026-12-19", type="dance", minutes=25)
+    offered = raw_call("preview", **preview)["review"]
+    example = request["review"]
+    assert example["lines"] == {"2": {"path": dance["path"], "matches": {"a-789": dance["path"]}}}
+    request.update(review=offered, record_id=record_id, decisions={"2": dance["id"]})
+    assert raw_call("apply_import", **request)["saved"] == {"2026-W51": [dance["id"]]}
