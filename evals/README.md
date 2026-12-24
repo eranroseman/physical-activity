@@ -2,7 +2,7 @@
 
 The two pilots use the same fictional [45-minute week](../docs/evals.md#the-45-minute-week).
 They send inputs and tool results to the configured model provider and may incur
-charges. The [offline suite](../README.md#verify-the-installation)
+charges. The [offline suite](../CONTRIBUTING.md#run-the-offline-tests)
 needs no credentials or Node.
 
 ## Run the pilots

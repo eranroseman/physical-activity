@@ -57,7 +57,7 @@ A later conversation can show a closed week.
 
 Confirm the activity goal when the coach checks it with you. You should
 find the goal in `coaching/goals.md` and the skipped topic in `profile.md`.
-You can [change reminder preferences](../README.md#plan-a-week-and-set-reminders)
+You can [change reminder preferences](../docs/how-to/plan-and-set-reminders.md#change-your-reminder-preferences)
 separately.
 
 ### Choose the first weekly plan

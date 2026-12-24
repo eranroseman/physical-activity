@@ -12,7 +12,7 @@ Can the coach respect a decision, remember it across conversations and report th
 
 ## How to run a case
 
-Start with the [offline checks and disposable install](../README.md#verify-the-installation).
+Start with the [offline checks and disposable install](../CONTRIBUTING.md#verify-the-installation).
 The [fictional demonstration](../examples/demo.md) reproduces the two
 substitution reports. For live conversations, use the [pilot commands](../evals/README.md#run-the-pilots)
 and [short cases and review packet](../evals/review.md#collect-the-evidence).

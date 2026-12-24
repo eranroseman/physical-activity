@@ -45,10 +45,8 @@ identify an entry and get its current version before a correction.
 | `read` | `{"path":"weeks/2026-W51.md"}` | `{"entries":[{"kind":"completed","id":"a-123","date":"2026-12-14","type":"walk","minutes":20}],"version":"v1"}` |
 | `correct` | `{"record_id":"0123456789abcdef0123456789abcdef","id":"a-123","version":"v1","fields":{"minutes":25}}` | `{"id":"a-123","path":"weeks/2026-W51.md","version":"v2"}` |
 
-Identifiers and versions above are abbreviated. A nonzero exit returns an
-`error`, with `path` and `line` when available. Stop on `unsafe_workspace`.
-For a file version conflict within the same record, read the current file
-and check the disputed change with the person. Confirm only successful writes.
+Identifiers and versions above are abbreviated. Confirm only successful
+writes. See [errors](#errors) for a nonzero exit.
 
 ## Onboarding and self-reflections
 
@@ -283,3 +281,19 @@ Only after fresh agreement, call `setup` with the current revoked ID, for
 example `{"record_id":"fedcba9876543210fedcba9876543210","restart":true}`.
 Use its new active ID only for newly agreed work. Confirm any new scheduled
 checks separately.
+
+## Errors
+
+A nonzero exit returns an `error`, with `path` and `line` when available.
+
+| Error | Cause | Response |
+| --- | --- | --- |
+| `conflict` | A file, preview or reservation changed after its version was read, or the `record_id` is stale. | For a changed file or preview, read the current state and check the disputed change with the person before retrying. For a stale ID, stop and revisit the original intent. Never fetch a new ID to replay the request. A scheduled check ends silently. |
+| `interrupted` | Deletion stopped partway. The record is revoked. | Report `deleted` and `remaining`, then follow [restart](#restart-after-deletion). |
+| `invalid_csv` | The CSV header lacks a required column, repeats one or has an unsupported one. | Ask the person to repair the header, then preview again. |
+| `invalid_input` | The request has a missing, unknown or malformed field, including `record_id`, or a decision that doesn't fit the current record, such as an unknown `planned_id` or a commitment already skipped. | Check the request against this reference and reread the week before correcting it. |
+| `invalid_record` | The saved Markdown is malformed or an entry's reference doesn't resolve. | Show the person the `path` and `line` and agree on a repair using the [record format](record-format.md). |
+| `not_found` | `correct` or `revise` received an ID that isn't in the record. | Find the current ID with `read` or `week`. |
+| `plan_exists` | `plan` was called for a week that already has planned entries. | Use `week` to show the existing plan and `revise` for an agreed change. |
+| `unconfirmed` | An operation that needs agreement lacked `confirmed: true`, or the record is revoked. | Ask for agreement to the specific change. For a revoked record, follow [restart](#restart-after-deletion). |
+| `unsafe_workspace` | Git protection failed, a path is unsafe or a file operation failed. | Stop and explain what prevented the operation. Never write the files directly. |
