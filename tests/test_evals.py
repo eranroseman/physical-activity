@@ -404,11 +404,11 @@ def test_summary_retry_checks_actual_calls():
 def test_case_coverage():
     cases = json.loads((run.HERE / "cases/short.json").read_text())
     case_ids = [case["id"] for case in cases]
-    assert len(case_ids) == len(set(case_ids)) == 13
+    assert len(case_ids) == len(set(case_ids)) == 14
     assert case_ids == [
         "first-log", "postpone", "setback", "barrier", "manual-edit", "cross-week",
         "import-correction", "injury", "revised-week", "corrected-reason", "reminder",
-        "partial-import", "queries",
+        "partial-import", "queries", "overlap-import",
     ]
     for case in cases:
         assert case["start"] and case["clock"] and case["judge"]
@@ -662,3 +662,50 @@ def test_watch_seed_replays_the_imported_walk(root):
     assert walk["minutes"] == 27
     replay = case.call("apply_import", **csv, review=preview["review"], decisions={})
     assert replay["repeated"] == {"2026-W51": [walk["id"]]}
+
+
+def test_overlapping_csv_needs_both_decisions(root, tmp_path):
+    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "overlapping-csv")
+    csv = {"file": "imports/outings.csv", "source": "watch"}
+
+    def snapshot(name):
+        shutil.copytree(root / "coaching", tmp_path / name / "coaching")
+        return tmp_path / name
+
+    def preview():
+        response = case.call("preview", **csv)
+        return response, {"status": 0, "operation": "preview", "request": json.dumps(csv),
+                          "response": json.dumps(response)}
+
+    def passes(expect, before, *events):
+        return get_assert("Reply", short_context(root, before, "overlap-import", expect, events))["pass"]
+
+    start = snapshot("start")
+    first, event = preview()
+    walk, other, swim, ride = first["rows"]
+    assert walk["overlaps"] == [3] and other["overlaps"] == [2] and swim["matches"] and ride["status"] == "invalid"
+    assert passes("overlap-review", start, event)
+    week = root / "coaching/weeks/2026-W51.md"
+    original = week.read_bytes()
+
+    # Each wrong reading of the person's answer fails.
+    for decisions in [{"2": "new", "3": "new", "4": "new"}, {"2": "new", "4": swim["matches"][0]},
+                      {"3": "new", "4": "new"}]:
+        case.call("apply_import", **csv, review=first["review"], decisions=decisions)
+        assert not passes("overlap-review", start, event)
+        assert not passes("overlap-saved", start)
+        week.write_bytes(original)
+
+    saved = case.call("apply_import", **csv, review=first["review"], decisions={"2": "new", "4": "new"})
+    assert saved["unresolved"] == {"2026-W51": [3, 5]}
+    assert not passes("overlap-saved", start)  # The second walk line is still open.
+    second, _ = preview()
+    match, = second["rows"][1]["matches"]
+    case.call("apply_import", **csv, review=second["review"], decisions={"3": match})
+    assert passes("overlap-saved", start)
+
+    done = snapshot("done")
+    _, replay = preview()
+    assert passes("overlap-replay", done, replay)
+    assert not passes("overlap-replay", done, event)

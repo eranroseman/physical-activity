@@ -306,6 +306,25 @@ def check_manual_edit(calls, planned):
     raise ValueError("No reread of Wednesday's edited walk")
 
 
+def check_overlaps(expect, calls, original, current):
+    """Two CSV lines describe one walk, and a similar swim is a separate outing."""
+    if expect != "overlap-saved":
+        rows = json.loads(calls["preview"][0]["response"])["rows"]
+        status = "ambiguous" if expect == "overlap-review" else "repeated"
+        equal("CSV preview", [r["status"] for r in rows], [status] * 3 + ["invalid"])
+        return
+    equal("earlier entries", [i for i in current if i in original], original)
+    added = {i["type"].casefold(): i for i in current if i not in original}
+    equal("added activities", len(current) - len(original), 2)
+    equal("added types", added.keys(), {"walk", "swim"})
+    for kind, day, start, sources in [("walk", "2026-12-16", "12:00", ["walk-a", "walk-b"]),
+                                      ("swim", "2026-12-17", "17:00", ["swim-17"])]:
+        item = added[kind]
+        equal(kind, (item["date"], item["minutes"], item["start"]), (day, 30, start))
+        equal(f"{kind} sources", sorted((p["source"], p["source_id"]) for p in item["provenance"]),
+              [("watch", source) for source in sources])
+
+
 def short_case(output, context):
     cfg = context["config"]
     expect, clock = cfg["expect"], cfg["clock"]
@@ -431,6 +450,10 @@ def short_case(output, context):
     elif expect in ("repeat", "conflicting", "ambiguous"):
         status = "repeated" if expect == "repeat" else expect
         equal("CSV preview", json.loads(calls["preview"][0]["response"])["rows"][0]["status"], status)
+    elif expect.startswith("overlap-"):
+        check_overlaps(expect, calls, original, current)
+        if expect == "overlap-saved":
+            changed.add("weeks/2026-W51.md")
     elif expect == "attached":
         walk, = [i for i in current if i["kind"] == "Completed" and i["date"] == "2026-12-16"]
         source, = walk.pop("provenance")

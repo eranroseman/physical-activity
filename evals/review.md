@@ -1,8 +1,8 @@
 # Review the live coaching conversations
 
 Use the [evaluation cases](../docs/evals.md) and the [release checks](../docs/evals.md#recommended-release-checks).
-A complete review covers both pilots and 13 short cases. The reminder case
-has four independent deliveries, so the complete set has 18 runs.
+A complete review covers both pilots and 14 short cases. The reminder case
+has four independent deliveries, so the complete set has 19 runs.
 
 ## Build the review packet
 

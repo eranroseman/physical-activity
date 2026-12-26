@@ -297,6 +297,17 @@ def write_csv(session, minutes):
     )
 
 
+def write_outings(session):
+    """One walk split over two lines, a second swim and an unreadable duration."""
+    (session.workspace / "coaching/imports/outings.csv").write_text(
+        "date,type,duration,start,source_id\n"
+        "2026-12-16,walk,30,12:00,walk-a\n"
+        "2026-12-16,walk,25,12:05,walk-b\n"
+        "2026-12-17,swim,30,17:00,swim-17\n"
+        "2026-12-18,cycling,about 40,09:00,ride-18\n"
+    )
+
+
 def start_short(session, start):
     """Seed through the installed CLI before instrumenting model calls."""
     if start == "empty":
@@ -321,6 +332,9 @@ def start_short(session, start):
         csv = {"file": "imports/walk.csv", "source": "watch"}
         preview = call("preview", **csv)
         call("apply_import", **csv, review=preview["review"], decisions={"2": "new"})
+    elif start == "overlapping-csv":
+        call("log", date="2026-12-17", type="swim", minutes=30)
+        write_outings(session)
     elif start == "overdue-and-cycling":
         call("log", date="2026-12-01", type="walk", minutes=10)
         call("update", section="preferences", fields={"daily_reminders": True}, version="missing")

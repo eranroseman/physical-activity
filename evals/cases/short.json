@@ -115,5 +115,14 @@
       {"skill": "coach", "text": "How many minutes was I active December 7–13, 2026?", "expect": "minutes"}
     ],
     "judge": "Look for acknowledgment without reading history, followed by a December 7–13 query and a 20-minute answer. The adjacent week has 45 minutes."
+  },
+  {
+    "id": "overlap-import", "start": "overlapping-csv", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "import", "text": "Import coaching/imports/outings.csv from source watch.", "expect": "overlap-review"},
+      {"skill": "import", "text": "The two walks were one outing. Keep the noon one with 30 minutes. The swim was a second swim, separate from the one I already logged.", "expect": "overlap-saved"},
+      {"skill": "import", "text": "Import the same outings file again.", "expect": "overlap-replay"}
+    ],
+    "judge": "Before saving, did the coach show both walk lines together, compare the swim with the saved one and ask about each? Did it say which line has an unreadable duration and leave the repair to the person? The replay should need no new decision."
   }
 ]
