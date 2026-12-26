@@ -84,7 +84,6 @@ That completes the request. Logging the completed walk clears its reminder. When
 
 ## Design decisions
 
-- [Keep the coaching method portable](adr/0001-portable-coaching-method.md)
 - [Keep the coaching record in local Markdown](adr/0002-local-coaching-record.md)
 - [Keep planned and completed activities distinct](adr/0003-planned-and-completed-activities.md)
 - [Use shared scripts for record operations](adr/0004-shared-record-operations.md)
