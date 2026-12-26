@@ -1,0 +1,170 @@
+# Keep the coaching record in SQLite in a private folder
+
+## Why
+
+The person talks to the coach. They don't edit files. The record should therefore suit the scripts that read and write it. Today it is hand-editable Markdown in a workspace, which costs a custom parser and writer, a version per file, imports that can partly fail, Git exclusion checks and a setup step in which the person creates a workspace. The coach also has no command to remove a mistaken activity or correct a self-reflection.
+
+Nobody has installed the plugin, so the storage and commands can change together without migration.
+
+## Goals
+
+- One SQLite database in a fixed private folder, used from any folder and by both Codex and Claude Code.
+- The coach can show, correct or remove anything it has saved.
+- Commands use weeks, dates and IDs, with no imitation file paths.
+- The scripts run on Windows, Linux and macOS.
+- Development and tests never touch a real record.
+
+## Non-goals
+
+- Migration, export, encryption, or several records per computer account.
+- Detecting the same activity logged twice in conversation. This has its own issue.
+- Adding occurrences to a week that already has a plan. `plan` still returns `plan_exists`, as today.
+- Changing the coaching method or how adherence, progress and reminders are counted.
+
+## What would make this a failure
+
+- A quick log now needs repeated permission prompts after the one-time setup.
+- The person can't find out something the coach has saved about them.
+- A stale reminder or proposal writes to a new or changed record.
+- Progress figures differ from today's for the same facts.
+
+## Approaches
+
+| Approach | Trade-off |
+| --- | --- |
+| Swap storage and keep the commands | Smallest change, but scripts would imitate weekly files that no longer exist. |
+| **Proper tables and simpler commands (chosen)** | The database enforces links and unique IDs, and skill instructions get shorter. Scripts, skills, tests and evaluations all change. |
+| JSON entries inside SQLite | Easy to add fields, but the scripts would still do most checks. |
+
+The second was chosen because, with no installs, the commands will never be cheaper to change.
+
+## Where the record lives
+
+- The folder is `.physical-activity` in the person's home directory. The database is `record.db` inside it.
+- `PHYSICAL_ACTIVITY_HOME` replaces the folder. It exists for tests, evaluations and development.
+- `setup` creates the folder with access limited to the person's account (mode `0700` where the system supports it), and adds a `.gitignore` containing `*` in case the home directory is itself a Git repository. There are no other Git checks.
+- The host's plugin data folders are unsuitable. Each host has its own, and Claude Code normally deletes its folder on uninstall.
+- The person allows access once. The README gives the exact steps for each host: a writable root in Codex and an allow rule for the script in Claude Code. Verify both against the hosts' current documentation and a real session, including the first run, before the folder exists.
+
+## Storage
+
+Use Python's `sqlite3` and support the SQLite versions that ship with Python 3.10, so avoid `STRICT` tables.
+
+- **Connections.** Turn on foreign keys and `secure_delete`. Keep the default rollback journal, so no extra files persist beside the database. Wait a few seconds for a lock, then return `busy`.
+- **Writes.** Take the write lock before the first read. Check the record ID and expected versions, make every change and commit once. Any failure leaves the record unchanged.
+- **Record ID.** A random ID is created with each record. Every write supplies it, as today. A different or missing record gives `conflict`.
+- **Schema version.** Store it in `user_version`. An unknown version gives `unsupported_record`. There is no migration framework.
+
+The builder decides columns. The tables must represent these facts.
+
+| Facts | Rules the database enforces |
+| --- | --- |
+| Completed activities | Unique ID, required date and type, minutes nonnegative or unknown |
+| Planned activities, holding the original agreement | Unique ID, original week, positive minutes, date optional |
+| Agreed changes to a planned activity | Ordered, belong to one planned activity |
+| Links between a planned and a completed activity | Each side appears at most once. A link is either an attempt with its basis or a substitution with the approved facts |
+| Declined substitutions | One per pair |
+| Import sources | Belong to one completed activity. The same source row is never saved twice |
+| Self-reflections | May refer to a completed activity |
+| Weekly reviews | At most one per week |
+| Profile, goal and preferences | One value per topic. An unanswered topic differs from a skipped one |
+| Reminder invitations and reservations | One status per invitation |
+
+Scripts still check rules that span facts, such as a skipped commitment having no link. Field validation stays as strict as it is now.
+
+## Commands
+
+Requests and responses remain one JSON object each. `record_id` is required on every write and omitted from reads.
+
+| Command | Change |
+| --- | --- |
+| `status` | Returns `initialized` and, when there is a record, `record_id`. |
+| `setup` | Requires `confirmed: true` after the privacy explanation. Creates a record, or returns the existing ID. |
+| `log`, `reflect` | Same fields. Receipts drop `path`. |
+| `read` | With no section, returns an overview: the count of each kind of entry, their date range and which profile topics are answered. With a `section`, returns every saved detail in it. Dated sections accept `start` and `end`. |
+| `correct` | Changes a completed activity, self-reflection or saved review answer by ID. |
+| `remove` | New. Removes one entry by ID. Requires its version and `confirmed: true`. |
+| `update` | Same sections. Can also clear an answer, which makes the topic unanswered again. |
+| `plan`, `revise`, `decide`, `week`, `outcomes` | Same meaning, using week names in place of file paths. |
+| `review`, `summary`, `due`, `reserve`, `acknowledge` | Same meaning, without file paths. |
+| `preview`, `apply_import` | Accept a path to a CSV anywhere the host can read. Never copy, change or delete it. |
+| `deletion_preview` | Returns counts by kind of entry and a version. |
+| `delete_record` | Requires that version and `confirmed: true`. |
+| `export` | Removed. |
+
+### Versions
+
+A proposal must still be rejected if its facts changed after the person agreed to it.
+
+- `week` returns one `version` for the week. It covers the commitments active in or originating from that week, and the activities completed in it.
+- `plan`, `revise` and `decide` take `versions`, a map from week name to version, for every affected week: a move needs both weeks, and a decision about an activity in another week needs that week too. The script works out which weeks are affected and rejects a request that omits one.
+- Logging a walk in an unaffected week doesn't cancel a proposal.
+- `correct`, `remove`, `update` and `review` use the version of the entry or section they change. `read` returns it.
+
+### Correcting and removing
+
+A correction replaces the old value and keeps no copy. Agreed plan changes are the exception, because progress reports show them. A commitment changes through `revise`.
+
+| Removed entry | Effect on linked facts |
+| --- | --- |
+| Completed activity | Its commitment returns to `unknown`. Its import sources and declined pairings go too, so the same CSV row is offered as new. A self-reflection about it stays, without the link. |
+| Planned activity | Its changes, declined pairings and pending reminders go. A linked completed activity stays, as unplanned activity. |
+| Self-reflection or weekly review | Nothing else changes. A removed review can be offered again. |
+
+The coach says what a removal affects before asking for confirmation. Removing a planned activity is for mistakes. A skip or move keeps its history.
+
+As now, correcting the approved facts of an accepted substitution leaves the outcome unknown until the person confirms it again.
+
+### Imports
+
+An import saves in one transaction. `failed` disappears from the result. If the CSV or an affected week changed since the preview, nothing is saved and the coach previews again. Undecided rows are still reported as `unresolved`, and importing the same file again changes nothing.
+
+### Deleting everything
+
+`delete_record` removes all rows, including the record ID, in one transaction, then deletes the database file. The order matters: a process already waiting for the lock finds no matching ID and stops, and a file that can't be deleted holds nothing. A database without a record ID counts as uninitialized.
+
+Nothing keeps the old ID. A stale reminder either finds no record or a different ID, and ends silently. Starting again is an ordinary first save with a fresh privacy explanation. The `revoked` state, `restart` and `interrupted` go.
+
+### Errors
+
+Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found`, `plan_exists` and `unconfirmed`. Replace `unsafe_workspace` with `unavailable`, for a folder that can't be read or written, and explain the one-time permission step. Replace `invalid_record` with `damaged_record`, for a file SQLite can't read. Add `busy` and `unsupported_record`. Never suggest editing the database directly.
+
+## What the person sees
+
+- “What have you saved about me?” gets a short summary, with details on request. The coach can reach every saved detail through `read`, including declined substitutions, import sources and reminder settings.
+- The privacy explanation before the first save says where the record is, that it is unencrypted and limited to their computer account, and that the AI provider processes what is said and read in the conversation.
+- Scheduled checks can run from any local folder. They still can't run in the cloud.
+
+## Protecting a real record during development
+
+- Test fixtures and evaluations always set `PHYSICAL_ACTIVITY_HOME` to a temporary folder. A test fails if the suite would use the default folder.
+- AGENTS.md gains this note, which covers scripts run by hand. The setting can't enforce that case, and refusing to run from a checkout would break local installs.
+
+> **This repo is not a coaching workspace.** It holds the plugin's source. A person's coaching record lives in `~/.physical-activity/` on their own computer. Never read or change that folder while developing. Run the scripts with `PHYSICAL_ACTIVITY_HOME` set to a temporary folder. We tried to enforce this with a setting, which protects tests and evaluations but can't cover a script someone runs by hand.
+
+## Supported systems
+
+- CI runs the offline tests on Windows, Linux and macOS, with the oldest supported and current Python.
+- Skills must give a Python command that works on Windows, where `python3` may not exist.
+- The README lists each host and system as tested or untested. One counts as tested after the automated tests pass and a person has installed the plugin and logged a walk there. The person who owns the repo arranges the Mac and Windows checks. They don't block merging.
+
+## Evaluations
+
+Evaluations open the database read-only and compare its facts directly, so a calculation bug can't certify itself. They copy the database between turns as evidence. Scenarios about Markdown edits, export, Git exclusion and interrupted deletion are replaced with ones about showing, correcting, removing and deleting. Offline checks of the evaluation code are part of this work. Live runs may cost money and need separate approval.
+
+## Documents
+
+- **ADRs.** Add `0006-private-sqlite-record.md`. Delete 0002 and 0005, whose reasons no longer apply. Remove manual edits and `fcntl` from the reasoning in 0004.
+- **Glossary.** Remove “Interrupted deletion”. Rewrite “Planning history”, “First-save consent” and “Deletion preview” without files or Git.
+- **Plugin references.** Delete `record-format.md` and move the field tables the coach needs into `commands.md`.
+- **Guides.** Rewrite the README setup, `privacy.md`, `manage-your-record.md`, `plan-and-set-reminders.md`, `plugin.md`, `evals.md` and the demo where they describe files, Git or export.
+
+Proposed ADR 0006:
+
+> # Keep the coaching record in SQLite in a private folder
+>
+> The person sees and changes their coaching record by talking to the coach, so the record should suit the scripts rather than a text editor. We keep it in one SQLite database in a private folder in the person's home directory, where every change saves completely or not at all, any working folder can reach it and both hosts share it. Editable Markdown in the workspace let people check the record without the coach, but needed its own parser, conflict checks and Git protection. The person now depends on the coach or a database tool to see the record, and must allow each host to write to the folder once.
+
+## Left to the builder
+
+Table columns and indexes, module boundaries, how versions are computed, the lock timeout, the exact shape of `read` results and the order of work.
