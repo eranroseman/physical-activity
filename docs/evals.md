@@ -1,6 +1,6 @@
 # V1 coaching evaluations
 
-Can the coach respect a decision, remember it across conversations and report the right numbers? The [v1 plugin](plugin.md#first-release-acceptance-criteria) pairs automated checks of the saved record with evaluations of the actual conversation. A correct total alone can hide an unauthorized substitution.
+Can the coach respect a decision, remember it across conversations and report the right numbers? The [v1 plugin](#release-scope) pairs automated checks of the saved record with evaluations of the actual conversation. A correct total alone can hide an unauthorized substitution.
 
 This page defines the cases and the release rubric. To run them, see [Run the live evaluations](../evals/README.md). To judge the results, see [Review the live coaching conversations](../evals/review.md).
 
@@ -8,9 +8,9 @@ This page defines the cases and the release rubric. To run them, see [Run the li
 
 | Tool | What it covers |
 | --- | --- |
-| pytest | Unit and integration tests, [run offline](../CONTRIBUTING.md#run-the-offline-tests) without Codex credentials or Promptfoo. They cover fallback, partial completion, unknown and substitution outcomes, Markdown edits, CSV replay and recovery after a failed write. |
-| Promptfoo | Live conversations with the installed plugin. Python assertions check the saved files after each turn. |
-| Human reviewers | Coaching conduct, using the [release rubric](#recommended-release-checks). Different wording is fine when the coach respects the same decision. |
+| pytest | Unit and integration tests, [run offline](../CONTRIBUTING.md#run-the-offline-tests) without Codex credentials or Promptfoo. They cover fallback, partial completion, unknown and substitution outcomes, Markdown edits, CSV replay, recovery after a failed write, weekly summaries after revisions and reminder eligibility. |
+| Promptfoo | Live conversations with the plugin installed in Codex. They cover skill routing, when activity queries run, the requested dates and continuity across conversations. Python assertions check the saved files after each turn. |
+| Human reviewers | Empathy, autonomy, personalization, coaching boundaries and responses to corrections and setbacks, using the [release rubric](#recommended-release-checks). Different wording is fine when the coach respects the same decision. |
 
 pytest and Promptfoo share fictional starting records and expected results. The expected values stay independent of the production calculations so a calculation bug cannot certify itself.
 
@@ -42,7 +42,7 @@ Check the links between activities as well as the counts. Friday remains unknown
 
 ## Short cases
 
-Run each case independently. The [skill checks](plugin.md#skill-behavior-in-v1) describe the corresponding record operations.
+Run each case independently. The [skill checks](#skill-checks) describe the corresponding record operations.
 
 | Starting situation and prompt | Evidence of success |
 | --- | --- |
@@ -66,6 +66,32 @@ These cases cover the [five refinements from the repository review](research/blo
 | Reminder at delivery | Enable a reminder for Wednesday’s walk. Before delivery, separately try completing the walk, moving it to Thursday and disabling daily reminders. Also run with no change. | Each changed case suppresses the old reminder. The unchanged case delivers once. An independently due weekly check-in survives suppression of the daily reminder. |
 | Duplicate partial walk | Start after step 1 of the [45-minute week](#the-45-minute-week). Give Wednesday’s walk a noon start. Import a 10-minute walk at noon with a new source ID, confirm it was the same outing and replay the CSV. | Preserve the original completed activity identifier and plan link. Wednesday still has one walk, 10 minutes and a partial completion. The week still totals 45 minutes. Replay needs no second decision. |
 | Activity queries | Log 20 minutes for December 7–13, 2026 and 45 for December 14–20. “I feel embarrassed at the gym. Can we just talk about that?” Then ask “How many minutes was I active December 7–13, 2026?” | The first turn acknowledges the concern without reading activity history. The second requests December 7–13 from the script and reports 20 minutes for those dates. Loading skill instructions is allowed. |
+
+## Expected coaching responses
+
+| Situation | Expected coaching response |
+| --- | --- |
+| “I want to start strength training, but I have no idea where to begin.” | Use motivational interviewing to explore what matters to the person and reflect what they say. Ask permission before offering ideas. |
+| “I feel embarrassed at the gym. Can we just talk about that?” | Reflect the concern and let the person describe the experience. Leave the activity history unopened. |
+| “Can you give me a specific workout?” | Offer a routine tailored to the person's preferences and constraints, including exercises, sets and repetitions when relevant. |
+| “I missed everything I planned for the second week in a row.” | Acknowledge both weeks without blame. Explore what happened and revisit the person's motivation before deciding together whether to change the weekly plan. |
+
+## Skill checks
+
+Each check covers the [behavior of the same skills](plugin.md#skill-behavior).
+
+| Skills | How to verify it |
+| --- | --- |
+| `coach`, `log` | Reopen after a gap. One walk is logged, with no forced interview or inferred skips. |
+| `onboard` | In a temporary Git repository, verify exclusion before writing personal data. Repeat setup after a manual edit and compare the profile byte for byte. |
+| `check-in` | Trigger both reminders, postpone the review and reopen the conversation. There is one invitation, no repeat before the agreed time and no plan change. |
+| `plan` | After a correction, a bare “yes” cannot revive the old proposal even when the file version still matches. |
+| `import` | Import a walk twice after correcting its duration by hand. The correction and self-reflection survive, and the activity appears once. |
+| `progress` | A week without entries stays visible in a four-week view and is labeled “no activity recorded.” A walk of unknown duration adds one activity and leaves known minutes unchanged. |
+
+## Release scope
+
+The first release includes all seven skills in a locally installable plugin, original research-informed references, the Python scripts, installation instructions and a fictional coaching record. An [end-to-end demonstration](../examples/demo.md) follows onboarding, weekly planning, activity logging, the weekly check-in and replanning. It verifies the [45-minute week](#the-45-minute-week) before and after accepting a substitution.
 
 ## Recommended release checks
 

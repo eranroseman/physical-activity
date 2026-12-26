@@ -22,7 +22,7 @@ person's workspace root.
 3. Show the CSV lines listed in `overlaps` together. Use `read` to show
    the saved activities in `matches`, including candidates across midnight.
    Ask whether the rows describe one outing or separate activities, even
-   when their source IDs differ. For changed data under the same ID, explain
+   when their start times or source IDs differ. For changed data under the same ID, explain
    the difference and check any matching manual entry. Leave uncertain rows
    unresolved.
 4. For an authorized import call `apply_import` with that `record_id`, file,
@@ -38,7 +38,7 @@ person's workspace root.
    resolve only outstanding rows. If a later summary fails, retry only
    the summary.
 
-Handle [corrections and attempt links](../log/SKILL.md) separately.
+Resolve any change to the activity or plan after the import. Handle [corrections and attempt links](../log/SKILL.md) separately.
 Matching an import never upgrades a partial completion. Use
 [plan](../plan/SKILL.md) for substitutions, respecting declined pairings
 until the person reopens them.

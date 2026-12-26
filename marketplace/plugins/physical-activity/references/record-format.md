@@ -24,9 +24,19 @@ I want to try the riverside path next time.
 ```
 
 Keep the identifier when correcting an activity. The script gives a second
-walk its own identifier even if both walks have the same details. The date,
-type and minutes are required. Use `unknown` for an unreported duration.
-Start time, intensity and notes are optional. Times are local.
+walk its own identifier even if both walks have the same details.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `date` | Local YYYY-MM-DD in this file's week | Yes | |
+| `type` | Text | Yes | |
+| `minutes` | Whole number, or `unknown` if unreported | Yes | |
+| `start` | Local time with two hour digits, such as `09:00` | No | |
+| `intensity` | Text | No | |
+| `notes` | Text | No | |
+| `planned_id` | Identifier of the [planned activity](#attempts-and-substitutions) it attempts | No | |
+| `basis` | `attempt` or the reported fallback condition | No | `attempt` |
+| `provenance` | JSON list of [import sources](#imported-activities), managed by the script | No | |
 
 The script reads named bullets immediately below the entry heading. Keep
 the identifier in brackets. Entry names such as `### Completed` are
@@ -52,21 +62,39 @@ on its own.
 - equipment: null
 ```
 
-* `profile.md` supports `motivation`, `background`, `current_activity`,
-  `past_experiences`, `limitations`, `health`, `constraints`, `barriers`,
-  `equipment`, `surroundings`, `available_time` and `confidence` as text.
-* `goals.md` holds the agreed activity goal as `goal` text.
-* `preferences.md` supports `activities` text, `check_in_day` (Monday 1
-  through Sunday 7), `check_in_time`, `daily_reminders` (`true` or `false`)
-  and `reminder_time`. Local schedules accept both `9:00` and `09:00`.
-  Use two hour digits for a completed activity's `start`. The default weekly
-  check-in is Sunday at 18:00. Daily reminders start disabled.
+`profile.md` supports `motivation`, `background`, `current_activity`,
+`past_experiences`, `limitations`, `health`, `constraints`, `barriers`,
+`equipment`, `surroundings`, `available_time` and `confidence`. Each is
+optional text, or `null` if skipped.
+
+`goals.md` has one field.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `goal` | Text of the agreed activity goal | Yes | |
+
+`preferences.md` accepts these fields. Times can be `9:00` or `09:00`.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `activities` | Text, or `null` if skipped | No | |
+| `check_in_day` | Monday `1` through Sunday `7` | No | `7` |
+| `check_in_time` | Local time | No | `18:00` |
+| `daily_reminders` | `true` or `false` | No | `false` |
+| `reminder_time` | Local time for schedules without a clock time | No | |
+| `invitations` | JSON object of [delivery status](#reminders-and-weekly-answers), managed by the script | No | |
+| `reservations` | JSON object of [pending deliveries](#reminders-and-weekly-answers), managed by the script | No | |
 
 ## Self-reflections
 
-Keep only the person's own words in `text`. Each self-reflection has its
-own identifier in `reflections/YYYY-MM-DD.md`.
-Its `date` must match the filename.
+Each self-reflection has its own identifier in `reflections/YYYY-MM-DD.md`.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `date` | Local YYYY-MM-DD matching the filename | Yes | |
+| `text` | Only the person's own words | Yes | |
+| `activity_id` | Identifier of a completed activity | No | |
+
 For example, this entry in `reflections/2026-12-14.md` uses the optional
 `activity_id` to link to the walk above.
 
@@ -94,11 +122,25 @@ from Sunday to Monday. The walk is now active in `2027-W01`.
 - change: {"date":"2027-01-04"}
 ```
 
-Each occurrence has its own entry. Include type, intensity, a positive
-whole number of minutes, date and schedule. Use `null` for an open day.
-A fallback is optional. Each confirmed revision adds one `change` line
-with just the fields that changed. Read these lines in order. Opening
-the day after a move keeps the walk in the week it moved to.
+Each occurrence has its own entry.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `type` | Text | Yes | |
+| `intensity` | Text | Yes | |
+| `minutes` | Positive whole number | Yes | |
+| `date` | Local YYYY-MM-DD in this file's week, or `null` for an open day | Yes | |
+| `schedule` | Local time or text such as “after lunch” | Yes | |
+| `fallback` | JSON object with `condition`, `type` and `minutes` | No | |
+| `change` | JSON object with just the fields that changed | No | |
+| `skipped` | `true` for an [explicit skip](#attempts-and-substitutions) | No | |
+| `declined` | JSON list of [declined substitutions](#attempts-and-substitutions) | No | |
+| `activity_id` | Identifier of the [accepted substitution](#attempts-and-substitutions) | No | |
+| `activity_version` | Fingerprint of that activity, managed by the script | No | |
+
+Each confirmed revision adds one `change` line. Read these lines in order.
+Opening the day after a move keeps the walk in the week it moved to. See
+[why a move stays in its original file](https://github.com/eranroseman/physical-activity/blob/main/docs/adr/0005-rescheduled-activities.md).
 
 ## Attempts and substitutions
 
@@ -130,7 +172,8 @@ The original planned entry holds these optional decisions.
   [confirms or removes the link](commands.md#outcomes-and-decisions).
 
 An attempt or substitution links one completed activity to one commitment.
-The completed activity retains its own date, type and minutes.
+The completed activity retains its own date, type and minutes. See
+[why planned and completed activities stay distinct](https://github.com/eranroseman/physical-activity/blob/main/docs/adr/0003-planned-and-completed-activities.md).
 
 ## Imported activities
 
@@ -155,8 +198,12 @@ postponement. The script stores a ten-minute expiration for each pending
 delivery in `reservations`. Turning off daily reminders clears their
 postponements and reservations. Weekly invitations keep their own status.
 
-A week can have one review. The `answers` object holds confirmed answers by
-topic. The `complete` flag shows whether the person finished the check-in.
+A week can have one review.
+
+| Field | Value | Required | Default |
+| --- | --- | --- | --- |
+| `answers` | JSON object of confirmed answers by topic | Yes | |
+| `complete` | `true` once the person finishes the check-in, otherwise `false` | Yes | |
 
 ```markdown
 ### Review [r-7a0f8e25-90e9-4250-b366-7fcabba01bb7]

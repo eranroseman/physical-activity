@@ -3,6 +3,9 @@ from pathlib import Path
 import re
 import shutil
 
+import pytest
+
+import storage
 from tests.smoke_install import check_skills
 
 
@@ -137,3 +140,36 @@ def test_csv_match_example(record, record_id, call, raw_call):
     assert example["lines"] == {"2": {"path": dance["path"], "matches": {"a-789": dance["path"]}}}
     request.update(review=offered, record_id=record_id, decisions={"2": dance["id"]})
     assert raw_call("apply_import", **request)["saved"] == {"2026-W51": [dance["id"]]}
+
+
+def test_summary_example(call):
+    commands = (PLUGIN / "references/commands.md").read_text().split("## Check-in and progress")[1]
+    request = json.loads(re.search(r"`(\{\"start\":.*?\})`", commands)[1])
+    example = re.search(r"```json\n(.*?)```", commands, re.S)[1]
+    planned = json.loads(example)["weeks"][0]["original"][0]
+    activity = {key: value for key, value in planned.items() if key not in {"id", "path"}}
+    call("setup")
+    plan = call("plan", week="2026-W51", activities=[activity], confirmed=True,
+                versions={planned["path"]: "missing"})
+    logged = call("log", date="2026-12-14", type="walk", minutes=20, planned_id=plan["ids"][0])
+    for placeholder, actual in [("p-123", plan["ids"][0]), ("a-123", logged["id"]), ("v2", logged["version"])]:
+        example = example.replace(placeholder, actual)
+    assert call("summary", **request) == json.loads(example)
+
+
+@pytest.mark.parametrize("kind, section", [
+    ("completed", "Completed activities"), ("goals", "Onboarding"), ("preferences", "Onboarding"),
+    ("reflection", "Self-reflections"), ("planned", "Weekly plans"), ("review", "Reminders and weekly answers"),
+])
+def test_record_field_tables(kind, section):
+    text = (PLUGIN / "references/record-format.md").read_text().split(f"\n## {section}\n")[1].split("\n## ")[0]
+    tables = [dict(re.findall(r"^\| `(\w+)` \|.*\| (Yes|No) \|[^|]*\|$", table, re.M))
+              for table in text.split("| Field |")[1:]]
+    expected = {field: "Yes" if field in storage.REQUIRED[kind] else "No" for field in storage.FIELDS[kind]}
+    assert expected in tables
+
+
+def test_profile_fields_are_listed():
+    text = (PLUGIN / "references/record-format.md").read_text()
+    listed = text.split("`profile.md` supports ")[1].split(". Each is")[0]
+    assert set(re.findall(r"`(\w+)`", listed)) == storage.PROFILE_FIELDS

@@ -58,8 +58,10 @@ The coach should save them in `coaching/weeks/2026-W51.md`.
 > fallback because it rained. On Wednesday the 16th I stopped after 10
 > minutes in good weather. I danced for 25 minutes on Saturday the 19th.
 
-Monday's agreed fallback fulfills the commitment. Wednesday's walk is a
-partial completion. Saturday's dance already counts toward total physical activity.
+Monday's agreed [fallback](../GLOSSARY.md#goals-and-planning) fulfills the
+commitment. Wednesday's walk is a
+[partial completion](../GLOSSARY.md#activity-and-progress). Saturday's
+dance already counts toward total physical activity.
 
 ### Review the week and reopen the conversation
 
@@ -83,8 +85,8 @@ Ask for the same summary again. Check both summaries against this table.
 | Keep dancing separate | 1 | 1 | 1 | 3 | 3 | 45 |
 | Accept the substitution | 2 | 1 | 0 | 3 | 3 | 45 |
 
-Friday's planned entry now links to the same Saturday dance. Plan adherence
-changed. The recorded total is still 10 + 10 + 25 minutes. To explore
+Friday's planned entry now links to the same Saturday dance as a
+[substitution](../GLOSSARY.md#activity-and-progress). Plan adherence changed. The recorded total is still 10 + 10 + 25 minutes. To explore
 consistency, ask about active days across several weeks. A week without
 entries tells you only that no activity was recorded.
 
@@ -102,6 +104,11 @@ Confirm the new plan separately. The completed review stays in
 `weeks/2026-W52.md`. The original example stays unchanged. The
 [live evaluations](../docs/evals.md#the-45-minute-week) also exercise
 a CSV replay and a walk without a recorded duration.
+
+To use the coach for yourself, open a
+[private workspace](../README.md#open-a-private-workspace), then
+[plan a week and set reminders](../docs/how-to/plan-and-set-reminders.md) or
+[manage your record](../docs/how-to/manage-your-record.md).
 
 ## Check the numbers without a model
 

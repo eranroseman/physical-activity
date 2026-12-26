@@ -92,6 +92,7 @@ what you logged today.
 - [Plan a week and set reminders](docs/how-to/plan-and-set-reminders.md)
 - [Edit, import, export or delete your record](docs/how-to/manage-your-record.md)
 - [Markdown format](marketplace/plugins/physical-activity/references/record-format.md) of the coaching record
+- [How progress is counted](docs/progress.md)
 - [Glossary](GLOSSARY.md) of coaching terms
 
 **Understand the design**

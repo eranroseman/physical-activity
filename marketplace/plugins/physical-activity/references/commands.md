@@ -156,35 +156,44 @@ Put the UTF-8 CSV under `coaching/imports/`. Use `date` (local YYYY-MM-DD),
 `start` (local HH:MM or HH:MM:SS), `notes` and `source_id`. Keep the same
 `source` name across exports from one device or service.
 
-1. Call `preview` with `{"file":"imports/dance.csv","source":"watch"}`.
-   It returns `rows` and `review`. Each row has its starting
-   `line` (the header is line 1), `status` and possible activity IDs in
-   `matches`. The optional `overlaps` lists other CSV lines that could
-   describe the same outing, including across midnight. Valid rows
-   include `fields`, `path` and `provenance`.
-2. Use `"new"` for a new outing. Overlapping times can suggest the same
-   activity even when the start times differ. For `ambiguous` rows ask which activity
-   matches or whether this was a separate outing. For `conflicting` rows,
-   review the changed details under the same source ID and any matching
-   manual entries with the person.
-   An existing activity ID attaches the source and preserves all corrections
-   and links. Resolve any change to the activity or plan separately.
-   Leave `repeated` rows alone. Identify `invalid` rows by line for repair.
-3. Call `apply_import` with the same file and source, preview's `review`
-   unchanged and a decision for each resolved line. The `review` lists the
-   weekly files behind each match. For example, after
-   confirming a match, use
-   `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","review":{"digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"lines":{"2":{"path":"weeks/2026-W51.md","matches":{"a-789":"weeks/2026-W51.md"}}}},"decisions":{"2":"a-789"}}`.
-   For two confirmed distinct walks, use `{"2":"new","3":"new"}` as the
-   decisions. For one outing in two unsaved rows, save the chosen line
-   first. Preview again and attach the other line to that activity ID.
+Follow [the import skill](../skills/import/SKILL.md) for reviewing rows with
+the person. Call `preview` with `{"file":"imports/dance.csv","source":"watch"}`.
+It returns `review`, to pass on unchanged, and `rows` with these fields.
 
-Report `saved` and `repeated` activity IDs by week. Undecided or invalid
-lines stay in the CSV and appear in `unresolved` by week (`unknown` for a
-bad date). Check `failed` for any weeks that did not save. Any edit to a
-line's weekly file or a file with one of its matches, even to notes, makes
-that decision stale. The `path` names the changed file. After a conflict
-or partial save within the same record, preview again. Previously saved rows replay automatically.
+| Field | Meaning |
+| --- | --- |
+| `line` | Starting line in the CSV. The header is line 1. |
+| `status` | One of the values below. |
+| `matches` | IDs of saved activities the row could describe. |
+| `overlaps` | Other CSV lines that could describe the same outing, including across midnight. Present only when there are any. |
+| `fields`, `path`, `provenance` | The activity, its weekly file and its source. Present on valid rows. |
+
+| Status | Meaning | Decision |
+| --- | --- | --- |
+| `new` | No likely match. | `"new"` |
+| `ambiguous` | Could be a saved activity or another line. Overlapping times can suggest a match even when start times differ. | A matching activity ID, or `"new"` for a separate outing |
+| `conflicting` | Details changed under a known source ID. | A matching activity ID, or `"new"` for a separate outing |
+| `repeated` | Already imported, or identical to the earlier line in `same_as`. | None |
+| `invalid` | Needs repair in the CSV. | None |
+
+Call `apply_import` with the same file and source, preview's `review` and a
+decision for each resolved line. An activity ID attaches the source and
+preserves all corrections and links. For example, after confirming a match, use
+`{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","review":{"digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"lines":{"2":{"path":"weeks/2026-W51.md","matches":{"a-789":"weeks/2026-W51.md"}}}},"decisions":{"2":"a-789"}}`.
+For two confirmed distinct walks, the decisions are `{"2":"new","3":"new"}`.
+
+The result groups activity IDs or lines by week.
+
+| Field | Contents |
+| --- | --- |
+| `saved` | IDs of activities added or matched. |
+| `repeated` | IDs already imported. |
+| `unresolved` | Undecided or invalid lines, which stay in the CSV. The week is `unknown` for a bad date. |
+| `failed` | The error for each week that did not save. For a conflict, `path` names the changed file. |
+
+Any edit to a line's weekly file or a file with one of its matches, even to
+notes, makes that decision stale. Preview again after a conflict or partial
+save within the same record. Previously saved rows replay automatically.
 
 ## Check-in and progress
 
@@ -192,7 +201,31 @@ Call `summary` with inclusive local dates and the current local time. For exampl
 use `{"start":"2026-12-14","end":"2026-12-20","as_of":"2026-12-20T18:00:00-06:00"}`.
 If a save succeeded and the summary failed, retry only `summary`.
 
-Use the returned `start`, `end` and `open` for the report and each week.
+With one 30-minute walk planned and 20 minutes completed, it returns this.
+
+```json
+{
+  "start": "2026-12-14", "end": "2026-12-20", "open": true,
+  "activities": 1, "active_days": 1, "known_minutes": 20, "missing_durations": 0,
+  "active_weeks": 1, "returns": [],
+  "weeks": [{
+    "week": "2026-W51", "start": "2026-12-14", "end": "2026-12-20", "open": true,
+    "activities": 1, "active_days": 1, "known_minutes": 20, "missing_durations": 0,
+    "original": [{"id":"p-123","path":"weeks/2026-W51.md","type":"walk","intensity":"moderate","minutes":30,"date":"2026-12-14","schedule":"after lunch"}],
+    "changes": [],
+    "active": [{"id":"p-123","path":"weeks/2026-W51.md","type":"walk","intensity":"moderate","minutes":30,"date":"2026-12-14","schedule":"after lunch"}],
+    "outgoing": [],
+    "versions": {"weeks/2026-W51.md": "v2"},
+    "by_id": {"p-123": "partial"},
+    "counts": {"fulfilled": 0, "partial": 1, "skipped": 0, "unknown": 0},
+    "links": {"p-123": "a-123"},
+    "incompatible": {}, "declined": [], "rescheduled": []
+  }]
+}
+```
+
+A partial week adds `undated`. An item in `returns` looks like
+`{"week":"2026-W51","gap_weeks":2}`. Use the returned `start`, `end` and `open` for the report and each week.
 Each entry in `weeks` combines the plan and outcomes above. Counts use the
 latest agreed dates. A partial week lists commitments without a day in
 `undated` and leaves them out of the counts. The full week counts them.
