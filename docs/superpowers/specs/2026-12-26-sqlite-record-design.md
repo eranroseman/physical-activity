@@ -18,7 +18,6 @@ Nobody has installed the plugin, so the storage and commands can change together
 
 - Migration, export, encryption, or several records per computer account.
 - Detecting the same activity logged twice in conversation. This has its own issue.
-- Adding occurrences to a week that already has a plan. `plan` still returns `plan_exists`, as today.
 - Changing the coaching method or how adherence, progress and reminders are counted.
 
 ## What would make this a failure
@@ -86,7 +85,8 @@ Requests and responses remain one JSON object each. `record_id` is required on e
 | `correct` | Changes a completed activity, self-reflection or saved review answer by ID. |
 | `remove` | New. Removes one entry by ID. Requires its version and `confirmed: true`. Import sources and declined substitutions count as entries, so a wrong import match or a mistaken refusal can be undone. |
 | `update` | Same sections. Can also clear an answer, which makes the topic unanswered again. |
-| `plan`, `revise`, `decide`, `week`, `outcomes` | Same meaning, using week names in place of file paths. |
+| `plan` | Uses week names. Also adds agreed activities to a week that already has a plan. `week` and `summary` mark them as added later, so the original plan stays accurate. They count toward adherence like any other commitment. The week's version stops a repeated request from adding them twice. |
+| `revise`, `decide`, `week`, `outcomes` | Same meaning, using week names in place of file paths. |
 | `review`, `summary`, `due`, `reserve`, `acknowledge` | Same meaning, without file paths. |
 | `preview`, `apply_import` | Accept a path to a CSV anywhere the host can read. Never copy, change or delete it. |
 | `deletion_preview` | Returns counts by kind of entry and a version. |
@@ -131,7 +131,10 @@ Nothing keeps the old ID. A stale reminder either finds no record or a different
 
 ### Errors
 
-Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found`, `plan_exists` and `unconfirmed`. Replace `unsafe_workspace` with `unavailable`, for a folder that can't be read or written, and explain the one-time permission step. Replace `invalid_record` with `damaged_record`, for a file SQLite can't read. Add `busy` and `unsupported_record`. Never suggest editing the database directly.
+Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found` and `unconfirmed`. Remove `plan_exists`. Replace `unsafe_workspace` with `unavailable`, for a folder that can't be read or written, and explain the one-time permission step. Replace `invalid_record` with `damaged_record`, for a file SQLite can't read. Add `busy` and `unsupported_record`. Never suggest editing the database directly.
+
+- **`damaged_record`.** The coach explains that the contents can't be read or counted and that a backup might still restore them. It then offers to delete the file. `deletion_preview` reports the file as unreadable with a version based on its bytes, and `delete_record` accepts that version with `confirmed: true`. Nothing is deleted or set aside automatically.
+- **`unsupported_record`.** The coach asks the person to update the plugin and doesn't offer deletion, because the record is probably intact.
 
 ## What the person sees
 
