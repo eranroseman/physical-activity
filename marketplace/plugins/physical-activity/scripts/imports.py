@@ -152,6 +152,7 @@ def _apply(root, file, source, review, decisions):
             result["failed"][week] = error.response
             if error.response["error"] == "conflict" and error.response.get("path") == path:
                 # The writer rejects a changed destination without showing it to the guard.
+                # A week made malformed and then restored mid-batch isn't tracked: it matches the review again.
                 edited = offered | {"versions": versions | {path: "changed"}}
                 stale.update(matching.conflicts(review | {"versions": versions}, edited, selected) | stale)
         except (workspace.UnsafeWorkspace, OSError):
