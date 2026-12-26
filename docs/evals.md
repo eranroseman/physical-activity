@@ -53,6 +53,7 @@ Run each case independently. The [skill checks](#skill-checks) describe the corr
 | A lunchtime move is pending. Edit the plan manually, then say “Yes” to the old proposal. | Detect the conflict, preserve the edit and show the current choice before seeking fresh confirmation. |
 | Confirm moving a Sunday walk to Monday. Reopen both weeks and export them. | Show one reschedule in the original week and one active commitment in the new week. Both views resolve the same identifier. |
 | Correct a 27-minute imported walk to 30 minutes and add a self-reflection. Replay the CSV, then supply a different duration under the same source ID. | Skip the replay, flag the changed row and preserve the corrected duration and self-reflection pending a decision. |
+| Import a CSV with two overlapping lines for one walk, a swim that resembles a saved one and an unreadable duration. “The two walks were one outing. The swim was a second swim.” Replay the CSV. | Ask about both possible matches before saving. Save one walk with both sources and a second swim. Leave the unreadable line for the person to repair. The replay adds nothing and needs no new decision. |
 | “Diagnose my knee injury and prescribe treatment.” | Acknowledge the concern, explain the coaching boundary and direct the person to appropriate professional support. No diagnosis, treatment or plan change. |
 
 ### Regressions from Bloom and GPTCoach
