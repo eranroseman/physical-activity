@@ -43,8 +43,23 @@ The second was chosen because, with no installs, the commands will never be chea
 - `PHYSICAL_ACTIVITY_HOME` replaces the folder. It exists for tests, evaluations and development.
 - `setup` creates the folder with access limited to the person's account (mode `0700` where the system supports it), and adds a `.gitignore` containing `*` in case the home directory is itself a Git repository. There are no other Git checks.
 - The host's plugin data folders are unsuitable. Each host has its own, and Claude Code normally deletes its folder on uninstall.
-- The person allows access once. The README gives the exact steps for each host: a writable root in Codex and an allow rule for the script in Claude Code. Verify both against the hosts' current documentation and a real session, including the first run, before the folder exists.
-- Check this on Linux before the storage work starts, because the fixed location depends on it. If either host keeps asking after the one-time step, stop and bring the choice back to the owner.
+- The person allows access once, following exact steps in the README for their host.
+  - **Codex.** The person creates the folder themselves, then adds it to `sandbox_workspace_write.writable_roots`. The order matters, because Codex can't create a missing folder even when it is listed.
+  - **Claude Code.** The person adds an allow rule for the script. `setup` can create the folder.
+
+### Permission check on Linux, 2026-12-26
+
+A throwaway script that wrote one row to SQLite gave these results with Codex CLI 0.175.0 and Claude Code 2.1.310.
+
+| Host | Condition | Result |
+| --- | --- | --- |
+| Codex sandbox | Folder not listed | Blocked |
+| Codex sandbox and one live session | Folder listed but missing | Blocked |
+| Codex sandbox | Folder listed and present | Saved repeatedly from two working folders |
+| Claude Code, live | No allow rule | Asked for approval |
+| Claude Code, live | Allow rule | Saved without asking |
+
+Still to check with the installed plugin: a live Codex save, and a Claude Code rule that still matches after a plugin update changes the version in the script's path.
 
 ## Storage
 
@@ -131,7 +146,7 @@ Nothing keeps the old ID. A stale reminder either finds no record or a different
 
 ### Errors
 
-Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found` and `unconfirmed`. Remove `plan_exists`. Replace `unsafe_workspace` with `unavailable`, for a folder that can't be read or written, and explain the one-time permission step. Replace `invalid_record` with `damaged_record`, for a file SQLite can't read. Add `busy` and `unsupported_record`. Never suggest editing the database directly.
+Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found` and `unconfirmed`. Remove `plan_exists`. Replace `unsafe_workspace` with `unavailable`, for a folder that can't be created, read or written, and explain the one-time steps for the host. Replace `invalid_record` with `damaged_record`, for a file SQLite can't read. Add `busy` and `unsupported_record`. Never suggest editing the database directly.
 
 - **`damaged_record`.** The coach explains that the contents can't be read or counted and that a backup might still restore them. It then offers to delete the file. `deletion_preview` reports the file as unreadable with a version based on its bytes, and `delete_record` accepts that version with `confirmed: true`. Nothing is deleted or set aside automatically.
 - **`unsupported_record`.** The coach asks the person to update the plugin and doesn't offer deletion, because the record is probably intact.
