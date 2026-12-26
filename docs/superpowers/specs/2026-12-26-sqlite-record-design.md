@@ -45,6 +45,7 @@ The second was chosen because, with no installs, the commands will never be chea
 - `setup` creates the folder with access limited to the person's account (mode `0700` where the system supports it), and adds a `.gitignore` containing `*` in case the home directory is itself a Git repository. There are no other Git checks.
 - The host's plugin data folders are unsuitable. Each host has its own, and Claude Code normally deletes its folder on uninstall.
 - The person allows access once. The README gives the exact steps for each host: a writable root in Codex and an allow rule for the script in Claude Code. Verify both against the hosts' current documentation and a real session, including the first run, before the folder exists.
+- Check this on Linux before the storage work starts, because the fixed location depends on it. If either host keeps asking after the one-time step, stop and bring the choice back to the owner.
 
 ## Storage
 
@@ -83,7 +84,7 @@ Requests and responses remain one JSON object each. `record_id` is required on e
 | `log`, `reflect` | Same fields. Receipts drop `path`. |
 | `read` | With no section, returns an overview: the count of each kind of entry, their date range and which profile topics are answered. With a `section`, returns every saved detail in it. Dated sections accept `start` and `end`. |
 | `correct` | Changes a completed activity, self-reflection or saved review answer by ID. |
-| `remove` | New. Removes one entry by ID. Requires its version and `confirmed: true`. |
+| `remove` | New. Removes one entry by ID. Requires its version and `confirmed: true`. Import sources and declined substitutions count as entries, so a wrong import match or a mistaken refusal can be undone. |
 | `update` | Same sections. Can also clear an answer, which makes the topic unanswered again. |
 | `plan`, `revise`, `decide`, `week`, `outcomes` | Same meaning, using week names in place of file paths. |
 | `review`, `summary`, `due`, `reserve`, `acknowledge` | Same meaning, without file paths. |
@@ -109,7 +110,10 @@ A correction replaces the old value and keeps no copy. Agreed plan changes are t
 | --- | --- |
 | Completed activity | Its commitment returns to `unknown`. Its import sources and declined pairings go too, so the same CSV row is offered as new. A self-reflection about it stays, without the link. |
 | Planned activity | Its changes, declined pairings and pending reminders go. A linked completed activity stays, as unplanned activity. |
-| Self-reflection or weekly review | Nothing else changes. A removed review can be offered again. |
+| Self-reflection | Nothing else changes. |
+| Weekly review | Its invitation status stays, so the coach doesn't bring it up again unprompted. The person can still ask to review that week. |
+| Import source on an activity | The activity keeps its details and links. The CSV row is offered as new on the next import. |
+| Declined substitution | The pairing is open again, neither accepted nor declined. |
 
 The coach says what a removal affects before asking for confirmation. Removing a planned activity is for mistakes. A skip or move keeps its history.
 
