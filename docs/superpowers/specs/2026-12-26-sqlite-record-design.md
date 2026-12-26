@@ -185,7 +185,7 @@ Proposed ADR 0006:
 
 > # Keep the coaching record in SQLite in a private folder
 >
-> The person sees and changes their coaching record by talking to the coach, so the record should suit the scripts rather than a text editor. We keep it in one SQLite database in a private folder in the person's home directory, where every change saves completely or not at all, any working folder can reach it and both hosts share it. Editable Markdown in the workspace let people check the record without the coach, but needed its own parser, conflict checks and Git protection. The person now depends on the coach or a database tool to see the record, and must allow each host to write to the folder once.
+> The person sees and changes their coaching record by talking to the coach, from any folder and in either Codex or Claude Code. We keep it in one SQLite database in a private folder in their home directory, because uninstalling the plugin can delete a host's plugin data folder, which also isn't shared between hosts, a workspace would tie the record to one folder, and readable files would need their own parsing and conflict checks. In return, the person must allow each host to use the folder once, and can't read the record without the coach or a database tool.
 
 ## Left to the builder
 
