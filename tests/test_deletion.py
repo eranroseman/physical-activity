@@ -1,4 +1,4 @@
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 from pathlib import Path
 import sqlite3
@@ -95,7 +95,8 @@ def test_never_truncate_a_symlink_target(record, tmp_path, raw_call):
     assert target.read_bytes() == b"damaged" * 100
 
 
-def test_corrupt_index(record_id, call):
+@pytest.fixture
+def corrupt_index(record_id):
     with store.writing(record_id) as db:
         db.executemany("INSERT INTO completed (id, date, type) VALUES (?, '2026-12-14', 'walk')",
                        [(str(i),) for i in range(300)])
@@ -105,6 +106,9 @@ def test_corrupt_index(record_id, call):
     with store.database().open("r+b") as file:
         file.seek((page - 1) * size)
         file.write(bytes(size))
+
+
+def test_corrupt_index(corrupt_index, call):
     assert call("status")["initialized"]
     preview = call("deletion_preview")
     assert preview["unreadable"]
@@ -203,28 +207,37 @@ except cli.record.RecordError as error:
 """
 
 
-@pytest.mark.parametrize("operation,retry", [("log", False), ("setup", False), ("setup", True)])
-def test_waiting_command(operation, retry, record_id, monkeypatch, tmp_path):
+@pytest.mark.parametrize("operation,retry", [("log", False), ("reflect", False), ("setup", False), ("setup", True)])
+def test_waiting_command(operation, retry, record_id, monkeypatch, tmp_path, request):
+    if operation == "reflect":
+        request.getfixturevalue("corrupt_index")
     version = store.deletion_preview()["version"]
     marker = tmp_path / "waiting"
-    request = {"confirmed": True} if operation == "setup" else dict(LOG, record_id=record_id)
+    fields = {"confirmed": True} if operation == "setup" else dict(LOG, record_id=record_id)
+    if operation == "reflect":
+        fields = dict(record_id=record_id, date="2026-12-15", text="new note")
     connect, unlink = sqlite3.connect, Path.unlink
     children, attempts = [], []
+
+    def wait_for_lock():
+        children.append(subprocess.Popen(
+            [sys.executable, "-B", "-c", WAITER, str(marker), operation, json.dumps(fields)],
+            cwd=Path(store.__file__).parent, stdout=subprocess.PIPE, text=True,
+        ))
+        deadline = time.monotonic() + 5
+        while not marker.exists():
+            assert time.monotonic() < deadline and children[0].poll() is None
+            time.sleep(0.01)
 
     class StartWaiter(sqlite3.Connection):
         def commit(self):
             if self.total_changes and not children:
-                children.append(subprocess.Popen(
-                    [sys.executable, "-B", "-c", WAITER, str(marker), operation, json.dumps(request)],
-                    cwd=Path(store.__file__).parent, stdout=subprocess.PIPE, text=True,
-                ))
-                deadline = time.monotonic() + 5
-                while not marker.exists():
-                    assert time.monotonic() < deadline and children[0].poll() is None
-                    time.sleep(0.01)
+                wait_for_lock()
             super().commit()
 
     def remove(self, **kwargs):
+        if operation == "reflect" and self.name == "record.db-journal":
+            wait_for_lock()
         if self == store.database():
             attempts.append(self)
             if retry and len(attempts) == 1:
@@ -241,7 +254,7 @@ def test_waiting_command(operation, retry, record_id, monkeypatch, tmp_path):
             if child.poll() is None:
                 child.kill()
                 child.wait(timeout=5)
-    if operation == "log":
+    if operation in {"log", "reflect"}:
         assert json.loads(output) == {"error": "conflict"}
         assert not store.status()["initialized"]
     else:
@@ -278,3 +291,73 @@ def test_journal_failure_stops_damaged_deletion(record, raw_call):
     (record / "record.db-journal").mkdir()
     assert raw_call("delete_record", version=version, confirmed=True) == {"error": "unavailable"}
     assert path.read_bytes() == b"private" * 100
+
+
+def test_missing_table(record_id, raw_call):
+    with store.writing(record_id) as db:
+        db.execute("DROP TABLE reminders")
+    preview = raw_call("deletion_preview")
+    assert preview["unreadable"]
+    assert raw_call("delete_record", confirmed=True, version=preview["version"]) == {"deleted": True}
+
+
+@pytest.mark.parametrize("target", ["record.db", "record.lock", "damaged"])
+def test_close_failure_after_deletion(target, record_id, monkeypatch):
+    path = store.database()
+    if target == "damaged":
+        path.write_bytes(b"private" * 100)
+    version = store.deletion_preview()["version"]
+    connect, original = sqlite3.connect, Path.open
+
+    class FailClose(sqlite3.Connection):
+        def close(self):
+            super().close()
+            if target in self.uri:
+                raise sqlite3.OperationalError("close failed")
+
+    def failing_connect(address, **kwargs):
+        db = connect(address, factory=FailClose, **kwargs)
+        db.uri = address
+        return db
+
+    @contextmanager
+    def failing_open(self, mode):
+        with original(self, mode) as file:
+            yield file
+        raise OSError
+
+    monkeypatch.setattr(sqlite3, "connect", failing_connect)
+    if target == "damaged":
+        monkeypatch.setattr(Path, "open", failing_open)
+    result = store.delete_record(record_id=record_id, version=version, confirmed=True)
+    assert result["deleted"] is True
+    assert not path.exists() or result["remaining"] == str(path)
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_rebuild_and_unlink_fail(record_id, monkeypatch, blocked):
+    path = store.database()
+    version = store.deletion_preview()["version"]
+    connect = sqlite3.connect
+
+    class NoRoom(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if sql == "VACUUM":
+                raise sqlite3.OperationalError("full")
+            return super().execute(sql, *args)
+
+    def deny(self, *args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: connect(*a, **kw, factory=NoRoom))
+    monkeypatch.setattr(Path, "unlink", deny)
+    if blocked:
+        monkeypatch.setattr(Path, "open", deny)
+    result = store.delete_record(record_id=record_id, version=version, confirmed=True)
+    expected = {"deleted": True, "remaining": str(path)}
+    if blocked:
+        expected["erasure_incomplete"] = True
+    else:
+        assert path.stat().st_size == 0
+    assert result == expected
+    assert store.status() == {"initialized": False}

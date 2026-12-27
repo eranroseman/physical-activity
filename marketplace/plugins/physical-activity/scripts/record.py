@@ -1,7 +1,7 @@
 """Keep one private SQLite record and make every change to it all or nothing."""
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from functools import wraps
 from hashlib import sha256
 import json
@@ -88,8 +88,10 @@ def _connection(uri: str) -> Iterator[sqlite3.Connection]:
         db.execute("PRAGMA temp_store = MEMORY")  # Keep VACUUM's copy of the record off the disk.
         yield db
     finally:
-        db.rollback()  # Does nothing after a commit.
-        db.close()
+        try:
+            db.rollback()  # Does nothing after a commit.
+        finally:
+            db.close()
 
 
 @contextmanager
@@ -102,10 +104,10 @@ def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
 
 @contextmanager
 def _lifecycle() -> Iterator[None]:
-    """Serialize setup and deletion even while record.db is closed or missing."""
+    """Serialize all writes even while record.db is closed or missing."""
     with _connection((folder() / "record.lock").as_uri()) as lock:
         lock.execute("BEGIN IMMEDIATE")
-        yield  # Always roll back, leaving the same empty file for the next setup.
+        yield  # Always roll back, leaving the same empty file for the next writer.
 
 
 def _file_identity() -> tuple[int, int] | None:
@@ -161,10 +163,10 @@ def reading() -> Iterator[sqlite3.Connection]:
 
 
 @contextmanager
-def _current_transaction(identity: tuple[int, int], begin: str) -> Iterator[sqlite3.Connection]:
+def _current_transaction(identity: tuple[int, int], begin: str, *, guard: bool = False) -> Iterator[sqlite3.Connection]:
     opened = False
     try:
-        with _connection(_uri("rw")) as db:
+        with _lifecycle() if guard else nullcontext(), _connection(_uri("rw")) as db:
             db.execute(begin)
             opened = True
             if _file_identity() != identity:
@@ -176,12 +178,15 @@ def _current_transaction(identity: tuple[int, int], begin: str) -> Iterator[sqli
         raise
 
 
-def _commit(db: sqlite3.Connection) -> None:
+def _commit(db: sqlite3.Connection) -> bool:
+    """Commit the change and report whether the file was rebuilt."""
     db.commit()
     # secure_delete misses copies left behind when SQLite rebalances a table, so rebuild the file.
     # The change is already saved. If this fails, the next write rebuilds it.
     with suppress(sqlite3.Error, MemoryError):
         db.execute("VACUUM")
+        return True
+    return False
 
 
 def _validate_id(record_id: str) -> None:
@@ -197,7 +202,7 @@ def writing(record_id: str) -> Iterator[sqlite3.Connection]:
         identity = _file_identity()
         if not identity:
             raise RecordError("conflict")
-        with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
+        with _current_transaction(identity, "BEGIN IMMEDIATE", guard=True) as db:
             if _record_id(db) != record_id:
                 raise RecordError("conflict")
             yield db
@@ -277,6 +282,9 @@ def _snapshot(db: sqlite3.Connection) -> tuple[str, dict]:
     record_id = _record_id(db)
     if not record_id:
         raise RecordError("conflict")
+    tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if not tables.issuperset(_TABLES):
+        raise RecordError("damaged_record")
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise RecordError("damaged_record")
     facts = {name: db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in _TABLES}
@@ -300,13 +308,34 @@ def _deletion_identity() -> tuple[int, int]:
     return identity
 
 
-def _damaged(identity: tuple[int, int], expected: str | None = None) -> dict:
-    """Recheck the open file before erasing anything. Never open with implicit truncation."""
-    path = database()
-    with path.open("rb" if expected is None else "r+b") as file:
+@contextmanager
+def _deletion_resource(resource):
+    """Closing a handle cannot undo an already committed deletion or truncation."""
+    finished = False
+    try:
+        with resource as handle:
+            yield handle
+            finished = True
+    except (OSError, sqlite3.Error, RecordError):
+        if not finished:
+            raise
+
+
+@contextmanager
+def _verified_file(identity: tuple[int, int], *, erase: bool):
+    """Verify the open handle before allowing any truncation."""
+    opened = database().open("r+b" if erase else "rb")
+    with _deletion_resource(opened) if erase else opened as file:
         found = os.fstat(file.fileno())
         if (found.st_dev, found.st_ino) != identity or _deletion_identity() != identity:
             raise RecordError("conflict")
+        yield file
+
+
+def _damaged(identity: tuple[int, int], expected: str | None = None) -> dict:
+    """Recheck the open file before erasing anything. Never open with implicit truncation."""
+    path = database()
+    with _verified_file(identity, erase=expected is not None) as file:
         digest = sha256()
         for chunk in iter(lambda: file.read(65536), b""):
             digest.update(chunk)
@@ -319,8 +348,18 @@ def _damaged(identity: tuple[int, int], expected: str | None = None) -> dict:
     return _cleanup(identity, damaged=True)
 
 
-def _cleanup(identity: tuple[int, int], *, damaged: bool = False) -> dict:
-    """The deletion is committed. Only the empty file may remain."""
+def _truncate_empty(identity: tuple[int, int]) -> bool:
+    """Last resort if neither VACUUM nor unlink worked. The writer lock is still held."""
+    with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
+        if _record_id(db):
+            return False
+    with _verified_file(identity, erase=True) as file:
+        file.truncate(0)
+    return True
+
+
+def _cleanup(identity: tuple[int, int], *, damaged: bool = False, rebuilt: bool = True) -> dict:
+    """The deletion is committed. Report any remaining file and any failure to erase it."""
     result = {"deleted": True}
     try:
         if _file_identity() != identity:
@@ -337,9 +376,13 @@ def _cleanup(identity: tuple[int, int], *, damaged: bool = False) -> dict:
         if _deletion_identity() == identity:
             database().unlink()
     except (OSError, sqlite3.Error, RecordError):
-        with suppress(OSError):
-            if database().exists():
-                result["remaining"] = str(database())
+        try:
+            if _file_identity() != identity or (not rebuilt and not _truncate_empty(identity)):
+                return result
+        except (OSError, sqlite3.Error, RecordError):
+            if not rebuilt:
+                result["erasure_incomplete"] = True
+        result["remaining"] = str(database())
     return result
 
 
@@ -348,7 +391,8 @@ def _inspect_record(identity: tuple[int, int], *, expected: str | None = None, r
     checked = False
     try:
         begin = "BEGIN IMMEDIATE" if deleting else "BEGIN"
-        with _errors(), _current_transaction(identity, begin) as db:
+        transaction = _current_transaction(identity, begin)
+        with _errors(), _deletion_resource(transaction) if deleting else transaction as db:
             current_id, preview = _snapshot(db)
             checked = True
             if not deleting:
@@ -358,12 +402,12 @@ def _inspect_record(identity: tuple[int, int], *, expected: str | None = None, r
                 raise RecordError("conflict")
             for table in _TABLES:
                 db.execute(f"DELETE FROM {table}")
-            _commit(db)
+            rebuilt = _commit(db)
     except RecordError as error:
         if checked or error.response["error"] != "damaged_record":
             raise
         return _damaged(identity, expected)
-    return _cleanup(identity)
+    return _cleanup(identity, rebuilt=rebuilt)
 
 
 def deletion_preview() -> dict:
@@ -379,5 +423,5 @@ def delete_record(*, version: str, confirmed: bool = False, record_id: str | Non
     with _errors():
         if not _file_identity():
             raise RecordError("conflict")
-        with _lifecycle():
+        with _deletion_resource(_lifecycle()):
             return _inspect_record(_deletion_identity(), expected=version, record_id=record_id)
