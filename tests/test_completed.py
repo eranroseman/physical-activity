@@ -1,3 +1,6 @@
+from contextlib import closing
+import sqlite3
+
 import pytest
 
 
@@ -22,9 +25,41 @@ def test_same_day_walks_with_unknown_duration(record_id, call):
     second = call("log", date="2027-01-01", type="walk", minutes=None)
     assert first["week"] == second["week"] == "2026-W53"
     assert first["id"] != second["id"]
+    assert "possible_matches" not in first
+    assert second.get("possible_matches") == [
+        {"id": first["id"], "date": "2027-01-01", "type": "walk", "minutes": None},
+    ]
     entries = call("read", section="completed")["entries"]
     assert [e["id"] for e in entries] == [first["id"], second["id"]]
     assert [e["minutes"] for e in entries] == [None, None]
+
+
+@pytest.mark.parametrize("saved_first,later_date,duration", [
+    (True, "2026-12-21", 20), (False, "2026-12-21", 20), (True, "2026-12-22", 1470),
+])
+def test_log_suggests_timed_matches_across_midnight(record_id, call, saved_first, later_date, duration):
+    sunday = {"date": "2026-12-20", "type": "Walk", "start": "23:58", "minutes": duration}
+    later = {"date": later_date, "type": "walk", "start": "00:01", "minutes": 17}
+    previous, incoming = (sunday, later) if saved_first else (later, sunday)
+    saved = call("log", **previous)
+    call("log", **(previous | {"type": "swim"}))
+    call("log", date="2026-12-20", type="walk", start="21:00", minutes=20)
+    call("log", date=previous["date"], type="walk", minutes=20)
+    current = call("log", **incoming)
+    assert current.get("possible_matches") == [{"id": saved["id"], **previous}]
+    assert current["id"] != saved["id"]
+    assert len(call("read", section="completed")["entries"]) == 5
+
+
+def test_quick_log_does_not_read_unrelated_damaged_text(record, record_id, call):
+    saved = call("log", date="2026-12-14", type="walk", start="09:00", minutes=20)
+    with closing(sqlite3.connect(record / "record.db")) as db:
+        db.execute("UPDATE completed SET type = CAST(? AS TEXT) WHERE id = ?", (b"\xff", saved["id"]))
+        db.commit()
+    current = call("log", date="2026-12-21", type="walk", start="09:00", minutes=20)
+    assert "id" in current and "possible_matches" not in current
+    with closing(sqlite3.connect(record / "record.db")) as db:
+        assert db.execute("SELECT id FROM completed WHERE date = '2026-12-21'").fetchall() == [(current["id"],)]
 
 
 @pytest.mark.parametrize("invalid", [

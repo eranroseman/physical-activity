@@ -76,9 +76,9 @@ def install_claude(home: Path) -> Path:
     item, = json.loads(_claude(home, "list", "--json"))
     if item["id"] != PLUGIN_ID or not item["enabled"]:
         raise RuntimeError(f"{PLUGIN_ID} is not installed and enabled")
-    plugin = Path(item["installPath"]).resolve()
-    if not plugin.is_relative_to(home) or plugin.is_relative_to(staged):
-        raise RuntimeError("Expected a separate installed copy in the disposable home")
+    plugin = Path(item.get("readFromFolder") or item["installPath"]).resolve()
+    if not plugin.is_relative_to(home):
+        raise RuntimeError("Expected Claude Code to load the plugin from the disposable home")
     return plugin
 
 

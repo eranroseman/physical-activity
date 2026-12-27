@@ -1,7 +1,16 @@
-"""Interpret CSV rows against one in-memory snapshot of the record."""
+"""Find possible matches for completed activities and interpret CSV rows."""
 
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime
+
+
+def _start(fields: dict) -> datetime:
+    return datetime.fromisoformat(f'{fields["date"]}T{fields.get("start", "00:00")}')
+
+
+def _both_timed_or_same_day(start, fields, when, other):
+    return start.date() == when.date() or ("start" in fields and "start" in other)
 
 
 def _still_active(start, fields, when):
@@ -9,6 +18,30 @@ def _still_active(start, fields, when):
         return start.date() == when.date()
     return (start.replace(second=0) == when.replace(second=0)
             or (when - start).total_seconds() < fields["minutes"] * 60)
+
+
+def _rank(entry: dict, fields: dict) -> tuple[bool, bool]:
+    return entry["minutes"] != fields["minutes"], "start" not in entry
+
+
+def possible_matches(fields: dict, activities: Iterable[dict]) -> list[dict]:
+    """Return prior outings that could be the same activity."""
+    when = _start(fields)
+    activity_type = fields["type"].casefold()
+    found = []
+    for entry in activities:
+        if entry["type"].casefold() != activity_type:
+            continue
+        start = _start(entry)
+        if not _both_timed_or_same_day(start, entry, when, fields):
+            continue
+        if start <= when:
+            overlaps = _still_active(start, entry, when)
+        else:
+            overlaps = _still_active(when, fields, start)
+        if overlaps:
+            found.append(entry)
+    return sorted(found, key=lambda entry: _rank(entry, fields))
 
 
 def _find_overlaps(rows, activities):
@@ -24,14 +57,13 @@ def _find_overlaps(rows, activities):
             outings.append((row["fields"] | {"id": row["matches"][0]}, None))
     by_type = defaultdict(list)
     for fields, row in outings:
-        start = datetime.fromisoformat(f'{fields["date"]}T{fields.get("start", "00:00")}')
-        by_type[fields["type"].casefold()].append((start, fields, row))
+        by_type[fields["type"].casefold()].append((_start(fields), fields, row))
     for group in by_type.values():
         active = []
         for when, fields, row in sorted(group, key=lambda event: event[0]):
             active = [event for event in active if _still_active(event[0], event[1], when)]
             for start, other, peer in active:
-                if "start" not in fields and start.date() != when.date():
+                if not _both_timed_or_same_day(start, other, when, fields):
                     continue
                 if row and peer:
                     row.setdefault("overlaps", []).append(peer["line"])
@@ -78,7 +110,7 @@ def match(rows: list[dict], activities: dict[str, dict], sources) -> list[dict]:
             row["overlaps"].sort()
         if row["status"] in {"new", "conflicting"}:
             candidates = [activities[key] for key in row["matches"]]
-            candidates.sort(key=lambda e: (e["minutes"] != row["fields"]["minutes"], "start" not in e))
+            candidates.sort(key=lambda entry: _rank(entry, row["fields"]))
             prior = by_id.get(row["provenance"].get("source_id"), [])
             row["matches"] = list(dict.fromkeys(prior + [entry["id"] for entry in candidates]))
             if row["status"] == "new" and (row["matches"] or row.get("overlaps")):

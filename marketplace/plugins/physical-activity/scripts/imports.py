@@ -1,4 +1,4 @@
-"""Preview and apply one CSV against a consistent snapshot of the record."""
+"""Preview and apply activity imports against a consistent snapshot of the record."""
 
 from collections import Counter
 import csv
@@ -19,6 +19,19 @@ import record
 
 REQUIRED = {"date", "type", "duration"}
 OPTIONAL = {"intensity", "start", "notes", "source_id"}
+ACTIVITY_REQUIRED = {"date", "type", "minutes"}
+ACTIVITY_OPTIONAL = {"start", "source_id"}
+
+
+def _provenance(fields, source, source_id, occurrences):
+    fingerprint = sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+    origin = {"source": source, "fingerprint": fingerprint, "occurrence": 1}
+    if source_id:
+        origin["source_id"] = source_id
+    else:
+        occurrences[fingerprint] += 1
+        origin["occurrence"] = occurrences[fingerprint]
+    return origin
 
 
 def _parse(data: bytes, source: str) -> list[dict]:
@@ -55,16 +68,34 @@ def _parse(data: bytes, source: str) -> list[dict]:
         except (csv.Error, ValueError):
             rows.append(row)
             continue
-        normalized = json.dumps(fields, sort_keys=True).encode()
-        fingerprint = sha256(normalized).hexdigest()
-        origin = {"source": source, "fingerprint": fingerprint, "occurrence": 1}
-        if source_id:
-            origin["source_id"] = source_id
-        else:
-            occurrences[fingerprint] += 1
-            origin["occurrence"] = occurrences[fingerprint]
-        row.update(fields=fields, provenance=origin, status="new")
+        row.update(fields=fields, provenance=_provenance(fields, source, source_id, occurrences), status="new")
         rows.append(row)
+    return rows
+
+
+def _activity_rows(activities: list, source: str) -> list[dict]:
+    if not isinstance(activities, list):
+        raise FieldError("activities")
+    occurrences = Counter()
+    rows = []
+    for line, activity in enumerate(activities, 1):
+        if not isinstance(activity, dict) or activity.keys() - (ACTIVITY_REQUIRED | ACTIVITY_OPTIONAL):
+            raise FieldError("activities")
+        row = {"line": line, "status": "invalid"}
+        rows.append(row)
+        fields = activity.copy()
+        try:
+            row["week"] = week_of(fields.get("date", ""))
+            if not ACTIVITY_REQUIRED <= fields.keys() or fields["minutes"] is None:
+                continue
+            source_id = fields.pop("source_id", None)
+            if "source_id" in activity and (not isinstance(source_id, str) or not source_id.strip()):
+                continue
+            for name, value in fields.items():
+                validate(name, value)
+        except FieldError:
+            continue
+        row.update(fields=fields, provenance=_provenance(fields, source, source_id, occurrences), status="new")
     return rows
 
 
@@ -73,44 +104,57 @@ def _open_csv(path: str, flags: int) -> int:
     return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
 
 
-def _offer(db: Connection, file: str, source: str):
+def _read_csv(file: str) -> bytes:
     if not isinstance(file, str) or "\0" in file:
         raise FieldError("file")
-    if not isinstance(source, str) or not source.strip():
-        raise FieldError("source")
     try:
         with open(os.path.expanduser(file), "rb", opener=_open_csv) as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise record.RecordError("invalid_csv")
-            data = stream.read()
+            return stream.read()
     except OSError:
         raise record.RecordError("invalid_csv") from None
 
-    parsed = _parse(data, source)
+
+def _offer(db: Connection, source: str, file: str | None, activities: list | None):
+    if not isinstance(source, str) or not source.strip():
+        raise FieldError("source")
+    if activities is None:
+        data = _read_csv(file)
+        parsed = _parse(data, source)
+        input_version = sha256(data).hexdigest()
+    else:
+        if file is not None:
+            raise FieldError("activities")
+        parsed = _activity_rows(activities, source)
+        input_version = record.version(["activities", activities])
     history = PlanningHistory(db)
-    activities = {item["id"]: item for item in history.completed("0001-01-01", "9999-12-31")}
+    saved = {item["id"]: item for item in history.completed("0001-01-01", "9999-12-31")}
     sources = db.execute(
         "SELECT activity_id, source_id, fingerprint, occurrence FROM sources WHERE source = ? ORDER BY rowid",
         (source,),
     )
-    rows = matching.match(parsed, activities, sources)
+    rows = matching.match(parsed, saved, sources)
     weeks = {row["week"] for row in rows if "week" in row}
-    targets = {key: week_of(activities[key]["date"]) for row in rows for key in row["matches"]}
+    targets = {key: week_of(saved[key]["date"]) for row in rows for key in row["matches"]}
     versions = {week: history.version(week) for week in weeks.union(targets.values())}
     shown = [{key: value for key, value in row.items() if key != "provenance"} for row in rows]
-    version = record.version([sha256(data).hexdigest(), source, shown, versions])
+    version = record.version([input_version, source, shown, versions])
     return {"rows": shown, "version": version}, rows, targets
 
 
 @record.read
-def preview(db: Connection, *, file: str, source: str) -> dict:
-    offer, _, _ = _offer(db, file, source)
+def preview(db: Connection, *, source: str, file: str | None = None, activities: list | None = None) -> dict:
+    offer, _, _ = _offer(db, source, file, activities)
     return offer
 
 
 @record.write
-def apply_import(db: Connection, *, file: str, source: str, version: str, decisions: dict) -> dict:
-    offer, rows, targets = _offer(db, file, source)
+def apply_import(
+    db: Connection, *, source: str, version: str, decisions: dict,
+    file: str | None = None, activities: list | None = None,
+) -> dict:
+    offer, rows, targets = _offer(db, source, file, activities)
     entries.check_version(offer["version"], version)
     candidates = {str(row["line"]): row["matches"] for row in rows}
     if not isinstance(decisions, dict):

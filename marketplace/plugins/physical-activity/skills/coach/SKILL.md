@@ -32,7 +32,8 @@ acting on the request, and follow it in this conversation.
   "physical-activity:check-in".
 - **Totals, a summary or a comparison.** Call the Skill tool with
   "physical-activity:progress".
-- **A CSV.** Call the Skill tool with "physical-activity:import".
+- **An activity CSV or a request to import tracked workouts.** Call the Skill
+  tool with "physical-activity:import".
 - **Reminder preferences or scheduled checks.** Follow
   [Change a preference](../../references/reminders.md#change-a-preference) or
   [Schedule the check](../../references/reminders.md#schedule-the-check).

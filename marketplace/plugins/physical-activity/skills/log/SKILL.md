@@ -21,7 +21,11 @@ hands you an `incompatible` link, start at
    Keep unreported minutes `null`.
 3. **Give a short receipt.** Name the activity, local date and reported
    duration. Done when each report has a receipt or an explanation of why it
-   wasn't saved.
+   wasn't saved. If the receipt includes `possible_matches` and it's unclear
+   whether the person reported the same outing, show the matching details
+   and ask. Keep the entries until the person confirms which one to
+   [remove](../../references/commands.md#remove-one-entry). Before proposing
+   removal, check which entry has the details and links they want to keep.
 4. **Stop there for “just log”.** Skip onboarding and reminders. If invited to
    continue, follow [the coaching approach](../../references/coaching.md). Ask
    before giving advice.

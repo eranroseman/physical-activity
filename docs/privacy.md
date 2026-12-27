@@ -17,6 +17,19 @@ app sends during a conversation. The app can keep its own history or
 memory. The plugin adds no telemetry, chat archive, external storage or
 fitness-service connection.
 
+## When you use a connected health tool
+
+You can ask the coach to read completed activities from a tool you already
+connected to your host. The tool and its service process the lookup, and
+the AI provider processes the returned details. A third-party tool can send
+data to another company. Check the tool and its data handling before you
+give permission for a lookup.
+
+The coach requests the agreed activities and dates. It saves only activity
+dates, types, durations, available start times and import provenance for the
+rows you approve. Use [a CSV](how-to/manage-your-record.md#import-a-csv) to
+choose the columns yourself when a connected tool returns broader data.
+
 ## What deletion leaves behind
 
 The coach clears the record and tries to remove the database. The folder,
@@ -27,8 +40,8 @@ If a file remains, the coach gives you its path. In the rare case that
 the system also prevented clearing old text (`erasure_incomplete`), some
 text may still be readable there even though the record is no longer active.
 
-Deletion can't reach your original CSVs, backups, synced copies, Git
-history, conversations, provider records or scheduled tasks. Remove any
-scheduled checks separately in the app.
+Original CSVs, connected-service data, backups, synced copies, Git history,
+conversations, provider records and scheduled tasks are outside the coaching
+record. Remove scheduled checks separately in the app.
 
 See [Manage your coaching record](how-to/manage-your-record.md).

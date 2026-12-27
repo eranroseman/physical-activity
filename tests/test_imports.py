@@ -45,6 +45,63 @@ def test_partial_walk_replay(week45, root, call):
     assert len(done) == 3 and sum(e["minutes"] for e in done) == 45
 
 
+def test_connected_activities_save_only_selected_rows(week45, call):
+    walk = week45["walk"]
+    feed = {"source": "tracker:watch", "activities": [
+        {"date": "2026-12-16", "type": "walk", "minutes": 20, "start": "12:01", "source_id": "x"},
+        {"date": "2026-12-17", "type": "cycle", "minutes": 30, "source_id": "y"},
+        {"date": "2026-12-18", "type": "swim", "minutes": 15, "source_id": "z"},
+    ]}
+    before = call("read", section="completed")["entries"]
+    offer = call("preview", **feed)
+    assert [(row["line"], row["status"], row["matches"]) for row in offer["rows"]] == [
+        (1, "ambiguous", [walk]), (2, "new", []), (3, "new", []),
+    ]
+    assert call("read", section="completed")["entries"] == before
+
+    saved = call("apply_import", **feed, version=offer["version"], decisions={"1": walk, "2": "new"})
+    assert saved["unresolved"] == {WEEK: [3]}
+    matched, ride = saved["saved"][WEEK]
+    assert matched == walk
+    entries = {entry["id"]: entry for entry in call("read", section="completed")["entries"]}
+    assert len(entries) == 4 and entries[ride]["type"] == "cycle"
+    assert entries[walk]["minutes"] == 10
+    assert call("outcomes", week=WEEK)["counts"]["partial"] == 1
+    assert [row["status"] for row in call("preview", **feed)["rows"]] == ["repeated", "repeated", "new"]
+
+
+def test_connected_activity_ids_belong_to_their_source(record_id, root, call):
+    (root / CSV["file"]).write_text("date,type,duration,source_id\n2026-12-16,walk,10,x\n", encoding="utf-8")
+    csv_offer = call("preview", **CSV)
+    walk, = apply(call, csv_offer, {"2": "new"})["saved"][WEEK]
+    activities = [{"date": "2026-12-16", "type": "walk", "minutes": 10, "source_id": "x"}]
+    watch, = call("preview", source="watch", activities=activities)["rows"]
+    assert (watch["status"], watch["matches"]) == ("repeated", [walk])
+
+    phone, = call("preview", source="tracker:phone", activities=activities)["rows"]
+    assert (phone["status"], phone["matches"]) == ("ambiguous", [walk])
+
+
+def test_changed_connected_batch_needs_fresh_confirmation(record_id, call):
+    feed = {"source": "tracker", "activities": [{"date": "2026-12-16", "type": "walk", "minutes": 20}]}
+    offer = call("preview", **feed)
+    feed["activities"][0]["minutes"] = 25
+    assert call("apply_import", **feed, version=offer["version"], decisions={"1": "new"}) == {"error": "conflict"}
+    assert call("read", section="completed")["entries"] == []
+
+
+def test_connected_import_accepts_only_minimal_activity_fields(record_id, call):
+    details = {"date": "2026-12-16", "type": "walk", "minutes": 20}
+    assert call("preview", source="tracker", activities=[details | {"coordinates": [1, 2]}]) == {
+        "error": "invalid_input", "field": "activities",
+    }
+    assert call("preview", source="tracker", file="anything.csv", activities=[details]) == {
+        "error": "invalid_input", "field": "activities",
+    }
+    row, = call("preview", source="tracker", activities=[details | {"minutes": True}])["rows"]
+    assert row == {"line": 1, "week": WEEK, "matches": [], "status": "invalid"}
+
+
 @pytest.mark.parametrize("distinct", [False, True])
 def test_overlapping_walk_decision_survives_replay(record_id, root, call, distinct):
     walk = call("log", date="2026-12-16", type="walk", minutes=20, start="12:00")["id"]

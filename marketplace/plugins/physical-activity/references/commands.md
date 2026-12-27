@@ -12,11 +12,17 @@ for example `"Caf\u00e9"`. IDs and versions below are abbreviated. Use the
 exact values from the script. Confirm only successful writes. See
 [errors](#errors) for a nonzero exit.
 
+With Claude Code's Bash tool, use a here-string to pass JSON through the
+script's allow rule. For example, run
+`python3 -B "/absolute/plugin/scripts/cli.py" status <<< '{}'`.
+Shell-quote the entire JSON object. If the JSON contains an apostrophe,
+escape it for Bash with `'\''` inside the single-quoted argument.
+
 For `update`, use the [onboarding field names](#onboarding).
 
 These commands have their own references.
 
-- [CSV imports](imports.md)
+- [Imports from CSV or a connected tool](imports.md)
 - [Reminders](reminders.md#reminder-commands)
 - [Deletion and starting again](deletion.md)
 
@@ -57,6 +63,12 @@ they ask for. If nothing is set up, say so and leave the record uninitialized.
 
 Each `log` creates a distinct entry. If a receipt is lost, check `completed`
 before retrying. For an attempt, also see [links](#outcomes-and-decisions).
+
+A receipt can include `possible_matches` with the ID, date, type, minutes and
+any start time of each earlier entry. Matches use the activity type and
+overlapping times. Missing times can suggest a match on the same date. The
+activity is already saved, and the person decides whether it was a separate
+outing. Use [removal](#remove-one-entry) if they confirm an entry is a duplicate.
 
 | Field | Value | Required | Default |
 | --- | --- | --- | --- |

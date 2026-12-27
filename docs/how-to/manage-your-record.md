@@ -53,6 +53,26 @@ remove just the source and preview the CSV again.
    review, ask for a fresh preview. The coach saves the resolved rows
    together and reports any rows still unresolved.
 
+## Import from a connected health tool
+
+> $physical-activity:import Show me the walks my connected tracker recorded
+> last week. Let me choose which ones to save.
+
+Use a tool that is already available in your session and can list completed
+activities for a date range. Both hosts can use tools through MCP. The tool
+needs to return activity type, local date or a timestamp, and duration.
+A stable activity ID helps the coach recognize a workout next time. See
+[Codex MCP](https://developers.openai.com/learn/docs-mcp) and
+[Claude Code MCP](https://code.claude.com/docs/en/mcp) for host setup. If
+your tool can't supply those activity details, use a CSV or log in chat.
+
+Check which service handles the lookup and what your AI provider receives
+before allowing the coach to read. Then review the results and select which
+activities to save. If a watch, phone or earlier chat may describe the same
+outing, confirm the match to keep the existing entry and its details. The
+coach stores the approved activity type, date, duration, available start time
+and import provenance. [See where the data goes](../privacy.md).
+
 ## Delete the whole record
 
 1. Ask `$physical-activity:coach` to preview deletion.

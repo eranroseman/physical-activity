@@ -52,9 +52,12 @@ claude plugin install physical-activity@activity-local
 claude plugin list --json
 ```
 
-Look for `physical-activity@activity-local` with `enabled` true and keep
-its `installPath` for the next step. To install from GitHub without a
-checkout, use `eranroseman/physical-activity` as the marketplace argument.
+Look for `physical-activity@activity-local` with `enabled` true. Keep the
+absolute `readFromFolder` path when shown, or use `installPath` if the plugin
+is loaded from the cache. A local checkout is loaded from its
+`marketplace/plugins/physical-activity` folder even when `installPath` lists
+a versioned copy. To install from GitHub without a checkout, use
+`eranroseman/physical-activity` as the marketplace argument.
 
 ## Allow access once
 
@@ -92,27 +95,29 @@ Codex write access to that folder across projects.
 writable_roots = ['/home/sam/.physical-activity']
 ```
 
-### Claude Code script access
+### Claude Code plugin access
 
-Claude Code can create the folder. Merge this [allow rule](https://code.claude.com/docs/en/permissions#wildcard-patterns)
-into `~/.claude/settings.json`, keeping your existing rules.
+Claude Code can create the record folder. Merge these
+[permission rules](https://code.claude.com/docs/en/permissions#permission-rule-syntax)
+into `~/.claude/settings.json`, keeping your existing rules. Use the plugin
+folder from the installation step in both rules.
 
 ```json
 {
   "permissions": {
     "allow": [
-      "Bash(python3 -B \"/home/sam/.claude/plugins/cache/activity-local/physical-activity/*/scripts/cli.py\" *)"
+      "Read(//home/sam/physical-activity/marketplace/plugins/physical-activity/references/*.md)",
+      "Bash(python3 -B \"/home/sam/physical-activity/marketplace/plugins/physical-activity/scripts/cli.py\" *)"
     ]
   }
 }
 ```
 
-Use your absolute `installPath` in place of the example plugin directory.
-Replace only its version (such as `0.1.0`) with `*` so the rule can match
-an update. Keep the escaped quotes, `/scripts/cli.py` and the final ` *`
-for arguments. For Windows Bash use forward slashes in the path and
-`py -3 -B` if `python3` is missing. Check any prompt against the installed
-script before approving it. Avoid a blanket Python rule.
+The `Read` rule uses `//` for an absolute path. The Bash rule uses the
+regular absolute path in escaped quotes and ends with ` *` for arguments.
+For Windows Bash use forward slashes in the path and `py -3 -B` if `python3`
+is missing. The rules keep working when you update the plugin in the same
+folder. If Claude loads a new folder, update both paths.
 
 ## Choose a skill
 
@@ -140,18 +145,19 @@ what you logged today.
 
 ## Host checks
 
-Tested means the offline tests passed and someone installed the plugin
-and logged a walk on that system. You can also
+Tested means the offline tests and a live walk with the installed plugin
+passed on that system. You can also
 [verify the installation without a model call](CONTRIBUTING.md#verify-the-installation).
 
 | Host | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Codex | Tested | Untested | Untested |
-| Claude Code | Untested | Untested | Untested |
+| Claude Code | Offline only | Untested | Untested |
 
 On Linux, Codex CLI 0.175.0 saved one fictional 20-minute walk and read it
-from another folder without a permission failure. The Claude Code 2.1.310
-check stopped before the record script ran. Follow the remaining checks in
+from another folder without a permission failure. On Claude Code 2.1.310,
+two scripted sessions saved fictional walks before and after a temporary
+plugin update using the same permission rules. The live check is tracked in
 [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
 
 ## Find what you need

@@ -22,7 +22,7 @@ The [live evaluations](../evals/README.md) run on Codex only, so conversations i
 | `log` | “I went dancing yesterday and really enjoyed it.” | Log completed activities and save self-reflections. |
 | `check-in` | “How did this week go?” | Review the week together and agree on the next weekly plan. |
 | `progress` | “How does this month compare with last month?” | Present trends and personalized observations. |
-| `import` | “Here’s my activity CSV.” | Read documented CSV rows, identify duplicates and resolve uncertain matches with the person. |
+| `import` | “Here’s my activity CSV.” | Preview activities from a CSV or an available health tool and save the rows the person approves. |
 
 ### Skill behavior
 
@@ -55,7 +55,7 @@ The shared scripts apply three findings from the [record-keeping research](resea
 
 1. **Link a substitution.** Planned and completed activities have stable identifiers. Accepting the substitution in the [45-minute week](coaching.md#the-45-minute-week) links the existing dance session to Friday’s walk, and plan adherence uses that link. Each completed activity contributes once to the recorded total, so two separate walks on the same day both count.
 2. **Move a commitment once.** The record keeps the original plan and each agreed change linked to one planned activity. Moving Sunday’s walk to Monday shifts it to the new week for adherence while preserving the original agreement.
-3. **Remember the source of an import.** The record keeps the source and optional source ID with a fingerprint of the original row, separate from editable values. Importing the same file again skips the rows already matched and leaves the record unchanged. Changed data under the same ID or an uncertain match to a manual entry goes back to the person for review. A date alone cannot identify an activity.
+3. **Remember the source of an import.** The record keeps the source and optional source ID with a fingerprint of the original row, separate from editable values. Importing the same rows again skips those already matched. Changed data under the same source ID or a possible match to an activity from another source goes back to the person for review. A date alone cannot identify an activity.
 
 ### Separate import matching from plan adherence
 
@@ -77,7 +77,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 **Concurrent changes.** Setup, writes and deletion take turns using an empty `record.lock` file. Each write checks the ID and relevant versions before saving changes in one transaction. Moving a walk checks both weeks. Logging an activity in an unrelated week leaves the proposal valid.
 
-**Imports and receipts.** A changed CSV or affected week calls for a fresh preview. Otherwise the script saves all resolved rows together and reports unresolved rows separately.
+**Imports and receipts.** A changed input or affected week calls for a fresh preview. Otherwise the script saves all resolved rows together and reports unresolved rows separately.
 
 **Deletion.** The coach asks for confirmation of a specific preview. Deletion clears the record, including its ID, before removing the database. The [deletion guide](../marketplace/plugins/physical-activity/references/deletion.md) covers unreadable records, remaining files and fresh consent to start again.
 

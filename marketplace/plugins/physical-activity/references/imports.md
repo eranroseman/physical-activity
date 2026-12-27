@@ -1,4 +1,4 @@
-# CSV import commands
+# Activity import commands
 
 Run these like the other [record commands](commands.md).
 
@@ -14,10 +14,10 @@ It returns `version`, to pass on unchanged, and `rows` with these fields.
 
 | Field | Meaning |
 | --- | --- |
-| `line` | Starting line in the CSV. The header is line 1. |
+| `line` | Starting line in the CSV, where the header is line 1, or the one-based position in an `activities` batch. |
 | `status` | One of the values below. |
 | `matches` | IDs of saved activities the row could describe. |
-| `overlaps` | Other CSV lines that could describe the same outing, including across midnight. Present only when there are any. |
+| `overlaps` | Other input rows that could describe the same outing, including across midnight. Present only when there are any. |
 | `fields`, `week` | The activity and its week. Present on valid rows. |
 
 | Status | Meaning | Decision |
@@ -26,7 +26,7 @@ It returns `version`, to pass on unchanged, and `rows` with these fields.
 | `ambiguous` | Could be a saved activity or another line. Overlapping times can suggest a match even when start times differ. | A matching activity ID, or `"new"` for a separate outing |
 | `conflicting` | Details changed under a known source ID. | A matching activity ID, or `"new"` for a separate outing |
 | `repeated` | Already imported, or identical to the earlier line in `same_as`. | None |
-| `invalid` | Needs repair in the CSV. | None |
+| `invalid` | Missing or invalid activity details. | None |
 
 Call `apply_import` with the same file and source, the preview's `version` and a
 decision for each resolved line. An activity ID attaches the source and
@@ -40,8 +40,38 @@ The result groups activity IDs or lines by week.
 | --- | --- |
 | `saved` | IDs of activities added or matched. |
 | `repeated` | IDs already imported. |
-| `unresolved` | Undecided or invalid lines, which stay in the CSV. The week is `unknown` for a bad date. |
+| `unresolved` | Undecided or invalid rows. The week is `unknown` for a bad date. |
 
-The import saves in one transaction. If the file or any affected week
+The import saves in one transaction. If the input or any affected week
 changes after preview, nothing saves. Follow [conflict handling](commands.md#versions-and-conflicts)
 and preview again. To undo a mistaken match, [remove the import source](commands.md#remove-one-entry).
+
+## Connected activity rows
+
+For a connected health tool, pass `activities` in place of `file` to `preview`
+and `apply_import`. Use this shape, with one object per completed activity.
+
+```json
+{
+  "source": "tracker:watch",
+  "activities": [
+    {"date": "2026-12-14", "type": "walk", "minutes": 20, "start": "09:30", "source_id": "workout-123"}
+  ]
+}
+```
+
+Use the person's local date and known start time. Convert timestamps using the
+agreed local time zone. Ask about ambiguous dates or durations. Use the activity's
+type in the person's terms, such as `walk`, and express `minutes` as a whole
+number. Omit `start` or `source_id` when unavailable. `source_id` is the stable
+activity ID from the tool. Use `source` to name its provider and activity ID
+namespace, with a device or account alias when needed. Reuse a source name
+for a CSV only if the rows refer to the same source and ID namespace. Imported
+activities with different source names still match by activity details.
+
+Retain the ordered batch and pass it to `apply_import` unchanged with the
+source, preview's `version`, `record_id` and selected `decisions`. The first
+activity is `"1"`. For example, approve only the first row with a decision of
+`"new"` for key `"1"`. Use a fresh preview if the result changes or the person
+corrects a detail. Include only the fields shown here. The record stores approved
+activity details and import provenance.
