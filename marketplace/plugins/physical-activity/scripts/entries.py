@@ -99,6 +99,12 @@ def load_topics(db: Connection, section: str) -> dict:
     return {"fields": answers, "version": record.version(answers)}
 
 
+def load_reminders(db: Connection) -> list[dict]:
+    rows = db.execute("SELECT id, planned_id, delivered, until, reserved_until FROM reminders ORDER BY id")
+    return [{"id": key, "planned_id": planned, "delivered": bool(sent), "until": until, "reserved_until": reserved}
+            for key, planned, sent, until, reserved in rows]
+
+
 def _overview(db: Connection) -> dict:
     result = {section: list(load_topics(db, section)["fields"]) for section in TOPICS}
     for section in SPANS:
@@ -127,6 +133,8 @@ def read(db: Connection, *, section: str | None = None, start: str | None = None
         raise ValueError
     if section is None:
         return _overview(db)
+    if section == "reminders":
+        return {"entries": load_reminders(db)}
     if section not in TOPICS:
         raise ValueError
     return load_topics(db, section)
@@ -172,7 +180,11 @@ def remove(db: Connection, *, id: str, version: str, confirmed: bool = False) ->
         raise ValueError
     if not confirmed:
         return {"error": "unconfirmed"}
-    check_version(load(db, id)["version"], version)
+    entry = load(db, id)
+    check_version(entry["version"], version)
+    if _section(id) == "reviews" and entry["complete"]:
+        # A person can finish a review before its invitation, or without one.
+        db.execute("REPLACE INTO reminders (id, delivered) VALUES (?, 1)", (f"review/{entry['week']}",))
     # The schema decides what goes with it and which links are cleared.
     db.execute(f"DELETE FROM {_section(id)} WHERE id = ?", (id,))
     return {"removed": id}

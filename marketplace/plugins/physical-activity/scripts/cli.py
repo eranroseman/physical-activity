@@ -9,6 +9,7 @@ import plans
 import profile
 import progress
 import record
+import reminders
 
 
 OPERATIONS = {
@@ -27,6 +28,9 @@ OPERATIONS = {
     "decide": plans.decide,
     "outcomes": plans.outcomes,
     "summary": progress.summary,
+    "due": reminders.due,
+    "reserve": reminders.reserve,
+    "acknowledge": reminders.acknowledge,
 }
 
 

@@ -2,11 +2,13 @@
 
 from datetime import date, datetime, timedelta
 from itertools import chain
-from pathlib import Path
+from sqlite3 import Connection
 
 import adherence
+import entries
+from fields import clock_time, local_timestamp, week_of
 from history import PlanningHistory
-import storage
+import record
 
 
 DELIVERY_WINDOW = timedelta(minutes=10)
@@ -16,18 +18,18 @@ def _ready(key, invitations, now):
     if key not in invitations:
         return True
     until = invitations[key]
-    return until is not None and now >= storage.local_timestamp(until)
+    return until is not None and now >= local_timestamp(until)
 
 
 def _weekly(history, settings, invitations, now):
     # Explicit postponements remain due independently of the latest regular check-in.
     keys = {key for key, until in invitations.items() if key.startswith("review/") and until}
     days = (now.isoweekday() - settings.get("check_in_day", 7)) % 7
-    if days == 0 and now.time() < storage.clock_time(settings.get("check_in_time", "18:00")):
+    if days == 0 and now.time() < clock_time(settings.get("check_in_time", "18:00")):
         days = 7
     if days >= now.toordinal():
         return
-    week = Path(storage.week_path((now.date() - timedelta(days=days)).isoformat())).stem
+    week = week_of((now.date() - timedelta(days=days)).isoformat())
     if days < now.isoweekday() or history.started_by(week):
         keys.add(f"review/{week}")
     for key in sorted(keys):
@@ -45,16 +47,16 @@ def _daily(history, settings, invitations, now, planned_id, scheduled_for):
     for key, until in invitations.items():
         if key.startswith("daily/") and until and _ready(key, invitations, now):
             dates.add(key.split("/")[1][:10])
-    for week in sorted({Path(storage.week_path(day)).stem for day in dates}):
+    for week in sorted({week_of(day) for day in dates}):
         for item in history.view(week)["active"]:
             activity = item["id"]
             if item["date"] not in dates:
                 continue
             if not adherence.assess(history, activity).needs_follow_up:
                 continue
-            schedule = storage.clock_time(item["schedule"])
+            schedule = clock_time(item["schedule"])
             if schedule is None:
-                schedule = storage.clock_time(settings.get("reminder_time", ""))
+                schedule = clock_time(settings.get("reminder_time", ""))
             if schedule is None:
                 continue
             slot = datetime.combine(date.fromisoformat(item["date"]), schedule)
@@ -64,90 +66,88 @@ def _daily(history, settings, invitations, now, planned_id, scheduled_for):
             if now.replace(tzinfo=None) < slot or not _ready(key, invitations, now):
                 continue
             if activity == planned_id and scheduled_for and scheduled_for != slot.replace(tzinfo=now.tzinfo) and (
-                not invitations.get(key) or scheduled_for != storage.local_timestamp(invitations[key])
+                not invitations.get(key) or scheduled_for != local_timestamp(invitations[key])
             ):
                 continue
             yield {"kind": "daily", "id": key, "planned_id": activity}
 
 
-def _invitations(history, preferences, now, planned_id=None, scheduled_for=None):
-    settings = preferences.entries[0] if preferences.entries else {}
-    invitations = settings.get("invitations", {})
-    reservations = settings.get("reservations", {})
+def _invitations(db, settings, rows, now, planned_id=None, scheduled_for=None):
+    history = PlanningHistory(db)
+    invitations = {row["id"]: row["until"] for row in rows if row["delivered"] or row["until"]}
+    reservations = {row["id"]: row["reserved_until"] for row in rows if row["reserved_until"]}
     weekly = _weekly(history, settings, invitations, now)
     daily = _daily(history, settings, invitations, now, planned_id, scheduled_for)
-    for item in chain(weekly, daily):
-        if _ready(item["id"], reservations, now):
-            yield item
+    return [item for item in chain(weekly, daily) if _ready(item["id"], reservations, now)]
 
 
-def _check(root, now, planned_id, scheduled_for, *, reserve):
-    stamp = storage.local_timestamp(now)
+def _check(db, now, planned_id, scheduled_for, *, reserve):
+    stamp = local_timestamp(now)
     if planned_id is not None and (not isinstance(planned_id, str) or not planned_id):
         raise ValueError
-    queued = storage.local_timestamp(scheduled_for) if scheduled_for is not None else None
-    preferences = storage.load(root, "preferences.md")
-    invitations = list(_invitations(PlanningHistory(storage.weeks(root)), preferences, stamp, planned_id, queued))
-    version = preferences.version
+    queued = local_timestamp(scheduled_for) if scheduled_for is not None else None
+    settings = entries.load_topics(db, "preferences")["fields"]
+    rows = entries.load_reminders(db)
+    invitations = _invitations(db, settings, rows, stamp, planned_id, queued)
     if reserve and invitations:
-        if not preferences.entries:
-            preferences.entries.append(storage.entry("preferences"))
-        settings = preferences.entries[0]
-        reservations = settings.get("reservations", {})
-        active = {key: until for key, until in reservations.items() if not _ready(key, reservations, stamp)}
+        expired = [(row["id"],) for row in rows
+                   if row["reserved_until"] and local_timestamp(row["reserved_until"]) <= stamp]
+        db.executemany("UPDATE reminders SET reserved_until = NULL WHERE id = ?", expired)
+        db.execute("DELETE FROM reminders WHERE NOT delivered AND until IS NULL AND reserved_until IS NULL")
         expires = (stamp + DELIVERY_WINDOW).isoformat()
-        active.update({item["id"]: expires for item in invitations})
-        settings["reservations"] = active
-        storage.save(root, preferences, version)
-        version = "reserved"
-    return {"invitations": invitations, "version": f"{version}@{now}"}
+        db.executemany("INSERT INTO reminders (id, planned_id, reserved_until) VALUES (?, ?, ?) "
+                       "ON CONFLICT(id) DO UPDATE SET reserved_until = excluded.reserved_until",
+                       [(item["id"], item.get("planned_id"), expires) for item in invitations])
+        token = "reserved"
+    else:
+        token = record.version([settings, rows])
+    return {"invitations": invitations, "version": f"{token}@{now}"}
 
 
-def due(root: Path, *, now: str, planned_id: str | None = None, scheduled_for: str | None = None) -> dict:
-    return _check(root, now, planned_id, scheduled_for, reserve=False)
+@record.read
+def due(db: Connection, *, now: str, planned_id: str | None = None, scheduled_for: str | None = None) -> dict:
+    return _check(db, now, planned_id, scheduled_for, reserve=False)
 
 
-@storage.write
-def reserve(root: Path, *, now: str, planned_id: str | None = None, scheduled_for: str | None = None) -> dict:
-    return _check(root, now, planned_id, scheduled_for, reserve=True)
+@record.write
+def reserve(db: Connection, *, now: str, planned_id: str | None = None, scheduled_for: str | None = None) -> dict:
+    return _check(db, now, planned_id, scheduled_for, reserve=True)
 
 
-@storage.write
-def acknowledge(root: Path, *, ids: list[str], version: str, until: str | None = None) -> dict:
+@record.write
+def acknowledge(db: Connection, *, ids: list[str], version: str, until: str | None = None) -> dict:
     if not isinstance(version, str) or not isinstance(ids, list) or not ids:
         raise ValueError
     expected, _, checked_at = version.partition("@")
     reserved = expected == "reserved"
-    now = storage.local_timestamp(checked_at)
-    if until is not None and storage.local_timestamp(until) <= now:
+    now = local_timestamp(checked_at)
+    if until is not None and local_timestamp(until) <= now:
         raise ValueError
-    preferences = storage.load(root, "preferences.md")
-    if not reserved and preferences.version != expected:
-        raise storage.RecordError("conflict", preferences.path, 1)
-    if not preferences.entries:
-        preferences.entries.append(storage.entry("preferences"))
-    settings = preferences.entries[0]
-    invitations = settings.setdefault("invitations", {})
-    reservations = settings.get("reservations", {})
+    settings = entries.load_topics(db, "preferences")["fields"]
+    rows = entries.load_reminders(db)
     if reserved:
-        # Another job can reserve other IDs before this send finishes.
-        # Compare each reservation with its own deadline, not the whole file.
+        # Other jobs may have reserved other IDs while this delivery was in flight.
         expires = (now + DELIVERY_WINDOW).isoformat()
-        if any(reservations.get(key) != expires for key in ids):
-            raise storage.RecordError("conflict", preferences.path, 1)
-        for key in ids:
-            reservations.pop(key, None)
-    if until is not None:
-        # A person can request a postponement in reply to a delivered invitation.
-        for key in ids:
-            if key in invitations and invitations[key] is None:
-                invitations[key] = checked_at
-    # A reservation establishes eligibility at send time. Completing the walk
-    # during delivery must not cause a delivered review to be offered again.
+        eligible = {row["id"]: row for row in rows if row["reserved_until"] == expires}
+        if not set(ids) <= eligible.keys():
+            raise record.RecordError("conflict")
+    else:
+        entries.check_version(record.version([settings, rows]), expected)
+    # A reservation establishes eligibility at send time, even if the walk
+    # was completed during delivery. Postponements still need a fresh check.
     if not reserved or until is not None:
-        eligible = {item["id"] for item in _invitations(PlanningHistory(storage.weeks(root)), preferences, now)}
-        if not set(ids) <= eligible:
+        for row in rows:
+            if row["id"] in ids:
+                if reserved:
+                    row["reserved_until"] = None
+                # The person can ask to postpone an invitation they just received.
+                if until is not None and row["delivered"]:
+                    row["until"] = checked_at
+        items = _invitations(db, settings, rows, now)
+        eligible = {item["id"]: item for item in items}
+        if not set(ids) <= eligible.keys():
             raise ValueError
-    invitations.update(dict.fromkeys(ids, until))
-    saved = storage.save(root, preferences, preferences.version)
+    db.executemany("REPLACE INTO reminders (id, planned_id, delivered, until) VALUES (?, ?, ?, ?)",
+                   [(key, eligible[key].get("planned_id"), until is None, until) for key in ids])
+    saved = record.version([settings, entries.load_reminders(db)])
     return {"version": f"{saved}@{checked_at}"}
