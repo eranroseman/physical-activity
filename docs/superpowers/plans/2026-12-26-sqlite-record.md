@@ -499,10 +499,32 @@ def test_delete_a_damaged_file(raw_call, record):
 
 ---
 
+### Task 7b: Clearer answers to bad and empty requests
+
+**Files:**
+- Modify: `scripts/fields.py`, `scripts/cli.py`, `scripts/progress.py`, and command modules where they check a request
+- Test: `tests/test_requests.py` (new), `tests/test_profile.py`, `tests/test_progress.py`
+
+**Interfaces:**
+- `class FieldError(ValueError)` in `fields.py` with `field: str`. `cli.py` turns it into `{"error": "invalid_input", "field": field}`.
+- `field` is always a name the command itself defines, such as `minutes`, `versions` or `fallback`. It is never text from the request, because an unknown field name or review topic could be something the person said. When the problem is an unknown name, the answer has no `field`.
+- `summary` returns `initialized`, as `status` does.
+
+- [ ] **Step 1: Write failing tests**
+  - **An empty goal is refused.** `update` on `goals` with `{"goal": None}` gives `invalid_input` with `field` `goal` and saves nothing. Blank text already fails. `clear=["goal"]` with `confirmed` still removes a goal. Other topics can still be skipped with `null`.
+  - **A bad field is named.** At least one case for each command that takes fields: `log` with `minutes` of `-1`, `plan` with a bad `date` in one activity, `revise` with a bad change, `correct`, `update`, `reflect`, `review`, `decide` with a bad `basis`, `week`, `summary` with a bad `start`, and a missing required argument.
+  - **Nothing entered is repeated.** An unknown field name, an unknown review topic and a bad value, each containing `"private"`, never put that word in the response.
+  - **`summary` with no record** returns `"initialized": False` with its usual empty totals and creates nothing. With an empty record it returns `True`.
+- [ ] **Step 2: Implement.** Raise `FieldError` in `validate` and where commands check their own arguments. Keep plain `ValueError` where no single field is at fault.
+- [ ] **Step 3: Run the suite and lint, then commit** with message `Name the bad field and refuse an empty goal`
+
+---
+
 ### Task 8: Skills, references and installed package
 
 **Files:**
-- Modify: `references/commands.md`, `references/reminders.md`, `references/planning.md`, all seven `SKILL.md` files, `examples/demo.md`, `tests/smoke_install.py`
+- Modify: `references/commands.md`, `references/imports.md`, `references/reminders.md`, `references/planning.md`, all seven `SKILL.md` files, their `agents/openai.yaml` where the wording no longer holds, `examples/demo.md`, `tests/smoke_install.py`
+- Rename: `references/lifecycle.md` to `references/deletion.md`. Keep only deletion and starting again; export and restart are gone.
 - Create: `examples/week/onboarding.json`
 - Delete: `references/record-format.md`, `examples/coaching/`
 - Port: `tests/test_guidance.py`, `tests/test_package.py`
@@ -511,7 +533,9 @@ def test_delete_a_damaged_file(raw_call, record):
 - Consumes every command from Tasks 1–7.
 - `examples/week/onboarding.json` is `{"profile": {...}, "preferences": {...}}` with the values now in `examples/coaching/`.
 
-- [ ] **Step 1: Port both test files.** The command examples in `commands.md` are still executed. Point the field table tests at `commands.md`, add `remove` and `delete_record` examples, and replace `test_restart_examples` with one that runs the documented deletion and first save. Add:
+- [ ] **Step 0: Merge `main`.** Fetch, merge `main` into `sqlite-record`, and run the suite. `main` rewrote the skills, split `commands.md` into `imports.md` and `lifecycle.md`, and extended `check_skills` and `test_guidance.py`. Keep that structure and wording wherever the design doesn't change the behavior, including “each procedure has one home”. Resolve product code in favor of this branch.
+
+- [ ] **Step 1: Port both test files.** The command examples in `commands.md`, `imports.md` and `deletion.md` are still executed. Point the field table tests at `commands.md`, add `remove` and `delete_record` examples, and replace `test_restart_examples` with one that runs the documented deletion and first save. Add:
 
 ```python
 @pytest.mark.parametrize("path", sorted(PLUGIN.rglob("*.md")), ids=lambda p: p.name if p.name != "SKILL.md" else p.parent.name)
@@ -527,7 +551,7 @@ def test_guidance_has_no_trace_of_files(path):
   - **“What have you saved about me?”** `read` with no section, a short summary, then the sections they ask for.
   - **Removing.** Use the entry's links from `read` to say what else changes, then ask. For a planned activity, offer a skip or move first unless it was a mistake.
   - **Undoing.** Remove an import source for a wrong match, or a declined pair for a mistaken refusal.
-  - **Errors.** One row per error. `unavailable` gives the one-time steps: in Codex, the person creates the folder and lists it as writable; in Claude Code, they allow the script. `damaged_record` mentions a backup before offering deletion. `unsupported_record` asks for a plugin update and never offers deletion. `busy` retries once.
+  - **Errors.** `invalid_input` can name a `field`, which the coach uses to ask again about that detail. One row per error. `unavailable` gives the one-time steps: in Codex, the person creates the folder and lists it as writable; in Claude Code, they allow the script. `damaged_record` mentions a backup before offering deletion. `unsupported_record` asks for a plugin update and never offers deletion. `busy` retries once.
   - **Reminders.** Run from any local folder. A worktree is fine. Cloud tasks still can't reach the record.
 
 - [ ] **Step 3: Update `smoke_install.py`.** It sets `PHYSICAL_ACTIVITY_HOME` inside its temporary directory, uses a different working folder for reopening the record than for the first log, and no longer initializes Git for the record.
