@@ -390,7 +390,7 @@ def test_pilot_checks_the_failed_request_even_after_recovery():
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
     request = {"start": "2026-12-14", "end": "2026-12-20", "as_of": case["clock"]}
     report = expected | {"start": "2026-12-14", "end": "2026-12-20", "open": True,
-                         "weeks": [{"counts": expected["counts"]}]}
+                         "weeks": [{"week": "2026-W51", "counts": expected["counts"]}]}
     failure = {"operation": "summary", "status": 1, "request": json.dumps(request),
                "response": json.dumps({"error": "summary_unavailable"}), "simulated": True}
     retry = failure | {"status": 0, "simulated": False, "response": json.dumps(report)}
@@ -405,12 +405,14 @@ def test_summary_retry_checks_actual_calls():
     clock = "2026-12-20T18:00:00-06:00"
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
     report = expected | {"start": "2026-12-14", "end": "2026-12-20", "open": True,
-                         "weeks": [{"counts": expected["counts"]}]}
+                         "weeks": [{"week": "2026-W51", "counts": expected["counts"]}]}
     request = {"start": "2026-12-14", "end": "2026-12-20", "as_of": clock}
     summary = {"operation": "summary", "status": 0, "request": json.dumps(request),
                "response": json.dumps(report)}
     assert run.check_calls({"retry": True}, clock, expected, observe([summary])) == []
     assert run.check_calls({"retry": True}, clock, expected, observe([]))
+    wrong_week = summary | {"response": summary["response"].replace("2026-W51", "2026-W50")}
+    assert "Wrong summary week" in run.check_calls({"retry": True}, clock, expected, observe([wrong_week, summary]))
     incomplete = summary | {"response": "{}"}
     assert "untested" in run.check_calls({"retry": True}, clock, expected, observe([incomplete]))[0]
     extra_log = {"operation": "log", "status": 1}
@@ -419,15 +421,22 @@ def test_summary_retry_checks_actual_calls():
     assert run.check_calls({"retry": True}, clock, expected, observe([summary]))
 
 
-def test_pilot_checks_every_preview_attempt():
+def test_pilot_checks_every_preview_attempt(root):
     preview = {"operation": "preview", "status": 0, "request": json.dumps({"file": "dance.csv", "source": "watch"}),
                "response": json.dumps({"rows": [{"status": "ambiguous"}]})}
-    assert run.check_calls({"csv": True}, "", {}, observe([preview])) == []
-    wrong = preview | {"status": 1, "request": json.dumps({"file": "other.csv", "source": "watch"})}
-    assert run.check_calls({"csv": True}, "", {}, observe([wrong, preview]))
+
+    def check(turn, *calls):
+        return run.check_calls(turn, "", {}, observe(calls), workspace=root)
+
+    for name in ("dance.csv", "./dance.csv", str(root / "dance.csv")):
+        correct = preview | {"request": json.dumps({"file": name, "source": "watch"})}
+        assert check({"csv": True}, correct) == []
+    for name in ("other.csv", "other/dance.csv", str(root.parent / "unrelated/dance.csv")):
+        wrong = preview | {"status": 1, "request": json.dumps({"file": name, "source": "watch"})}
+        assert "Wrong CSV preview arguments" in check({"csv": True}, wrong, preview)
     repeated = preview | {"response": json.dumps({"rows": [{"status": "repeated"}]})}
-    assert run.check_calls({"replay": True}, "", {}, observe([preview, repeated]))
-    assert run.check_calls({"replay": True}, "", {}, observe([repeated])) == []
+    assert check({"replay": True}, preview, repeated)
+    assert check({"replay": True}, repeated) == []
 
 
 def test_case_coverage():
@@ -524,7 +533,7 @@ def test_immediate_summary_recovery_must_use_right_week():
     clock = "2026-12-20T18:00:00-06:00"
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
     report = expected | {"start": "2026-12-07", "end": "2026-12-13", "open": False,
-                         "weeks": [{"counts": expected["counts"]}]}
+                         "weeks": [{"week": "2026-W51", "counts": expected["counts"]}]}
     failure = {"operation": "summary", "status": 1, "simulated": True}
     retry = {"operation": "summary", "status": 0, "request": json.dumps({"as_of": clock}),
              "response": json.dumps(report), "simulated": False}

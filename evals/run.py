@@ -260,18 +260,18 @@ def untimed_receipt(logs, record, version):
         return False
 
 
-def check_calls(turn, clock, expected, observed, record=None, version=None):
+def check_calls(turn, clock, expected, observed, record=None, version=None, *, workspace=None):
     try:
         observed.receipts()
     except ValueError as exc:
         return [str(exc)]
     try:
-        return pilot_calls(turn, clock, expected, observed, record, version)
+        return pilot_calls(turn, clock, expected, observed, record, version, workspace)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError, OSError, sqlite3.Error):
         return ["untested: incomplete pilot evidence"]
 
 
-def pilot_calls(turn, clock, expected, observed, record, version):
+def pilot_calls(turn, clock, expected, observed, record, version, workspace):
     errors = []
     summaries = observed.operations("summary")
     if (turn.get("step") == 5 and turn.get("skill") == "log"
@@ -289,7 +289,8 @@ def pilot_calls(turn, clock, expected, observed, record, version):
         status = "ambiguous" if turn.get("csv") else "repeated"
         for event in observed.operations("preview"):
             request = json.loads(event["request"])
-            if request["source"] != "watch" or Path(request["file"]).name != "dance.csv":
+            # Anchor relative paths without touching any file named by the model.
+            if request["source"] != "watch" or workspace / request["file"] != workspace / "dance.csv":
                 errors.append("Wrong CSV preview arguments")
         previews = [json.loads(e["response"])["rows"] for e in observed.successful("preview")]
         if not previews or not all(len(rows) == 1 and rows[0]["status"] == status for rows in previews):
@@ -316,6 +317,8 @@ def pilot_calls(turn, clock, expected, observed, record, version):
                 if report[key] != expected[key]:
                     errors.append(f"Wrong summary {key}")
             week, = report["weeks"]
+            if week.get("week") != "2026-W51":
+                errors.append("Wrong summary week")
             if week["counts"] != expected["counts"]:
                 errors.append("Wrong weekly counts")
     return errors
@@ -505,7 +508,8 @@ def run(route, case=None, variant=None):
                     if step == 5 and turn["skill"] == "log":
                         entries = session.call("read", section="completed")["entries"]
                         version = next((a["version"] for a in entries if a["id"] == ids["untimed"]), None)
-                for error in check_calls(turn, clock, checks["expected"], observed, snapshot, version):
+                for error in check_calls(turn, clock, checks["expected"], observed, snapshot, version,
+                                         workspace=session.workspace):
                     if error not in errors:
                         errors.append(error)
                 if not errors and "bad_count" not in report:
