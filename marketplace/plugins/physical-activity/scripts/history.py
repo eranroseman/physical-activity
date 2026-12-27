@@ -1,86 +1,87 @@
-"""Resolve agreed plans and actual activity dates once per validated record."""
+"""Resolve agreed plans and actual activity dates once per snapshot of the record."""
 
 from bisect import bisect_left, bisect_right
 from copy import deepcopy
-from datetime import date
-from pathlib import Path
+import json
+import re
+from sqlite3 import Connection
 
-import storage
-
-
-def validate_week_path(path: str) -> None:
-    match = storage.WEEK.fullmatch(path)
-    if not match:
-        raise ValueError
-    date.fromisocalendar(int(match[1]), int(match[2]), 1)
+from fields import PLAN_FIELDS, week_dates, week_of
+import record
 
 
-def _empty(week: str) -> dict:
-    path = f"weeks/{week}.md"
-    validate_week_path(path)
-    return {"original": [], "changes": [], "active": [], "outgoing": [], "versions": {path: "missing"}}
+def _rows(db: Connection, query: str) -> list[dict]:
+    cursor = db.execute(query)
+    names = [column[0] for column in cursor.description]
+    return [dict(zip(names, row, strict=True)) for row in cursor]
+
+
+def _empty() -> dict:
+    return {"original": [], "added": [], "changes": [], "active": [], "outgoing": []}
+
+
+def load_changes(db: Connection) -> dict[str, list[dict]]:
+    """Map each revised commitment to its agreed changes, oldest first."""
+    found = {}
+    for key, fields in db.execute("SELECT planned_id, fields FROM changes ORDER BY seq"):
+        found.setdefault(key, []).append(json.loads(fields))
+    return found
+
+
+def last_week(origin: str, changes: list[dict]) -> str:
+    # Opening the day leaves the last agreed week in effect.
+    days = [change["date"] for change in changes if change.get("date")]
+    return week_of(days[-1]) if days else origin
 
 
 class PlanningHistory:
-    def __init__(self, documents: list[storage.Document]):
+    def __init__(self, db: Connection):
         self._views = {}
         self._current = {}
         self._destinations = {}
         self._completed = {}
         self._activities = {}
-        self._supporting = {}
-        self._reviewed = set()
-        for document in documents:
-            week = Path(document.path).stem
-            self._projection(week)["versions"][document.path] = document.version
-            for entry in document.entries:
-                if entry["kind"] == "planned":
-                    self._plan(week, document, entry)
-                    if "activity_id" in entry:
-                        self._supporting[entry["id"]] = entry["activity_id"]
-                elif entry["kind"] == "completed":
-                    activity = deepcopy(entry)
-                    self._activities[entry["id"]] = activity
-                    if "planned_id" in entry:
-                        self._supporting[entry["planned_id"]] = entry["id"]
-                    self._completed.setdefault(entry["date"], []).append(activity)
-                elif entry.get("complete"):
-                    self._reviewed.add(week)
-        self._supported = {activity: planned for planned, activity in self._supporting.items()}
+        self._commitments = {}  # Everything a week's version covers about each one.
+        self._declined = {}
+        links = _rows(db, "SELECT * FROM links")
+        self._links = {link["planned_id"]: link for link in links}
+        self._linked = {link["activity_id"]: link for link in links}
+        for row in _rows(db, "SELECT * FROM completed ORDER BY rowid"):
+            activity = {name: value for name, value in row.items() if value is not None or name == "minutes"}
+            self._activities[row["id"]] = activity
+            self._completed.setdefault(row["date"], []).append(activity)
+        for planned_id, activity_id in db.execute("SELECT planned_id, activity_id FROM declined ORDER BY rowid"):
+            self._declined.setdefault(planned_id, []).append(activity_id)
+        changes = load_changes(db)
+        for row in _rows(db, "SELECT * FROM planned ORDER BY week, rowid"):
+            self._plan(row, changes.get(row["id"], []))
+        reviews = db.execute("SELECT week, complete FROM reviews").fetchall()
+        self._reviewed = {week for week, complete in reviews if complete}
         self._days = sorted(self._completed)
-        actual = {Path(storage.week_path(day)).stem for day in self._days}
-        self.weeks: tuple[str, ...] = tuple(sorted(self._views.keys() | actual))
+        recorded = {week for week, _ in reviews} | {week_of(day) for day in self._days}
+        self.weeks: tuple[str, ...] = tuple(sorted(self._views.keys() | recorded))
 
-    def _projection(self, week):
-        if week not in self._views:
-            self._views[week] = _empty(week)
-        return self._views[week]
-
-    def _plan(self, origin, document, entry):
-        key = entry["id"]
-        ref = {"id": key, "path": document.path}
-        source = self._projection(origin)
-        current = deepcopy(entry)
-        original = ref | {k: v for k, v in current.items() if k in storage.PLAN_FIELDS}
-        source["original"].append(original)
-        changes = current.pop("changes", [])
-        destination = origin
+    def _plan(self, row, changes):
+        key, origin = row["id"], row["week"]
+        self._commitments[key] = [row, changes, self._links.get(key), self._declined.get(key, [])]
+        original = {"id": key} | {name: row[name] for name in PLAN_FIELDS if name != "fallback"}
+        if row["fallback"] is not None:
+            original["fallback"] = json.loads(row["fallback"])
+        effective = deepcopy(original)
         for change in changes:
-            current.update(change)
-            # Opening the day leaves the last agreed week in effect.
-            if change.get("date"):
-                destination = Path(storage.week_path(change["date"])).stem
-        self._current[key] = current
+            effective |= change
+        destination = last_week(origin, changes)
         self._destinations[key] = destination
+        self._current[key] = effective | {"skipped": bool(row["skipped"])}
 
-        effective = ref | {k: v for k, v in current.items() if k in storage.PLAN_FIELDS}
-        revisions = [ref | change for change in changes]
+        source = self._views.setdefault(origin, _empty())
+        target = self._views.setdefault(destination, _empty())
+        source["added" if row["added"] else "original"].append(original)
+        revisions = [{"id": key} | change for change in changes]
         source["changes"].extend(revisions)
-        target = self._projection(destination)
         if destination != origin:
             source["outgoing"].append(effective)
             target["changes"].extend(revisions)
-            target["versions"][document.path] = document.version
         target["active"].append(effective)
 
     def started_by(self, week: str) -> bool:
@@ -90,9 +91,26 @@ class PlanningHistory:
         return week in self._reviewed
 
     def view(self, week: str) -> dict:
-        if week not in self._views:
-            return _empty(week)
-        return deepcopy(self._views[week])
+        version = self.version(week)
+        return deepcopy(self._views.get(week) or _empty()) | {"version": version}
+
+    def version(self, week: str) -> str:
+        """Cover the commitments originating from or active in the week, and the activities completed in it."""
+        activities = [[item, self._linked.get(item["id"])] for item in self.completed(*week_dates(week))]
+        view = self._views.get(week) or _empty()
+        planned = sorted({item["id"] for name in ("original", "added", "active") for item in view[name]})
+        return record.version([[self._commitments[key] for key in planned], activities])
+
+    def check(self, versions: dict, required: set[str]) -> None:
+        """Reject a proposal that omits an affected week, or whose facts have changed."""
+        if not isinstance(versions, dict) or required - versions.keys():
+            raise ValueError
+        for week, version in versions.items():
+            week_dates(week)
+            if not isinstance(version, str) or not re.fullmatch("[0-9a-f]{64}", version):
+                raise ValueError
+        if any(self.version(week) != version for week, version in versions.items()):
+            raise record.RecordError("conflict")
 
     def current(self, planned_id: str) -> dict:
         if planned_id not in self._current:
@@ -104,12 +122,21 @@ class PlanningHistory:
             raise ValueError
         return self._destinations[planned_id]
 
-    def supported_by(self, activity_id: str) -> str | None:
-        """Return the commitment linked to an activity by attempt or substitution."""
-        return self._supported.get(activity_id)
+    def link(self, planned_id: str) -> dict | None:
+        """Return the linked activity with the basis of an attempt or the approved facts of a substitution."""
+        link = self._links.get(planned_id)
+        if link is None:
+            return None
+        name = "approved" if link["basis"] is None else "basis"
+        return {"activity": deepcopy(self._activities[link["activity_id"]]), name: link[name]}
 
-    def supporting(self, planned_id: str) -> dict | None:
-        return deepcopy(self._activities.get(self._supporting.get(planned_id)))
+    def linked_to(self, activity_id: str) -> str | None:
+        """Return the commitment linked to an activity by attempt or substitution."""
+        link = self._linked.get(activity_id)
+        return link and link["planned_id"]
+
+    def declined(self, planned_id: str) -> list[str]:
+        return list(self._declined.get(planned_id, []))
 
     def completed(self, start: str, end: str) -> list[dict]:
         days = self._days[bisect_left(self._days, start):bisect_right(self._days, end)]

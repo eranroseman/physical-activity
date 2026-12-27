@@ -1,203 +1,289 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
+import record as record_module
+
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/week/plan.json"
+SCRIPTS = Path(__file__).resolve().parents[1] / "marketplace/plugins/physical-activity/scripts"
 WALK = {"type": "walk", "intensity": "moderate", "minutes": 30, "date": None, "schedule": "after lunch"}
+UNKNOWN = "p-00000000-0000-0000-0000-000000000000"
 
 
-def test_confirm_current_version(record, call):
-    path = "weeks/2026-W51.md"
-    request = {"week": "2026-W51", "activities": [WALK], "versions": {path: "missing"}}
+def version(call, *weeks):
+    return {week: call("week", week=week)["version"] for week in weeks}
+
+
+def add(call, week, *activities):
+    return call("plan", week=week, activities=list(activities) or [WALK], versions=version(call, week), confirmed=True)
+
+
+def move(call, key, day, *weeks):
+    return call("revise", id=key, changes={"date": day}, versions=version(call, *weeks), confirmed=True)
+
+
+def insert(record_id, statement, *values):
+    """Save facts whose commands come later."""
+    with record_module.writing(record_id) as db:
+        db.execute(statement, values)
+
+
+def ids(items):
+    return [item["id"] for item in items]
+
+
+def test_add_to_an_existing_week(call, record_id):
+    before = version(call, "2026-W51")
+    first = call("plan", week="2026-W51", activities=[WALK | {"date": "2026-12-16"}],
+                 versions=before, confirmed=True)
+    assert call("plan", week="2026-W51", activities=[WALK | {"date": "2026-12-16"}],
+                versions=before, confirmed=True)["error"] == "conflict"
+    swim = call("plan", week="2026-W51", versions=first["versions"], confirmed=True,
+                activities=[WALK | {"type": "swim", "date": "2026-12-17"}])
+    view = call("week", week="2026-W51")
+    assert ids(view["original"]) == first["ids"]
+    assert ids(view["added"]) == swim["ids"]
+    assert set(ids(view["active"])) == {*first["ids"], *swim["ids"]}
+    assert swim["versions"] == {"2026-W51": view["version"]}
+
+
+def test_activity_in_another_week_keeps_the_proposal(call, record_id):
+    before = version(call, "2026-W51")
+    call("log", date="2026-12-07", type="walk", minutes=20)
+    assert version(call, "2026-W51") == before
+    call("log", date="2026-12-14", type="walk", minutes=20)
+    assert version(call, "2026-W51") != before
+
+
+def test_move_across_weeks_needs_both(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    for week in ("2026-W51", "2026-W52"):
+        assert move(call, walk, "2026-12-21", week) == {"error": "invalid_input"}
+    assert call("week", week="2026-W51")["changes"] == []
+    moved = move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    assert moved == {"id": walk, "versions": version(call, "2026-W51", "2026-W52")}
+    origin, destination = (call("week", week=week) for week in ("2026-W51", "2026-W52"))
+    assert (ids(origin["original"]), ids(origin["outgoing"]), origin["active"]) == ([walk], [walk], [])
+    assert (destination["original"], destination["outgoing"], ids(destination["active"])) == ([], [], [walk])
+
+
+def test_incoming_move_does_not_make_the_first_plan_added(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    first = add(call, "2026-W52")["ids"]
+    view = call("week", week="2026-W52")
+    assert (ids(view["original"]), view["added"]) == (first, [])
+    assert ids(view["active"]) == [walk, *first]
+    # A commitment that has left still makes the week planned.
+    later = add(call, "2026-W51")["ids"]
+    view = call("week", week="2026-W51")
+    assert (ids(view["original"]), ids(view["added"])) == ([walk], later)
+
+
+def test_week_version_covers_every_fact_in_it(call, record_id):
+    walk, moved = add(call, "2026-W51", WALK, WALK)["ids"]
+    move(call, moved, "2026-12-21", "2026-W51", "2026-W52")
+    done = call("log", date="2026-12-14", type="walk", minutes=20)
+    late = call("log", date="2026-12-28", type="walk", minutes=20)["id"]
+    weeks = ("2026-W51", "2026-W52", "2026-W53")
+    before = version(call, *weeks)
+
+    def changed():
+        nonlocal before
+        previous, before = before, version(call, *weeks)
+        return {week for week in weeks if before[week] != previous[week]}
+
+    call("reflect", date="2026-12-14", text="Good.", activity_id=done["id"])
+    call("review", week="2026-W51", answers={"helped": "Company"}, complete=True, version="new")
+    insert(record_id, "INSERT INTO sources VALUES ('i-1', ?, 'watch', NULL, ?, 1)", done["id"], "f" * 64)
+    assert changed() == set()
+    call("correct", id=done["id"], version=done["version"], fields={"notes": "Windy"})
+    assert changed() == {"2026-W51"}
+    insert(record_id, "INSERT INTO declined VALUES ('d-1', ?, ?)", moved, done["id"])
+    assert changed() == {"2026-W51", "2026-W52"}
+    # The activity's week changes too, because it is no longer free to support something else.
+    insert(record_id, "INSERT INTO links VALUES (?, ?, 'attempt', NULL)", moved, late)
+    assert changed() == set(weeks)
+    insert(record_id, "UPDATE links SET basis = NULL, approved = ?", "0" * 64)
+    assert changed() == set(weeks)
+    insert(record_id, "UPDATE planned SET skipped = 1 WHERE id = ?", walk)
+    assert changed() == {"2026-W51"}
+    call("revise", id=moved, changes={"minutes": 20}, versions=version(call, "2026-W52"), confirmed=True)
+    assert changed() == {"2026-W51", "2026-W52"}
+
+
+def test_removing_a_commitment_keeps_the_linked_activity(call, record_id):
+    walk, other = add(call, "2026-W51", WALK, WALK)["ids"]
+    done = call("log", date="2026-12-14", type="walk", minutes=20)["id"]
+    before = call("read", section="planned")["entries"][0]["version"]
+    move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    assert call("remove", id=walk, version=before, confirmed=True) == {"error": "conflict"}
+    moved = call("read", section="planned")["entries"][0]["version"]
+    insert(record_id, "INSERT INTO links VALUES (?, ?, 'attempt', NULL)", walk, done)
+    linked = call("read", section="planned")["entries"][0]["version"]
+    insert(record_id, "INSERT INTO declined VALUES ('d-1', ?, ?)", other, done)
+    insert(record_id, "INSERT INTO reminders (id, planned_id) VALUES ('daily/x', ?)", walk)
+    assert call("remove", id=walk, version=moved, confirmed=True) == {"error": "conflict"}
+    assert call("remove", id=walk, version=linked, confirmed=True) == {"removed": walk}
+    with record_module.reading() as db:
+        for table in ("changes", "links", "reminders"):
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+    activity, = call("read", section="completed")["entries"]
+    assert (activity["id"], activity["declined"]) == (done, ["d-1"])
+    assert "planned_id" not in activity
+    view = call("week", week="2026-W51")
+    assert (ids(view["original"]), view["changes"], view["outgoing"]) == ([other], [], [])
+    assert call("week", week="2026-W52")["active"] == []
+
+
+def test_read_planned(call, record_id):
+    fallback = {"condition": "rain", "type": "yoga", "minutes": 10}
+    walk, = add(call, "2026-W51", WALK | {"date": "2026-12-16", "fallback": fallback})["ids"]
+    swim, = add(call, "2026-W51", WALK | {"type": "swim"})["ids"]
+    move(call, walk, "2027-01-05", "2026-W51", "2027-W01")
+    move(call, walk, None, "2027-W01")
+    done = call("log", date="2026-12-14", type="walk", minutes=20)["id"]
+    insert(record_id, "INSERT INTO links VALUES (?, ?, 'attempt', NULL)", walk, done)
+    first, second = call("read", section="planned")["entries"]
+    assert first == WALK | {
+        "id": walk, "week": "2026-W51", "date": "2026-12-16", "fallback": fallback, "added": False,
+        "skipped": False, "changes": [{"date": "2027-01-05"}, {"date": None}],
+        "activity_id": done, "basis": "attempt", "version": first["version"],
+    }
+    assert (second["id"], second["added"], second["changes"]) == (swim, True, [])
+    assert not second.keys() & {"activity_id", "basis", "substitution"}
+    insert(record_id, "UPDATE links SET basis = NULL, approved = ?", "0" * 64)
+    substituted = call("read", section="planned")["entries"][0]
+    assert substituted["substitution"] is True and not substituted.keys() & {"basis", "approved"}
+
+    def found(start, end):
+        return ids(call("read", section="planned", start=start, end=end)["entries"])
+
+    assert found("2026-12-20", "2026-12-20") == [walk, swim]
+    assert found("2027-01-10", None) == found("2027-01-04", "2027-01-04") == [walk]
+    # The weeks between the two hold no part of it.
+    assert found("2026-12-21", "2027-01-03") == found("2027-01-11", None) == []
+    assert call("read")["planned"] == {"count": 2, "first": "2026-12-14", "last": "2027-01-10"}
+
+
+def test_confirm_current_version(call, record_id):
+    request = {"week": "2026-W51", "activities": [WALK], "versions": version(call, "2026-W51")}
     assert call("plan", **request, confirmed=False) == {"error": "unconfirmed"}
-    assert not (record / path).exists()
-    log = call("log", date="2026-12-14", type="dance", minutes=10)
-    before = (record / path).read_bytes()
-    assert call("plan", **request, confirmed=True)["error"] == "conflict"
-    assert (record / path).read_bytes() == before
-    request["versions"][path] = log["version"]
+    call("log", date="2026-12-14", type="dance", minutes=10)
+    assert call("plan", **request, confirmed=True) == {"error": "conflict"}
+    assert call("week", week="2026-W51")["original"] == []
+    request["versions"] = version(call, "2026-W51")
     plan = call("plan", **request, confirmed=True)
-    request["versions"][path] = plan["version"]
-    original = (record / path).read_bytes()
-    assert original.startswith(before)
-    assert "error" in call("plan", **request, confirmed=True)
-    change = {"id": plan["ids"][0], "changes": {"schedule": "evening"}, "versions": {path: plan["version"]}}
+    assert plan["versions"] == version(call, "2026-W51")
+    change = {"id": plan["ids"][0], "changes": {"schedule": "evening"}, "versions": plan["versions"]}
     for refusal in (False, "yes", 1):
+        assert "error" in call("plan", **request | {"versions": plan["versions"]}, confirmed=refusal)
         assert "error" in call("revise", **change, confirmed=refusal)
-    assert (record / path).read_bytes() == original
-    edited = original.replace(b"after lunch", b"after breakfast")
-    (record / path).write_bytes(edited)
-    assert call("revise", **change, confirmed=True)["error"] == "conflict"
-    assert (record / path).read_bytes() == edited
+    assert version(call, "2026-W51") == plan["versions"]
+    assert call("revise", **change, confirmed=True)["id"] == plan["ids"][0]
+    assert call("revise", **change, confirmed=True) == {"error": "conflict"}
+    assert len(call("week", week="2026-W51")["changes"]) == 1
 
 
-def test_iso_year_move(root, record, call):
-    path = "weeks/2026-W53.md"
-    plan = call("plan", week="2026-W53", activities=[WALK | {"date": "2027-01-03"}],
-                versions={"weeks/2026-W53.md": "missing"}, confirmed=True)
-    walk_id, = plan["ids"]
-    first = call("revise", id=walk_id, changes={"date": "2027-01-04"},
-                 versions={path: plan["version"], "weeks/2027-W01.md": "missing"}, confirmed=True)
-    assert call("week", week="2026-W53")["outgoing"][0]["id"] == walk_id
-    assert [a["id"] for a in call("week", week="2027-W01")["active"]] == [walk_id]
-    assert not (root / "coaching/weeks/2027-W01.md").exists()
+def test_iso_year_move(call, record_id):
+    walk, = add(call, "2026-W53", WALK | {"date": "2027-01-03"})["ids"]
+    first = move(call, walk, "2027-01-04", "2026-W53", "2027-W01")
+    assert ids(call("week", week="2026-W53")["outgoing"]) == [walk]
     incoming = call("week", week="2027-W01")
-    assert incoming["active"][0]["path"] == path
-    assert incoming["versions"] == {path: first["version"], "weeks/2027-W01.md": "missing"}
-    second = call("revise", id=walk_id, changes={"date": "2027-01-11", "schedule": "morning"},
-                  versions=incoming["versions"] | {"weeks/2027-W02.md": "missing"}, confirmed=True)
+    assert ids(incoming["active"]) == [walk]
+    assert incoming["version"] == first["versions"]["2027-W01"]
+    second = call("revise", id=walk, changes={"date": "2027-01-11", "schedule": "morning"},
+                  versions=version(call, "2027-W01", "2027-W02"), confirmed=True)
     source = call("week", week="2026-W53")
     assert source["original"][0]["date"] == "2027-01-03"
     assert [c["date"] for c in source["changes"]] == ["2027-01-04", "2027-01-11"]
     assert source["active"] == call("week", week="2027-W01")["active"] == []
     final = call("week", week="2027-W02")
     assert source["outgoing"] == final["active"]
-    assert final["active"] == [WALK | {"id": walk_id, "path": path, "date": "2027-01-11", "schedule": "morning"}]
-    assert final["versions"][path] == second["version"]
-    assert list((record / "weeks").iterdir()) == [record / path]
+    assert source["changes"] == final["changes"]
+    assert final["active"] == [WALK | {"id": walk, "date": "2027-01-11", "schedule": "morning"}]
+    assert second["versions"] == version(call, "2027-W01", "2027-W02")
 
 
-def test_open_day_after_move_stays_in_destination(record, call):
-    first = call("plan", week="2026-W51", activities=[WALK],
-                 versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    walk, = first["ids"]
-    call("revise", id=walk, changes={"date": "2026-12-21"},
-         versions={"weeks/2026-W51.md": first["version"], "weeks/2026-W52.md": "missing"}, confirmed=True)
-    call("revise", id=walk, changes={"date": None},
-         versions=call("week", week="2026-W52")["versions"], confirmed=True)
+def test_open_day_after_move_stays_in_destination(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    move(call, walk, None, "2026-W52")
     assert call("week", week="2026-W51")["active"] == []
     active, = call("week", week="2026-W52")["active"]
     assert (active["id"], active["date"]) == (walk, None)
 
 
 @pytest.mark.parametrize("change", ["incoming", "edited", "removed"])
-def test_confirm_plan_checks_incoming_moves(record, call, change):
-    plan = call("plan", week="2026-W51", activities=[WALK],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    original = record / "weeks/2026-W51.md"
-    move = '- change: {"date":"2026-12-21"}\n'
-    before = original.read_text()
+def test_confirm_plan_checks_incoming_moves(call, record_id, change):
+    walk, = add(call, "2026-W51")["ids"]
     if change != "incoming":
-        original.write_text(before + move)
+        move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
     request = {"week": "2026-W52", "activities": [WALK], "confirmed": True}
-    versions = call("week", week=request["week"])["versions"]
+    versions = version(call, "2026-W52")
     if change == "edited":
-        original.write_text(original.read_text().replace("after lunch", "evening"))
+        call("revise", id=walk, changes={"schedule": "evening"}, versions=versions, confirmed=True)
+    elif change == "incoming":
+        move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
     else:
-        original.write_text(before + move if change == "incoming" else before)
-    edited = original.read_bytes()
-    assert call("plan", **request, versions=versions)["error"] == "conflict"
-    assert not (record / "weeks/2026-W52.md").exists()
-    fresh = call("week", week=request["week"])["versions"]
-    saved = call("plan", **request, versions=fresh)
-    expected = [] if change == "removed" else plan["ids"]
-    assert [a["id"] for a in call("week", week=request["week"])["active"]] == expected + saved["ids"]
-    assert original.read_bytes() == edited
-
-
-def test_invalid_contributor_does_not_echo_input(record, call):
-    versions = {"weeks/2026-W51.md": "missing", "a private note": "unknown"}
-    result = call("plan", week="2026-W51", activities=[WALK], versions=versions, confirmed=True)
-    assert result == {"error": "invalid_input"}
+        entry, = call("read", section="planned")["entries"]
+        call("remove", id=walk, version=entry["version"], confirmed=True)
+    assert call("plan", **request, versions=versions) == {"error": "conflict"}
+    assert call("week", week="2026-W52")["original"] == []
+    saved = call("plan", **request, versions=version(call, "2026-W52"))
+    expected = [] if change == "removed" else [walk]
+    assert ids(call("week", week="2026-W52")["active"]) == expected + saved["ids"]
 
 
 @pytest.mark.parametrize("incoming", [True, False])
-def test_revise_rechecks_target_week_including_new_contributors(record, call, incoming):
-    plan = call("plan", week="2026-W51", activities=[WALK],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    move = {"id": plan["ids"][0], "changes": {"date": "2026-12-21"}, "confirmed": True}
-    source = call("week", week="2026-W51")["versions"]
-    before = source | call("week", week="2026-W52")["versions"]
+def test_revise_rechecks_target_week_including_new_contributors(call, record_id, incoming):
+    walk, = add(call, "2026-W51")["ids"]
+    request = {"id": walk, "changes": {"date": "2026-12-21"}, "confirmed": True}
+    before = version(call, "2026-W51", "2026-W52")
     if incoming:
-        other = call("plan", week="2026-W50", activities=[WALK],
-                     versions={"weeks/2026-W50.md": "missing"}, confirmed=True)
-        call("revise", id=other["ids"][0], changes=move["changes"],
-             versions={"weeks/2026-W50.md": other["version"], "weeks/2026-W52.md": "missing"}, confirmed=True)
+        other, = add(call, "2026-W50")["ids"]
+        move(call, other, "2026-12-21", "2026-W50", "2026-W52")
     else:
-        call("plan", week="2026-W52", activities=[WALK | move["changes"]],
-             versions={"weeks/2026-W52.md": "missing"}, confirmed=True)
-    assert call("revise", **move, versions=source)["error"] == "conflict"
-    assert call("revise", **move, versions=before)["error"] == "conflict"
+        add(call, "2026-W52", WALK | request["changes"])
+    assert call("revise", **request, versions=before) == {"error": "conflict"}
     assert call("week", week="2026-W51")["changes"] == []
-    fresh = source | call("week", week="2026-W52")["versions"]
-    assert call("revise", **move, versions=fresh)["id"] == move["id"]
+    assert call("revise", **request, versions=version(call, "2026-W51", "2026-W52"))["id"] == walk
     assert len(call("week", week="2026-W52")["active"]) == 2
 
 
-def test_incoming_move_during_first_plan_save(root, record, record_id, call, monkeypatch):
-    import plans
-    import storage
-
-    call("plan", week="2026-W51", activities=[WALK], versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    original = record / "weeks/2026-W51.md"
-    open_temporary = storage.NamedTemporaryFile
-
-    def move_during_save(**kwargs):
-        original.write_text(original.read_text() + '- change: {"date":"2026-12-21"}\n')
-        return open_temporary(**kwargs)
-
-    monkeypatch.setattr(storage, "NamedTemporaryFile", move_during_save)
-    with pytest.raises(storage.RecordError) as exc:
-        plans.plan(root, record_id=record_id, week="2026-W52", activities=[WALK],
-                   versions={"weeks/2026-W52.md": "missing"}, confirmed=True)
-    assert exc.value.response["error"] == "conflict"
-    assert exc.value.response["path"] == "weeks/2026-W51.md"
-    assert list(original.parent.iterdir()) == [original]
-
-
-def test_open_days(record, call):
-    plan = call("plan", week="2026-W51", activities=[WALK, WALK],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    first, second = plan["ids"]
+def test_open_days(call, record_id):
+    first, second = add(call, "2026-W51", WALK, WALK)["ids"]
     assert first != second
-    call("revise", id=first, changes={"date": "2026-12-16"},
-         versions={"weeks/2026-W51.md": plan["version"]}, confirmed=True)
+    move(call, first, "2026-12-16", "2026-W51")
     active = call("week", week="2026-W51")["active"]
     assert [(a["id"], a["date"]) for a in active] == [(first, "2026-12-16"), (second, None)]
 
 
-def test_append_changes_without_rewriting_prior_edits(record, call):
-    plan = call("plan", week="2026-W51", activities=[WALK],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    walk, = plan["ids"]
-    call("revise", id=walk, changes={"schedule": "13:30"},
-         versions={"weeks/2026-W51.md": plan["version"]}, confirmed=True)
-    path = "weeks/2026-W51.md"
-    edited = (record / path).read_bytes().replace(b'"schedule": ', b'"schedule" :    ')
-    note = "\n### Cafe\nCafé at noon!\n".encode()
-    (record / path).write_bytes(edited + note)
-    current = call("week", week="2026-W51")
+def test_later_changes_keep_earlier_ones(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    call("revise", id=walk, changes={"schedule": "13:30"}, versions=version(call, "2026-W51"), confirmed=True)
+    current = version(call, "2026-W51")
     for changes in ({"date": "2026-12-32"}, {"id": "p-1"}, {"fallback": {}}, {}, {"minutes": 0}):
-        result = call("revise", id=walk, changes=changes, versions=current["versions"], confirmed=True)
-        assert result["error"] == "invalid_input"
-    assert (record / path).read_bytes() == edited + note
-    call("revise", id=walk, changes={"minutes": 20}, versions=current["versions"], confirmed=True)
-    assert (record / path).read_bytes() == edited + b'- change: {"minutes": 20}\n' + note
-    active, = call("week", week="2026-W51")["active"]
+        assert call("revise", id=walk, changes=changes, versions=current, confirmed=True) == {"error": "invalid_input"}
+        assert version(call, "2026-W51") == current
+    call("revise", id=walk, changes={"minutes": 20}, versions=current, confirmed=True)
+    view = call("week", week="2026-W51")
+    active, = view["active"]
     assert (active["minutes"], active["schedule"]) == (20, "13:30")
+    assert view["original"] == [WALK | {"id": walk}]
+    assert view["changes"] == [{"id": walk, "schedule": "13:30"}, {"id": walk, "minutes": 20}]
 
 
-def test_duplicate_planned_id(record, call):
-    plan = call("plan", week="2026-W51", activities=[WALK],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    original = (record / "weeks/2026-W51.md").read_bytes()
-    duplicate = "weeks/2026-W52.md"
-    (record / duplicate).write_bytes(original)
-    expected = {"error": "invalid_record", "path": duplicate, "line": 1}
-    assert call("week", week="2026-W51") == expected
-    assert call("revise", id=plan["ids"][0], changes={"date": "2026-12-16"},
-                versions={"weeks/2026-W51.md": plan["version"]}, confirmed=True) == expected
-    assert (record / "weeks/2026-W51.md").read_bytes() == (record / duplicate).read_bytes() == original
-
-
-def test_example(record, call):
+def test_example(call, record_id):
     request = json.loads(EXAMPLE.read_text())
-    plan = call("plan", **request)
+    plan = call("plan", **request | {"versions": version(call, "2026-W51")})
     active = call("week", week="2026-W51")["active"]
     assert len(set(plan["ids"])) == 3
-    assert [a["id"] for a in active] == plan["ids"]
+    assert ids(active) == plan["ids"]
     assert [a["date"] for a in active] == ["2026-12-14", "2026-12-16", "2026-12-18"]
     for activity in active:
         assert activity["fallback"] == {"condition": "rain", "type": "indoor walk", "minutes": 10}
@@ -207,36 +293,105 @@ def test_example(record, call):
     {"date": "2026-12-21"}, {"minutes": None}, {"minutes": True}, {"schedule": ""}, {"schedule": "25:00"},
     {"fallback": {"type": "walk", "minutes": 10}}, {"id": "p-1"}, {"changes": []},
 ])
-def test_invalid_plan(record, call, fields):
-    result = call("plan", week="2026-W51", activities=[WALK, WALK | fields],
-                  versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
-    assert result == {"error": "invalid_input"}
-    assert not list((record / "weeks").iterdir())
+def test_invalid_plan(call, record_id, fields):
+    assert add(call, "2026-W51", WALK, WALK | fields) == {"error": "invalid_input"}
+    assert call("read")["planned"]["count"] == 0
 
 
-def test_plan_rejects_scalar_version(record, call):
-    result = call("plan", week="2026-W51", activities=[WALK], version="missing", confirmed=True)
+@pytest.mark.parametrize("activities", [[], {}, None, ["walk"], [{"type": "walk"}]])
+def test_plan_needs_complete_activities(call, record_id, activities):
+    result = call("plan", week="2026-W51", activities=activities, versions=version(call, "2026-W51"), confirmed=True)
     assert result == {"error": "invalid_input"}
-    assert not list((record / "weeks").iterdir())
+
+
+def test_plan_rejects_scalar_version(call, record_id):
+    result = call("plan", week="2026-W51", activities=[WALK], version="0" * 64, confirmed=True)
+    assert result == {"error": "invalid_input"}
 
 
 @pytest.mark.parametrize("invalid", [
-    {"weeks/2026-W51.md": "bad"},
-    {"weeks/2026-W51.md": "missing", "weeks/2026-W99.md": "missing"},
-    {"weeks/2026-W51.md": None},
-    {},
+    {"2026-W51": "bad"}, {"2026-W51": None}, {"2026-W99": "0" * 64}, {"a private note": "0" * 64}, None,
 ])
-def test_plan_rejects_malformed_versions(record, call, invalid):
-    result = call("plan", week="2026-W51", activities=[WALK], versions=invalid, confirmed=True)
+def test_plan_rejects_malformed_versions(call, record_id, invalid):
+    versions = invalid and version(call, "2026-W51") | invalid
+    result = call("plan", week="2026-W51", activities=[WALK], versions=versions, confirmed=True)
     assert result == {"error": "invalid_input"}
-    assert not list((record / "weeks").iterdir())
+    assert call("read")["planned"]["count"] == 0
 
 
-def test_history_rejects_an_unknown_commitment(record, root):
+def test_every_supplied_version_is_checked(call, record_id):
+    request = {"week": "2026-W51", "activities": [WALK], "confirmed": True}
+    assert call("plan", **request, versions={}) == {"error": "invalid_input"}
+    assert call("plan", **request, versions=version(call, "2026-W50")) == {"error": "invalid_input"}
+    versions = version(call, "2026-W50", "2026-W51")
+    call("log", date="2026-12-07", type="walk", minutes=20)
+    assert call("plan", **request, versions=versions) == {"error": "conflict"}
+
+
+def test_revise_unknown_commitment(call, record_id):
+    done = call("log", date="2026-12-14", type="walk", minutes=20)["id"]
+    request = {"changes": {"minutes": 20}, "versions": version(call, "2026-W51"), "confirmed": True}
+    for key in (UNKNOWN, done):
+        assert call("revise", id=key, **request) == {"error": "not_found"}
+    for key in (["p-1"], None):
+        assert call("revise", id=key, **request) == {"error": "invalid_input"}
+
+
+@pytest.mark.parametrize("week", ["2026-W54", "weeks/2026-W51.md", None])
+def test_invalid_week(call, record_id, week):
+    assert call("week", week=week) == {"error": "invalid_input"}
+    request = {"activities": [WALK], "versions": version(call, "2026-W51"), "confirmed": True}
+    assert call("plan", week=week, **request) == {"error": "invalid_input"}
+
+
+def test_week_without_a_record(call, record):
+    view = call("week", week="2026-W51")
+    assert view == {"original": [], "added": [], "changes": [], "active": [], "outgoing": [],
+                    "version": view["version"]}
+    assert not record.exists()
+
+
+def test_history(call, record_id):
     from history import PlanningHistory
-    import storage
 
-    history = PlanningHistory(storage.weeks(root))
+    call("reflect", date="2026-11-01", text="Good.")
+    call("review", week="2026-W49", answers={}, complete=False, version="new")
+    call("review", week="2026-W50", answers={}, complete=True, version="new")
+    walk, other = add(call, "2026-W51", WALK, WALK)["ids"]
+    move(call, walk, "2027-01-05", "2026-W51", "2027-W01")
+    late, early = (call("log", date=day, type="walk", minutes=None)["id"] for day in ("2026-12-30", "2026-12-28"))
+    insert(record_id, "INSERT INTO links VALUES (?, ?, 'rain', NULL)", walk, late)
+    insert(record_id, "INSERT INTO links VALUES (?, ?, NULL, ?)", other, early, "0" * 64)
+    insert(record_id, "INSERT INTO declined VALUES ('d-1', ?, ?)", walk, early)
+    with record_module.reading() as db:
+        history = PlanningHistory(db)
+    # As before, a review counts as a recorded week and a reflection doesn't.
+    assert history.weeks == ("2026-W49", "2026-W50", "2026-W51", "2026-W53", "2027-W01")
+    assert history.started_by("2026-W49") and not history.started_by("2026-W48")
+    assert history.reviewed("2026-W50") and not history.reviewed("2026-W49")
+    assert history.destination(walk) == "2027-W01"
+    assert (history.current(walk)["date"], history.current(other)["date"]) == ("2027-01-05", None)
+    activity = {"id": late, "date": "2026-12-30", "type": "walk", "minutes": None}
+    assert history.link(walk) == {"activity": activity, "basis": "rain"}
+    assert history.link(other)["approved"] == "0" * 64 and "basis" not in history.link(other)
+    assert (history.linked_to(late), history.linked_to(early)) == (walk, other)
+    assert (history.declined(walk), history.declined(other)) == ([early], [])
+    assert ids(history.completed("2026-12-28", "2026-12-30")) == [early, late]
+    assert ids(history.completed("2026-12-29", "2027-01-05")) == [late]
+
+
+def test_history_rejects_an_unknown_commitment(record):
+    from history import PlanningHistory
+
+    with record_module.reading() as db:
+        history = PlanningHistory(db)
     for lookup in (history.current, history.destination):
         with pytest.raises(ValueError):
-            lookup("p-00000000-0000-0000-0000-000000000000")
+            lookup(UNKNOWN)
+    assert history.link(UNKNOWN) is None and history.linked_to(UNKNOWN) is None
+    assert history.weeks == () and not history.started_by("2026-W51")
+
+
+def test_plans_do_not_load_the_old_storage():
+    code = "import cli, plans, sys; assert not {'storage', 'workspace'} & sys.modules.keys()"
+    subprocess.run([sys.executable, "-B", "-c", code], cwd=SCRIPTS, check=True)

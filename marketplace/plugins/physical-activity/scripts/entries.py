@@ -4,6 +4,7 @@ import json
 from sqlite3 import Connection
 
 from fields import ACTIVITY_FIELDS, TOPICS, validate, week_dates
+from history import last_week, load_changes
 import record
 
 
@@ -32,33 +33,44 @@ def _value(name: str, value):
     return bool(value) if name in FLAGS else value
 
 
-def _activity_details(db: Connection) -> tuple[dict, dict]:
-    """Map each activity to its link, and to the IDs of the other entries that refer to it."""
-    links = {activity: {"planned_id": planned, "basis": basis, "approved": approved}
-             for activity, planned, basis, approved
-             in db.execute("SELECT activity_id, planned_id, basis, approved FROM links")}
+def _links(db: Connection, own: str, other: str) -> dict:
+    """Map each linked entry to its link, from either side."""
+    return {key: {other: linked, "basis": basis, "approved": approved}
+            for key, linked, basis, approved in db.execute(f"SELECT {own}, {other}, basis, approved FROM links")}
+
+
+def _related(db: Connection) -> dict:
+    """Map each activity to the IDs of the unlinked entries that refer to it."""
     related = {}
     for section in ("sources", "declined", "reflections"):
         for activity, key in db.execute(f"SELECT activity_id, id FROM {section} ORDER BY rowid"):
             related.setdefault(activity, {}).setdefault(section, []).append(key)
-    return links, related
+    return related
 
 
-def _entries(db: Connection, section: str, where: str = "1", *values) -> list[tuple[str, dict]]:
-    """Return each entry with its date or week, oldest first."""
+def _entries(db: Connection, section: str, where: str = "1", *values) -> list[tuple[set[str], dict]]:
+    """Return each entry with the dates or weeks it belongs to, in order of its original one."""
     cursor = db.execute(f"SELECT {SPANS[section]} AS span, * FROM {section} WHERE {where} ORDER BY span, rowid", values)
     names = [column[0] for column in cursor.description][1:]
-    links, related = _activity_details(db) if section == "completed" else ({}, {})
+    links, related, changes = {}, {}, {}
+    if section == "completed":
+        links, related = _links(db, "activity_id", "planned_id"), _related(db)
+    elif section == "planned":
+        links, changes = _links(db, "planned_id", "activity_id"), load_changes(db)
     found = []
     for span, *row in cursor:
         facts = dict(zip(names, row, strict=True))
         facts |= links.get(facts["id"], {})
+        spans = {span}
+        if section == "planned":
+            facts["changes"] = changes.get(facts["id"], [])
+            spans.add(last_week(span, facts["changes"]))
         entry = {name: _value(name, value) for name, value in facts.items()
                  if value is not None or name == "minutes"}
         if entry.pop("approved", None):
             entry["substitution"] = True
         # Related entries stay out of the version, so a new self-reflection doesn't make it stale.
-        found.append((span, entry | related.get(entry["id"], {}) | {"version": record.version(facts)}))
+        found.append((spans, entry | related.get(entry["id"], {}) | {"version": record.version(facts)}))
     return found
 
 
@@ -88,10 +100,12 @@ def load_topics(db: Connection, section: str) -> dict:
 
 def _overview(db: Connection) -> dict:
     result = {section: list(load_topics(db, section)["fields"]) for section in TOPICS}
-    for section, span in SPANS.items():
-        count, first, last = db.execute(f"SELECT count(*), min({span}), max({span}) FROM {section}").fetchone()
+    for section in SPANS:
+        found = _entries(db, section)
+        dates = [_dates(span) for spans, _ in found for span in spans]
         result[section] = {
-            "count": count, "first": first and _dates(first)[0], "last": last and _dates(last)[1],
+            "count": len(found), "first": min((first for first, _ in dates), default=None),
+            "last": max((last for _, last in dates), default=None),
         }
     result["reminders"] = {"count": db.execute("SELECT count(*) FROM reminders").fetchone()[0]}
     return result
@@ -104,8 +118,9 @@ def read(db: Connection, *, section: str | None = None, start: str | None = None
             validate("date", day)
     if section in SPANS:
         return {"entries": [
-            entry for span, entry in _entries(db, section)
-            if (start is None or _dates(span)[1] >= start) and (end is None or _dates(span)[0] <= end)
+            entry for spans, entry in _entries(db, section)
+            if any((start is None or last >= start) and (end is None or first <= end)
+                   for first, last in map(_dates, spans))
         ]}
     if start is not None or end is not None:
         raise ValueError

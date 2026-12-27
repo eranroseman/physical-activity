@@ -5,6 +5,7 @@ import sys
 
 import completed
 import entries
+import plans
 import profile
 import record
 
@@ -19,6 +20,9 @@ OPERATIONS = {
     "update": profile.update,
     "reflect": profile.reflect,
     "review": profile.review,
+    "plan": plans.plan,
+    "revise": plans.revise,
+    "week": plans.week,
 }
 
 

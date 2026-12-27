@@ -1,80 +1,69 @@
 """Keep every agreed revision with its original planned activity."""
 
+import json
 from pathlib import Path
-import re
+from sqlite3 import Connection
 
 import adherence
-from history import PlanningHistory, validate_week_path
-import storage
+from fields import PLAN_FIELDS, REQUIRED, new_id, validate, week_dates, week_of
+from history import PlanningHistory
+import record
 
 
-def _save_proposal(root, document, versions, weeks, activity_path=None) -> str:
-    """Check every contributing file against the pre-replacement snapshot."""
-    path = document.path
-    if not isinstance(versions, dict) or path not in versions:
-        raise ValueError
-    for key, value in versions.items():
-        validate_week_path(key)
-        if not isinstance(value, str) or not re.fullmatch("missing|[0-9a-f]{64}", value):
-            raise ValueError
-
-    def check_proposal(documents):
-        history = PlanningHistory(documents)
-        current = {doc.path: doc.version for doc in documents if doc.path == activity_path}
-        for week in weeks:
-            current.update(history.view(week)["versions"])
-        for source in sorted(versions.keys() | current.keys()):
-            if current.get(source) != versions.get(source):
-                raise storage.RecordError("conflict", source, 1)
-
-    return storage.save(root, document, versions[path], guard=check_proposal)
-
-
-@storage.write
-def plan(root: Path, *, week: str, activities: list[dict], confirmed: bool,
-         versions: dict[str, str]) -> dict:
+@record.write
+def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[str, str], confirmed: bool) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
+    week_dates(week)
     if not isinstance(activities, list) or not activities:
         raise ValueError
-    path = f"weeks/{week}.md"
-    validate_week_path(path)
-    document = storage.load(root, path)
-    if any(item["kind"] == "planned" for item in document.entries):
-        return {"error": "plan_exists", "path": path}
+    for fields in activities:
+        if not isinstance(fields, dict) or not REQUIRED["planned"] <= fields.keys() <= PLAN_FIELDS:
+            raise ValueError
+        for name, value in fields.items():
+            validate(name, value, "planned")
+        if fields["date"] is not None and week_of(fields["date"]) != week:
+            raise ValueError
+    PlanningHistory(db).check(versions, {week})
+    added = db.execute("SELECT EXISTS (SELECT 1 FROM planned WHERE week = ?)", (week,)).fetchone()[0]
     ids = []
     for fields in activities:
-        if not isinstance(fields, dict) or not storage.REQUIRED["planned"] <= fields.keys() <= storage.PLAN_FIELDS:
-            raise ValueError
-        if fields["date"] is not None and storage.week_path(fields["date"]) != path:
-            raise ValueError
-        item = storage.entry("planned", **fields)
-        document.entries.append(item)
-        ids.append(item["id"])
-    return {"ids": ids, "version": _save_proposal(root, document, versions, {week})}
+        ids.append(new_id("p"))
+        fallback = json.dumps(fields["fallback"]) if "fallback" in fields else None
+        db.execute(
+            "INSERT INTO planned (id, week, added, date, type, intensity, minutes, schedule, fallback)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (ids[-1], week, added, *(fields[name] for name in ("date", "type", "intensity", "minutes", "schedule")),
+             fallback),
+        )
+    return {"ids": ids, "versions": {week: PlanningHistory(db).version(week)}}
 
 
-@storage.write
-def revise(root: Path, *, id: str, changes: dict, confirmed: bool,
-           versions: dict[str, str]) -> dict:
+@record.write
+def revise(db: Connection, *, id: str, changes: dict, versions: dict[str, str], confirmed: bool) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    storage.validate("change", changes, "planned")
-    documents = storage.weeks(root)
-    history = PlanningHistory(documents)
-    for document in documents:
-        for item in document.entries:
-            if item["kind"] == "planned" and item["id"] == id:
-                weeks = {history.destination(id)}
-                if changes.get("date"):
-                    weeks.add(Path(storage.week_path(changes["date"])).stem)
-                item.setdefault("changes", []).append(changes)
-                return {"id": id, "version": _save_proposal(root, document, versions, weeks)}
-    return {"error": "not_found"}
+    validate("change", changes, "planned")
+    if not isinstance(id, str):
+        raise ValueError
+    if not db.execute("SELECT 1 FROM planned WHERE id = ?", (id,)).fetchone():
+        return {"error": "not_found"}
+    history = PlanningHistory(db)
+    weeks = {history.destination(id)}
+    if changes.get("date"):
+        weeks.add(week_of(changes["date"]))
+    history.check(versions, weeks)
+    db.execute("INSERT INTO changes (planned_id, fields) VALUES (?, ?)", (id, json.dumps(changes)))
+    saved = PlanningHistory(db)
+    return {"id": id, "versions": {week: saved.version(week) for week in sorted(weeks)}}
 
 
-def week(root: Path, *, week: str) -> dict:
-    return PlanningHistory(storage.weeks(root)).view(week)
+@record.read
+def week(db: Connection, *, week: str) -> dict:
+    return PlanningHistory(db).view(week)
+
+
+# Task 4 ports the rest. Until then it is unregistered and still written for weekly files.
 
 
 def _find(documents, kind, key):
@@ -85,13 +74,13 @@ def _find(documents, kind, key):
     raise ValueError
 
 
-@storage.write
 def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, str],
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
     if basis is not None and decision != "link":
         raise ValueError
     if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
         return {"error": "unconfirmed"}
+    import storage
     documents = storage.weeks(root)
     document, planned = _find(documents, "planned", planned_id)
     history = PlanningHistory(documents)
@@ -136,10 +125,12 @@ def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, st
             planned["activity_version"] = adherence.activity_version(activity)
     else:
         raise ValueError
-    saved = _save_proposal(root, document, versions, weeks, activity_path)
+    history.check(versions, weeks | {activity_path} - {None})
+    saved = storage.save(root, document, versions)
     return {"id": planned_id, "version": saved}
 
 
 def outcomes(root: Path, *, week: str) -> dict:
+    import storage
     history = PlanningHistory(storage.weeks(root))
     return adherence.outcomes(history, history.view(week))
