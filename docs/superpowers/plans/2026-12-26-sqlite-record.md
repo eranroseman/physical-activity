@@ -173,7 +173,7 @@ def test_failed_write_changes_nothing(record_id):
   - `setup` creates the folder with mode `0o700`. If a folder already exists with looser permissions on POSIX, it tightens them.
   - `setup` can wait on a lock while another process deletes the file. After taking the lock, compare `os.stat(database())` with the file opened. If it is gone or its inode changed, reopen and try again.
   - An empty file, or a current schema without a record ID, counts as uninitialized. `user_version` 0 with tables present is `damaged_record`.
-  - Python 3.10 has no SQLite error codes, so map by class and message: `OperationalError` containing `locked` is `busy`, any other `OperationalError` or an `OSError` is `unavailable`, `IntegrityError` is `invalid_input`, any other `DatabaseError` is `damaged_record`.
+  - Python 3.10 has no SQLite error codes, so map by class and message: `OperationalError` containing `locked` is `busy`, any other `OperationalError` or an `OSError` is `unavailable`, `IntegrityError` is `invalid_input`, exactly `DatabaseError`, which SQLite raises for a corrupt or non-database file, is `damaged_record`. Any other subclass, such as `ProgrammingError`, is a bug and propagates, because a healthy record reported as damaged could end up deleted.
   - `cli.py` reads `sys.stdin.buffer` and decodes `utf-8-sig`. `OPERATIONS` starts with `status` and `setup`. Commands no longer receive a root.
 
 - [ ] **Step 5: Run the suite and lint**

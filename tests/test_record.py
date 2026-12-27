@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import record as record_module
 
 CLI = Path(record_module.__file__).with_name("cli.py")
 posix = pytest.mark.skipif(os.name != "posix", reason="needs POSIX files")
+permissions = pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs enforced POSIX permissions")
 
 
 def topics():
@@ -150,6 +152,36 @@ def test_failed_write_changes_nothing(record_id):
         assert db.execute("SELECT count(*) FROM topics").fetchone()[0] == 0
 
 
+def test_programming_mistake_is_not_reported_as_damage(record_id):
+    for connect in (record_module.reading, lambda: record_module.writing(record_id)):
+        with pytest.raises(sqlite3.ProgrammingError), connect() as db:
+            db.execute("SELECT ?", ())
+
+
+def test_reading_cannot_change_the_record(record_id):
+    with pytest.raises(record_module.RecordError) as error, record_module.reading() as db:
+        add_topic(db)
+    assert error.value.response == {"error": "unavailable"}
+    assert topics() == 0
+
+
+def test_reading_recovers_an_interrupted_write(record, record_id, tmp_path, monkeypatch):
+    with closing(sqlite3.connect(record / "record.db", isolation_level=None)) as db:
+        db.execute("PRAGMA cache_size = 1")
+        db.execute("BEGIN IMMEDIATE")
+        for number in range(500):
+            add_topic(db, f"{number}" * 100)
+        # As a crash would leave it: some pages written, with the journal that undoes them.
+        shutil.copytree(record, tmp_path / "crashed")
+        db.rollback()
+    crashed = tmp_path / "crashed"
+    assert (crashed / "record.db").read_bytes() != (record / "record.db").read_bytes()
+    monkeypatch.setenv("PHYSICAL_ACTIVITY_HOME", str(crashed))
+    assert topics() == 0
+    assert record_module.status() == {"initialized": True, "record_id": record_id}
+    assert not (crashed / "record.db-journal").exists()
+
+
 def test_command_decorators(record_id):
     @record_module.write
     def save(db, *, field, fail=False):
@@ -219,7 +251,7 @@ def test_newer_schema(record, record_id, raw_call):
     assert (record / "record.db").read_bytes() == before
 
 
-@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs enforced POSIX permissions")
+@permissions
 def test_unwritable_folder(record, record_id):
     before = (record / "record.db").read_bytes()
     record.chmod(0o500)
@@ -232,8 +264,21 @@ def test_unwritable_folder(record, record_id):
     assert (record / "record.db").read_bytes() == before
 
 
+@permissions
+def test_unreadable_folder_is_not_a_missing_record(record, record_id):
+    record.chmod(0)
+    try:
+        for use in (record_module.status, record_module.writing(record_id).__enter__):
+            with pytest.raises(record_module.RecordError) as error:
+                use()
+            assert error.value.response == {"error": "unavailable"}
+    finally:
+        record.chmod(0o700)
+
+
 def test_missing_parent_is_unavailable(record, raw_call):
     record.write_text("a file")
+    assert raw_call("status") == {"initialized": False}
     assert raw_call("setup", confirmed=True) == {"error": "unavailable"}
     assert record.read_text() == "a file"
 

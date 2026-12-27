@@ -70,7 +70,11 @@ def _errors() -> Iterator[None]:
     except (sqlite3.OperationalError, OSError) as error:
         locked = isinstance(error, sqlite3.Error) and "locked" in str(error)
         raise RecordError("busy" if locked else "unavailable") from None
-    except sqlite3.DatabaseError:
+    except sqlite3.DatabaseError as error:
+        # SQLite raises exactly this class for a corrupt file. Its other subclasses are our own bugs,
+        # and calling those damage could lead someone to delete a healthy record.
+        if type(error) is not sqlite3.DatabaseError:
+            raise
         raise RecordError("damaged_record") from None
 
 
@@ -86,6 +90,15 @@ def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
     finally:
         db.rollback()  # Does nothing after a commit.
         db.close()
+
+
+def _file_identity() -> tuple[int, int] | None:
+    """Return None only when the file is not there. Path.exists also hides permission errors."""
+    try:
+        found = database().stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return found.st_dev, found.st_ino
 
 
 def _uri(mode: str) -> str:
@@ -119,9 +132,11 @@ def _record_id(db: sqlite3.Connection) -> str | None:
 def reading() -> Iterator[sqlite3.Connection]:
     """Show one consistent snapshot, or an empty record when there is none. Never create a file."""
     with _errors():
-        if database().exists():
+        if _file_identity():
             with _transaction(_uri("rw"), "BEGIN") as db:
                 if _record_id(db):
+                    # Opening read-only instead would stop SQLite from recovering an interrupted write.
+                    db.execute("PRAGMA query_only = ON")
                     yield db
                     return
         with _transaction("file::memory:", "BEGIN") as db:
@@ -135,7 +150,7 @@ def writing(record_id: str) -> Iterator[sqlite3.Connection]:
     if not isinstance(record_id, str) or not re.fullmatch("[0-9a-f]{32}", record_id):
         raise ValueError
     with _errors():
-        if not database().exists():
+        if not _file_identity():
             raise RecordError("conflict")
         with _transaction(_uri("rw"), "BEGIN IMMEDIATE") as db:
             if _record_id(db) != record_id:
@@ -179,14 +194,6 @@ def _prepare_folder() -> None:
     ignore = private / ".gitignore"
     if not ignore.exists():
         ignore.write_bytes(b"*\n")
-
-
-def _file_identity() -> tuple[int, int] | None:
-    try:
-        found = database().stat()
-    except FileNotFoundError:
-        return None
-    return found.st_dev, found.st_ino
 
 
 def setup(*, confirmed: bool = False) -> dict:
