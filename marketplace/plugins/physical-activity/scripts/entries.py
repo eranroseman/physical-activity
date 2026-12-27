@@ -4,7 +4,7 @@ import json
 from sqlite3 import Connection
 
 import adherence
-from fields import ACTIVITY_FIELDS, TOPICS, validate, week_dates
+from fields import ACTIVITY_FIELDS, TOPICS, new_id, validate, week_dates
 from history import PlanningHistory, last_week, load_changes
 import record
 
@@ -138,6 +138,15 @@ def read(db: Connection, *, section: str | None = None, start: str | None = None
     if section not in TOPICS:
         raise ValueError
     return load_topics(db, section)
+
+
+def add_activity(db: Connection, fields: dict) -> str:
+    key = new_id("a")
+    db.execute(
+        "INSERT INTO completed (id, date, type, minutes, start, intensity, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (key, *(fields.get(name) for name in ("date", "type", "minutes", "start", "intensity", "notes"))),
+    )
+    return key
 
 
 def check_version(current: str, expected: str) -> None:

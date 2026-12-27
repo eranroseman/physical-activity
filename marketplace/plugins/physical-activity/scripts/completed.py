@@ -4,7 +4,7 @@ from sqlite3 import Connection
 
 import adherence
 import entries
-from fields import ACTIVITY_FIELDS, new_id, validate, week_of
+from fields import ACTIVITY_FIELDS, validate, week_of
 from history import PlanningHistory
 import record
 
@@ -23,11 +23,7 @@ def log(db: Connection, *, date: str, type: str, minutes: int | None, **optional
         raise ValueError
     for name, value in fields.items():
         validate(name, value)
-    key = new_id("a")
-    db.execute(
-        "INSERT INTO completed (id, date, type, minutes, start, intensity, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (key, date, type, minutes, *(fields.get(name) for name in ("start", "intensity", "notes"))),
-    )
+    key = entries.add_activity(db, fields)
     receipt = {"id": key, "week": week_of(date)}
     if "planned_id" in fields:
         activity = fields | {"id": key}

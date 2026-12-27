@@ -5,6 +5,7 @@ import sys
 
 import completed
 import entries
+import imports
 import plans
 import profile
 import progress
@@ -16,6 +17,8 @@ OPERATIONS = {
     "status": record.status,
     "setup": record.setup,
     "log": completed.log,
+    "preview": imports.preview,
+    "apply_import": imports.apply_import,
     "read": entries.read,
     "correct": entries.correct,
     "remove": entries.remove,

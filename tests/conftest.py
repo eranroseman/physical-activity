@@ -13,9 +13,8 @@ WRITES = {"log", "correct", "remove", "update", "reflect", "review", "plan", "re
 
 # Not yet ported to the SQLite record. Each task removes the files it ports.
 collect_ignore = [
-    "test_evals.py", "test_guidance.py", "test_imports.py",
+    "test_evals.py", "test_guidance.py",
     "test_package.py",
-    "test_storage.py", "test_weekly_journey.py",
 ]
 
 

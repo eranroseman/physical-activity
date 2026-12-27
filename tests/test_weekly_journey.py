@@ -5,7 +5,7 @@ from pathlib import Path
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/week"
 
 
-def test_log_decide_import_and_summarize_a_week(week45, record, call):
+def test_log_decide_import_and_summarize_a_week(week45, root, call):
     expected = json.loads((EXAMPLE / "expected.json").read_text())
     names = {key: name for name, key in week45.items()}
     period = dict(start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
@@ -24,28 +24,28 @@ def test_log_decide_import_and_summarize_a_week(week45, record, call):
 
     check(1)
     pairing = dict(planned_id=week45["friday"], activity_id=week45["dance"])
-    path = "weeks/2026-W51.md"
-    version = call("read", path=path)["version"]
-    declined = call("decide", **pairing, decision="decline", versions={path: version})
+    week = "2026-W51"
+    version = call("week", week=week)["version"]
+    declined = call("decide", **pairing, decision="decline", versions={week: version})
     check(2)
-    call("decide", **pairing, decision="substitute", confirmed=True, versions={path: declined["version"]})
+    call("decide", **pairing, decision="substitute", confirmed=True, versions=declined["versions"])
     check(3)
 
-    csv = dict(file="imports/dance.csv", source="watch")
-    (record / csv["file"]).write_bytes((EXAMPLE / "dance.csv").read_bytes())
+    csv = dict(file="dance.csv", source="watch")
+    (root / csv["file"]).write_bytes((EXAMPLE / "dance.csv").read_bytes())
     for status, decisions, result in (("ambiguous", {"2": week45["dance"]}, "saved"),
                                       ("repeated", {}, "repeated")):
         preview = call("preview", **csv)
         row, = preview["rows"]
         assert row["status"] == status
-        applied = call("apply_import", **csv, review=preview["review"], decisions=decisions)
+        applied = call("apply_import", **csv, version=preview["version"], decisions=decisions)
         assert applied[result] == {"2026-W51": [week45["dance"]]}
     check(4)
 
     saved = call("log", date="2026-12-20", type="walk", minutes=None)
-    assert saved["path"] == path
+    assert saved["week"] == week
     assert call("summary", **(period | {"as_of": "invalid"})) == {"error": "invalid_input"}
     report = check(5)
     assert (report["activities"], report["known_minutes"]) == (4, 45)
     assert report["missing_durations"] == 1 and report["open"] is True
-    assert call("read", path=path)["version"] == saved["version"]
+    assert call("read", section="completed")["entries"][-1]["version"] == saved["version"]

@@ -343,3 +343,11 @@ def test_new_ids_are_unique():
     first, second = fields.new_id("a"), fields.new_id("a")
     assert re.fullmatch(r"a-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", first)
     assert first != second
+
+
+def test_every_writer_checks_identity_before_dispatch(record_id, raw_call):
+    from tests.conftest import WRITES
+
+    for operation in WRITES - {"delete_record"}:
+        assert raw_call(operation, record_id="f" * 32) == {"error": "conflict"}, operation
+        assert raw_call(operation, record_id=None) == {"error": "invalid_input"}, operation

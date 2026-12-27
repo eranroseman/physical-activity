@@ -126,7 +126,7 @@ def validate(name: str, value, kind: str = "") -> None:
             if "source_id" in row and row["occurrence"] != 1:
                 raise ValueError
     elif name == "minutes":
-        if value is not None and (type(value) is not int or value < 0):
+        if value is not None and (type(value) is not int or not 0 <= value <= 2**63 - 1):
             raise ValueError
     elif name in TEXT_FIELDS:
         if not isinstance(value, str) or (name != "notes" and not value.strip()):
