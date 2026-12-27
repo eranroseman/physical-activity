@@ -2,5 +2,5 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "physical-activity",
   "version": "0.1.0",
-  "description": "Keep a personal physical activity coaching record in your workspace."
+  "description": "Keep a personal physical activity coaching record in a private folder on your computer."
 }

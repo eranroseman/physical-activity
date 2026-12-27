@@ -106,10 +106,7 @@ _Avoid_: Chat history
 The person's agreement to start a coaching record, knowing where it is kept and what the AI provider receives. Starting again after deletion requires fresh, explicit agreement.
 
 **Deletion preview**:
-What would be deleted from the coaching record, shown to the person for confirmation. Confirmation covers the record as it was at the time of the preview.
-
-**Interrupted deletion**:
-A confirmed deletion that stopped with some of the coaching record still present.
+A count of what the coaching record holds, which the person is asked to confirm before all of it is deleted. Confirmation covers the record as it was at the time of the preview.
 
 ### Coaching evaluations
 

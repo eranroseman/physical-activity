@@ -286,7 +286,7 @@ def test_later_changes_keep_earlier_ones(call, record_id):
 
 
 def test_example(call, record_id):
-    request = json.loads(EXAMPLE.read_text())
+    request = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     plan = call("plan", **request | {"versions": version(call, "2026-W51")})
     active = call("week", week="2026-W51")["active"]
     assert len(set(plan["ids"])) == 3

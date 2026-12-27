@@ -88,7 +88,6 @@ That completes the request. At the next suitable interaction, the coach can offe
 
 ## Design decisions
 
-- [Keep the coaching record in local Markdown](adr/0002-local-coaching-record.md)
 - [Keep planned and completed activities distinct](adr/0003-planned-and-completed-activities.md)
 - [Use shared scripts for record operations](adr/0004-shared-record-operations.md)
-- [Keep rescheduled activities in their original weekly file](adr/0005-rescheduled-activities.md)
+- [Keep the coaching record in SQLite in a private folder](adr/0006-private-sqlite-record.md)

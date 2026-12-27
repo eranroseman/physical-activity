@@ -16,4 +16,4 @@ If the concept you need isn't there, either you're inventing language the projec
 
 If your output contradicts an existing ADR, say so explicitly rather than silently overriding it:
 
-> _Contradicts ADR-0002 (local Markdown record), but worth reopening because…_
+> _Contradicts ADR-0006 (private SQLite record), but worth reopening because…_

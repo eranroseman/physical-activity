@@ -1,22 +1,21 @@
 # Physical activity coach for Codex and Claude Code
 
 Log a walk, plan a week or talk through a setback. Seven skills share one
-editable coaching record in your workspace. You can start with a
+private record on your computer. You can start with a
 [quick log](#log-a-walk) or [try a fictional week](examples/demo.md)
 without entering any personal information. The coach helps with activity
 and habits, not diagnosis or treatment.
 
 ## Install locally
 
-Use a POSIX system with Python 3.10 or newer, Git, and either Codex or Claude
-Code with plugin support. The scripts use the standard library, including
-`fcntl` for file locking. Native Windows Python lacks `fcntl`.
+You need Python 3.10 or later with SQLite, Git and either Codex or Claude
+Code with plugin support. Start at the root of a clean checkout. Keep it
+in place because the hosts remember its path. Codex also copies untracked
+files from the marketplace.
 
-Start at the root of a clean checkout of this repository. Both hosts remember
-its path, so keep the checkout in place. Codex also copies untracked files
-from it.
+### Codex
 
-**Codex**
+On macOS or Linux, run
 
 ```sh
 codex plugin marketplace add "$(pwd -P)/marketplace" --json
@@ -24,42 +23,100 @@ codex plugin add physical-activity@activity-local --json
 codex plugin list --json
 ```
 
-Look for `physical-activity@activity-local` with `installed` and `enabled`
-both true. Configure Codex with your chosen model provider and allow
-workspace writes.
+On Windows, use PowerShell
 
-**Claude Code**
+```powershell
+codex plugin marketplace add (Resolve-Path marketplace).Path --json
+codex plugin add physical-activity@activity-local --json
+codex plugin list --json
+```
+
+Look for `physical-activity@activity-local` with `installed` and `enabled`
+both true.
+
+### Claude Code
+
+On macOS or Linux, run
 
 ```sh
 claude plugin marketplace add "$(pwd -P)"
 claude plugin install physical-activity@activity-local
-claude plugin list
+claude plugin list --json
 ```
 
-Look for `physical-activity@activity-local` with an enabled status. Claude Code
-can ask before it runs the plugin's Python script or edits `.gitignore`.
+On Windows, use PowerShell
 
-To install in Claude Code without a checkout, use
-`eranroseman/physical-activity` in place of `"$(pwd -P)"`.
+```powershell
+claude plugin marketplace add (Get-Location).Path
+claude plugin install physical-activity@activity-local
+claude plugin list --json
+```
 
-To check the package for either host without a model call, see
-[Verify the installation](CONTRIBUTING.md#verify-the-installation). That check
-has been run on Linux with Python 3.12, Git 2.43, Codex CLI 0.175.0 and
-Claude Code 2.1.310.
+Look for `physical-activity@activity-local` with `enabled` true and keep
+its `installPath` for the next step. To install from GitHub without a
+checkout, use `eranroseman/physical-activity` as the marketplace argument.
 
-## Open a private workspace
+## Allow access once
 
-Create a separate private directory for coaching.
+Both hosts use `~/.physical-activity/record.db` from any local folder.
+Before using personal data, [check where it goes](docs/privacy.md).
+If you set `PHYSICAL_ACTIVITY_HOME`, as in the [fictional demo](examples/demo.md),
+the coach uses that folder instead.
+
+### Codex folder access
+
+Create the folder **before** adding it to Codex. Listing a missing folder
+doesn't let Codex create it. On macOS or Linux, run
 
 ```sh
-mkdir -m 700 "$HOME/activity-journal" &&
-  cd "$HOME/activity-journal" &&
-  git init -q
+record="${PHYSICAL_ACTIVITY_HOME:-$HOME/.physical-activity}"
+mkdir -p -m 700 "$record" && (cd "$record" && pwd -P)
 ```
 
-Start a new `codex` or `claude` session there, and reopen the same workspace
-in future sessions.
+On Windows, use PowerShell
 
+```powershell
+$record = if ($env:PHYSICAL_ACTIVITY_HOME) { $env:PHYSICAL_ACTIVITY_HOME } else { "$HOME\.physical-activity" }
+(New-Item -ItemType Directory -Force -Path $record).FullName
+```
+
+In [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference)
+(`~/.codex/config.toml`), use workspace-write mode and put the printed
+absolute path in `writable_roots`. Replace the example below. Single quotes
+also work for Windows paths like `'C:\Users\Sam\.physical-activity'`.
+Keep existing roots and add the path to the same list. This grants
+Codex write access to that folder across projects.
+
+```toml
+[sandbox_workspace_write]
+writable_roots = ['/home/sam/.physical-activity']
+```
+
+### Claude Code script access
+
+Claude Code can create the folder. Merge this [allow rule](https://code.claude.com/docs/en/permissions#wildcard-patterns)
+into `~/.claude/settings.json`, keeping your existing rules.
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -B \"/home/sam/.claude/plugins/cache/activity-local/physical-activity/*/scripts/cli.py\" *)"
+    ]
+  }
+}
+```
+
+Use your absolute `installPath` in place of the example plugin directory.
+Replace only its version (such as `0.1.0`) with `*` so the rule can match
+an update. Keep the escaped quotes, `/scripts/cli.py` and the final ` *`
+for arguments. For Windows Bash use forward slashes in the path and
+`py -3 -B` if `python3` is missing. Check any prompt against the installed
+script before approving it. Avoid a blanket Python rule.
+
+## Choose a skill
+
+Start a new `codex` or `claude` session in any local folder.
 Type `$physical-activity:` in Codex or `/physical-activity:` in Claude Code
 to find `coach`, `onboard`, `plan`, `log`, `check-in`, `progress` and `import`.
 Use `coach` for an open conversation or choose one of the focused skills.
@@ -68,21 +125,29 @@ of `$`.**
 
 ## Log a walk
 
-The plugin keeps editable Markdown locally in `coaching/`.
 **Your configured AI provider processes what the app sends**, including
 your messages and any record details used in the conversation.
 See [where your data goes](docs/privacy.md).
 
 > $physical-activity:log Just log a 20-minute walk today.
 
-Before the first save, expect a privacy explanation and a setup step that
-keeps the record out of Git. If setup fails, [resolve the workspace
-issue](docs/how-to/manage-your-record.md#fix-a-blocked-save) before adding
-personal data.
+Before the first save, expect a short privacy explanation. If saving
+fails, [check folder access](docs/how-to/manage-your-record.md#fix-a-blocked-save).
 
-The receipt should give the local date, activity and duration. You can
-stop there. Reopen the same workspace and ask `$physical-activity:progress`
+Look for the local date, activity and duration in the receipt. To check
+what was saved, open another folder and ask `$physical-activity:progress`
 what you logged today.
+
+## Host checks
+
+Tested means the offline tests passed and someone installed the plugin
+and logged a walk on that system. You can also
+[verify the installation without a model call](CONTRIBUTING.md#verify-the-installation).
+
+| Host | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Codex | Untested | Untested | Untested |
+| Claude Code | Untested | Untested | Untested |
 
 ## Find what you need
 
@@ -90,8 +155,7 @@ what you logged today.
 
 - [Work through a fictional week](examples/demo.md), from onboarding to replanning
 - [Plan a week and set reminders](docs/how-to/plan-and-set-reminders.md)
-- [Edit, import, export or delete your record](docs/how-to/manage-your-record.md)
-- [Markdown format](marketplace/plugins/physical-activity/references/record-format.md) of the coaching record
+- [See, correct, remove, import or delete your data](docs/how-to/manage-your-record.md)
 - [How progress is counted](docs/progress.md)
 - [Glossary](GLOSSARY.md) of coaching terms
 

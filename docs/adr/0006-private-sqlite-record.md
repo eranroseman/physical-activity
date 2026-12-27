@@ -1,0 +1,3 @@
+# Keep the coaching record in SQLite in a private folder
+
+The person sees and changes their coaching record by talking to the coach, from any folder and in either Codex or Claude Code. We keep it in one SQLite database in a private folder in their home directory, because uninstalling the plugin can delete a host's plugin data folder, which also isn't shared between hosts, a workspace would tie the record to one folder, and readable files would need their own parsing and conflict checks. In return, the person must allow each host to use the folder once, and can't read the record without the coach or a database tool.

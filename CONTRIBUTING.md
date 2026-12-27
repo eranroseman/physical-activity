@@ -5,10 +5,10 @@ Run these checks from the root of the repository. Neither makes model calls.
 ## Verify the installation
 
 This check needs no development packages. For each host, it installs the local
-plugin in a disposable home and uses two temporary Git workspaces. It checks
-skill discovery and Git exclusion, reopens a 20-minute quick log in one
-workspace and runs the [45-minute demonstration](examples/demo.md) in the other
-through the installed scripts.
+plugin in a disposable home and checks that all seven skills are available.
+It logs a 20-minute walk, reopens it from a different folder and runs the
+[45-minute demonstration](examples/demo.md) in a separate temporary record.
+It also verifies that the installed package stayed unchanged.
 
 ```sh
 python3 tests/smoke_install.py codex
@@ -22,7 +22,9 @@ Run both yourself before a release.
 
 Use a Python virtual environment. Installing the development group needs
 pip 25.1 or newer. [`pyproject.toml`](pyproject.toml) holds the test and lint
-settings.
+settings. Tests and installation checks set `PHYSICAL_ACTIVITY_HOME`
+for you. For manual script runs, set it to a fresh temporary folder
+first, as in the [demo](examples/demo.md#try-the-conversation).
 
 ```sh
 python3 -m pip install --upgrade pip
@@ -34,6 +36,10 @@ git diff --check
 
 [GitHub Actions](.github/workflows/tests.yml) runs the same lint and tests on
 every pull request and every push to `main`, without credentials or model calls.
+It covers Python 3.10 and the current stable release on Linux, macOS and
+Windows. On Windows, use `python` in your virtual environment and add
+`--ignore=tests/test_evals.py` to pytest. The evaluation runner needs Linux
+or macOS.
 
 ## Evaluate conversations
 

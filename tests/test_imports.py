@@ -29,7 +29,7 @@ def test_partial_walk_replay(week45, root, call):
     version = next(e["version"] for e in call("read", section="completed")["entries"] if e["id"] == walk)
     call("correct", id=walk, fields={"start": "12:00"}, version=version)
     (root / CSV["file"]).write_text(
-        "date,type,duration,start,source_id\n2026-12-16,walk,10,12:00,w1\n"
+        "date,type,duration,start,source_id\n2026-12-16,walk,10,12:00,w1\n", encoding="utf-8"
     )
     preview = call("preview", **CSV)
     row, = preview["rows"]
@@ -48,7 +48,7 @@ def test_partial_walk_replay(week45, root, call):
 @pytest.mark.parametrize("distinct", [False, True])
 def test_overlapping_walk_decision_survives_replay(record_id, root, call, distinct):
     walk = call("log", date="2026-12-16", type="walk", minutes=20, start="12:00")["id"]
-    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-16,Walk,20,12:01\n")
+    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-16,Walk,20,12:01\n", encoding="utf-8")
     preview = call("preview", **CSV)
     row, = preview["rows"]
     assert (row["status"], row["matches"]) == ("ambiguous", [walk])
@@ -65,7 +65,7 @@ def test_overlapping_walk_decision_survives_replay(record_id, root, call, distin
 def test_overlapping_csv_rows_can_be_one_or_two_outings(record_id, root, call, distinct):
     (root / CSV["file"]).write_text(
         "date,type,duration,start,source_id\n2026-12-16,walk,20,12:00,x\n"
-        "2026-12-16,Walk,19,12:01,y\n"
+        "2026-12-16,Walk,19,12:01,y\n", encoding="utf-8"
     )
     review = call("preview", **CSV)
     assert [row["status"] for row in review["rows"]] == ["ambiguous", "ambiguous"]
@@ -95,7 +95,7 @@ def test_match_across_midnight_preserves_original_week(record_id, root, call, sa
     saved = call("log", date=date, start=start, type="walk", minutes=minutes, notes="My notes")
     walk = saved["id"]
     week = saved["week"]
-    (root / CSV["file"]).write_text(f"date,type,start,duration\n{day},walk,{time},{duration}\n")
+    (root / CSV["file"]).write_text(f"date,type,start,duration\n{day},walk,{time},{duration}\n", encoding="utf-8")
     review = call("preview", **CSV)
     row, = review["rows"]
     assert (row["status"], row["matches"]) == ("ambiguous", [walk])
@@ -112,7 +112,7 @@ def test_import_timing_boundaries_and_unknown_duration(record_id, root, call):
     (root / CSV["file"]).write_text(
         "date,type,duration,start\n2026-12-16,walk,20,11:40\n"
         "2026-12-16,walk,20,11:40:01\n2026-12-16,walk,20,12:01\n"
-        "2026-12-17,walk,10,00:00\n"
+        "2026-12-17,walk,10,00:00\n", encoding="utf-8"
     )
     preview = call("preview", **CSV)
     assert [(r["status"], r["matches"]) for r in preview["rows"]] == [
@@ -124,7 +124,7 @@ def test_import_timing_boundaries_and_unknown_duration(record_id, root, call):
 
 
 def test_two_identical_walks(record_id, root, call):
-    (root / CSV["file"]).write_text("date,type,duration\n" + "2026-12-16,walk,10\n" * 2)
+    (root / CSV["file"]).write_text("date,type,duration\n" + "2026-12-16,walk,10\n" * 2, encoding="utf-8")
     preview = call("preview", **CSV)
     assert [row["status"] for row in preview["rows"]] == ["ambiguous", "ambiguous"]
     ids = apply(call, preview, {"2": "new", "3": "new"})["saved"][WEEK]
@@ -134,7 +134,7 @@ def test_two_identical_walks(record_id, root, call):
 
 
 def test_corrected_first_line_is_still_a_candidate_for_the_second(record_id, root, call):
-    (root / CSV["file"]).write_text("date,type,duration,start\n" + "2026-12-16,walk,10,12:00\n" * 2)
+    (root / CSV["file"]).write_text("date,type,duration,start\n" + "2026-12-16,walk,10,12:00\n" * 2, encoding="utf-8")
     walk, = apply(call, call("preview", **CSV), {"2": "new"})["saved"][WEEK]
     version = next(e["version"] for e in call("read", section="completed")["entries"] if e["id"] == walk)
     call("correct", id=walk, fields={"start": "13:00"}, version=version)
@@ -169,7 +169,7 @@ def test_dance_substitution(week45, root, call):
 def test_correct_then_replay_and_review_changed_id(record_id, root, call):
     file = root / CSV["file"]
     original = "date,type,duration,source_id\n2026-12-16,walk,27,w2\n"
-    file.write_text(original)
+    file.write_text(original, encoding="utf-8")
     preview = call("preview", **CSV)
     assert preview["rows"][0]["status"] == "new"
     walk, = apply(call, preview, {"2": "new"})["saved"][WEEK]
@@ -180,7 +180,7 @@ def test_correct_then_replay_and_review_changed_id(record_id, root, call):
     text = call("read", section="reflections")
     assert text["entries"][0]["text"] == "Loved the park."
     replay(call, [walk])
-    file.write_text(original.replace(",27,", ",30,"))
+    file.write_text(original.replace(",27,", ",30,"), encoding="utf-8")
     preview = call("preview", **CSV)
     row, = preview["rows"]
     assert row["status"] == "conflicting" and row["matches"] == [walk]
@@ -188,7 +188,7 @@ def test_correct_then_replay_and_review_changed_id(record_id, root, call):
     assert (call("read", section="completed"), call("read", section="reflections")) == (corrected, text)
     assert apply(call, preview, {"2": walk})["saved"] == {WEEK: [walk]}
     replay(call, [walk])
-    file.write_text(original)
+    file.write_text(original, encoding="utf-8")
     replay(call, [walk])
     entry, = call("read", section="completed")["entries"]
     assert entry["minutes"] == 30 and len(entry["sources"]) == 2
@@ -201,7 +201,7 @@ def test_invalid_rows_and_normalized_replay(record_id, root, call):
                     '2026-12-16,walk,12:00,easy,"Park, then\nhome",010\n'
                     "2026-12-17,walk,24:60,easy,,20\n"
                     "2026-12-31,walk,12:00,easy,,-3\n"
-                    "2026-12-32,walk,12:00,easy,,10\n")
+                    "2026-12-32,walk,12:00,easy,,10\n", encoding="utf-8")
     preview = call("preview", **CSV)
     assert [(r["line"], r["status"]) for r in preview["rows"]] == [
         (2, "new"), (4, "invalid"), (5, "invalid"), (6, "invalid"),
@@ -210,23 +210,24 @@ def test_invalid_rows_and_normalized_replay(record_id, root, call):
     assert result["unresolved"] == {WEEK: [4], "2026-W53": [5], "unknown": [6]}
     entry, = call("read", section="completed")["entries"]
     assert entry["notes"] == "Park, then\nhome" and entry["intensity"] == "easy"
-    file.write_text('duration,notes,start,date,type,intensity\n10,"Park, then\nhome",12:00,2026-12-16, walk ,easy\n')
+    file.write_text('duration,notes,start,date,type,intensity\n'
+                    '10,"Park, then\nhome",12:00,2026-12-16, walk ,easy\n', encoding="utf-8")
     replay(call, [entry["id"]])
 
 
 def test_reject_changed_file_and_invalid_header(record_id, root, call):
     file = root / CSV["file"]
-    file.write_text("date,type,duration\n2026-12-16,walk,10\n")
+    file.write_text("date,type,duration\n2026-12-16,walk,10\n", encoding="utf-8")
     preview = call("preview", **CSV)
-    file.write_text(file.read_text().replace("10", "15"))
+    file.write_text(file.read_text(encoding="utf-8").replace("10", "15"), encoding="utf-8")
     assert apply(call, preview, {"2": "new"}) == {"error": "conflict"}
-    file.write_text("date,type,notes\n2026-12-16,walk,private\n")
+    file.write_text("date,type,notes\n2026-12-16,walk,private\n", encoding="utf-8")
     assert call("preview", **CSV) == {"error": "invalid_csv", "line": 1}
 
 
 def test_replay_first_week_when_importing_second_week(record_id, root, call):
     (root / CSV["file"]).write_text(
-        "date,type,duration,source_id\n2026-12-16,walk,10,x\n2026-12-21,swim,20,y\n"
+        "date,type,duration,source_id\n2026-12-16,walk,10,x\n2026-12-21,swim,20,y\n", encoding="utf-8"
     )
     preview = call("preview", **CSV)
     result = apply(call, preview, {"2": "new"})
@@ -243,11 +244,11 @@ def test_stale_cross_week_source_id(record_id, root, call):
     file = root / CSV["file"]
     first = "date,type,duration,source_id\n2026-12-16,walk,10,w3\n"
     second = first.replace("12-16", "12-21")
-    file.write_text(second)
+    file.write_text(second, encoding="utf-8")
     preview = call("preview", **CSV)
-    file.write_text(first)
+    file.write_text(first, encoding="utf-8")
     walk, = apply(call, call("preview", **CSV), {"2": "new"})["saved"][WEEK]
-    file.write_text(second)
+    file.write_text(second, encoding="utf-8")
     stale = apply(call, preview, {"2": "new"})
     assert stale == {"error": "conflict"}
     review = call("preview", **CSV)
@@ -258,7 +259,7 @@ def test_stale_cross_week_source_id(record_id, root, call):
 
 
 def test_duplicate_source_id_in_one_file(record_id, root, call):
-    (root / CSV["file"]).write_text("date,type,duration,source_id\n" + "2026-12-16,walk,10,w4\n" * 2)
+    (root / CSV["file"]).write_text("date,type,duration,source_id\n" + "2026-12-16,walk,10,w4\n" * 2, encoding="utf-8")
     preview = call("preview", **CSV)
     assert [r["status"] for r in preview["rows"]] == ["new", "repeated"]
     call("log", date="2026-12-17", type="swim", minutes=15)
@@ -275,7 +276,7 @@ def test_conflicting_variants_can_both_match_a_manual_activity(record_id, root, 
     walk = call("log", date="2026-12-16", type="walk", minutes=21, start="12:00")["id"]
     (root / CSV["file"]).write_text(
         "date,type,duration,start,source_id\n2026-12-16,walk,20,12:00,w\n"
-        "2026-12-16,walk,19,12:01,w\n"
+        "2026-12-16,walk,19,12:01,w\n", encoding="utf-8"
     )
     review = call("preview", **CSV)
     assert [(r["status"], r["matches"]) for r in review["rows"]] == [("conflicting", [walk])] * 2
@@ -304,7 +305,7 @@ def test_matching_keeps_parsed_rows_pristine_and_rebuilds_each_offer(record_id, 
 
 def test_malformed_reviews_and_unoffered_decisions_are_rejected_before_saving(record_id, root, call):
     walk = call("log", date="2026-12-16", type="walk", minutes=10)["id"]
-    (root / CSV["file"]).write_text("date,type,duration\n2026-12-16,walk,12\n2026-12-28,swim,20\n")
+    (root / CSV["file"]).write_text("date,type,duration\n2026-12-16,walk,12\n2026-12-28,swim,20\n", encoding="utf-8")
     preview = call("preview", **CSV)
     other = "a-00000000-0000-0000-0000-000000000000"
     for version in [None, {}, []]:
@@ -320,7 +321,7 @@ def test_malformed_reviews_and_unoffered_decisions_are_rejected_before_saving(re
 
 def test_changed_date_week_invalidates_cross_week_attachment(record_id, root, call):
     walk = call("log", date="2026-12-20", start="23:57", type="walk", minutes=10)["id"]
-    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-21,walk,10,00:01\n")
+    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-21,walk,10,00:01\n", encoding="utf-8")
     preview = call("preview", **CSV)
     call("log", date="2026-12-21", type="swim", minutes=10)
     assert apply(call, preview, {"2": walk}) == {"error": "conflict"}
@@ -329,7 +330,7 @@ def test_changed_date_week_invalidates_cross_week_attachment(record_id, root, ca
 
 def test_own_save_does_not_invalidate_an_overlapping_row(record_id, root, call):
     (root / CSV["file"]).write_text(
-        "date,type,duration,start\n2026-12-20,walk,10,23:57\n2026-12-21,walk,10,00:01\n"
+        "date,type,duration,start\n2026-12-20,walk,10,23:57\n2026-12-21,walk,10,00:01\n", encoding="utf-8"
     )
     preview = call("preview", **CSV)
     assert [row["overlaps"] for row in preview["rows"]] == [[3], [2]]
@@ -338,7 +339,7 @@ def test_own_save_does_not_invalidate_an_overlapping_row(record_id, root, call):
 
 
 def test_import_saves_all_weeks_or_none(call, record_id, root):
-    (root / "walks.csv").write_text("date,type,duration\n2026-12-14,walk,20\n2026-12-21,walk,30\n")
+    (root / "walks.csv").write_text("date,type,duration\n2026-12-14,walk,20\n2026-12-21,walk,30\n", encoding="utf-8")
     csv = {"file": "walks.csv", "source": "watch"}
     offer = call("preview", **csv)
     call("log", date="2026-12-22", type="swim", minutes=10)
@@ -352,7 +353,7 @@ def test_import_saves_all_weeks_or_none(call, record_id, root):
 
 
 def test_undo_a_wrong_match(call, record_id, root):
-    (root / "walk.csv").write_text("date,type,duration\n2026-12-14,walk,20\n")
+    (root / "walk.csv").write_text("date,type,duration\n2026-12-14,walk,20\n", encoding="utf-8")
     csv = {"file": "walk.csv", "source": "watch"}
     walk = call("log", date="2026-12-14", type="walk", minutes=20)
     offer = call("preview", **csv)
@@ -386,7 +387,7 @@ def test_unreadable_file(call, record_id, file):
 
 @pytest.mark.parametrize("invalid", ["walk,9223372036854775808", " ,10"])
 def test_oversized_minutes_and_blank_type_do_not_block_valid_rows(record_id, root, call, invalid):
-    (root / CSV["file"]).write_text(f"date,type,duration\n2026-12-16,{invalid}\n2026-12-16,run,12\n")
+    (root / CSV["file"]).write_text(f"date,type,duration\n2026-12-16,{invalid}\n2026-12-16,run,12\n", encoding="utf-8")
     preview = call("preview", **CSV)
     assert [r["status"] for r in preview["rows"]] == ["invalid", "new"]
     result = apply(call, preview, {"2": "new", "3": "new"})
@@ -410,7 +411,7 @@ def test_version_covers_bytes_and_source_but_ignores_unrelated_weeks(record_id, 
 
 def test_changed_candidate_week_invalidates_new_decision(record_id, root, call):
     call("log", date="2026-12-20", start="23:57", type="walk", minutes=10)
-    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-21,walk,10,00:01\n")
+    (root / CSV["file"]).write_text("date,type,duration,start\n2026-12-21,walk,10,00:01\n", encoding="utf-8")
     preview = call("preview", **CSV)
     call("log", date="2026-12-20", type="run", minutes=20)
     assert apply(call, preview, {"2": "new"}) == {"error": "conflict"}
@@ -421,7 +422,7 @@ def test_apply_rejects_fifo_without_waiting_for_a_writer(record_id, root, call):
     from tests.conftest import SCRIPTS
 
     file = root / "walk.csv"
-    file.write_text("date,type,duration\n2026-12-16,walk,10\n")
+    file.write_text("date,type,duration\n2026-12-16,walk,10\n", encoding="utf-8")
     (root / CSV["file"]).symlink_to(file)
     offer = call("preview", **CSV)
     file.unlink()
@@ -429,7 +430,7 @@ def test_apply_rejects_fifo_without_waiting_for_a_writer(record_id, root, call):
     request = dict(CSV, record_id=record_id, version=offer["version"], decisions={"2": "new"})
     result = subprocess.run(
         [sys.executable, "-B", SCRIPTS / "cli.py", "apply_import"], cwd=root,
-        input=json.dumps(request), text=True, capture_output=True, timeout=5,
+        input=json.dumps(request), encoding="utf-8", capture_output=True, timeout=5,
     )
     assert result.returncode == 1 and not result.stderr
     assert json.loads(result.stdout) == {"error": "invalid_csv"}
@@ -438,7 +439,7 @@ def test_apply_rejects_fifo_without_waiting_for_a_writer(record_id, root, call):
 
 def test_import_includes_last_representable_day(record_id, root, call):
     (root / CSV["file"]).write_text(
-        "date,type,duration\n2026-12-16,walk,10\n9999-12-31,run,15\n9999-12-30,swim,-1\n"
+        "date,type,duration\n2026-12-16,walk,10\n9999-12-31,run,15\n9999-12-30,swim,-1\n", encoding="utf-8"
     )
     offer = call("preview", **CSV)
     assert [(r["status"], r["week"]) for r in offer["rows"]] == [

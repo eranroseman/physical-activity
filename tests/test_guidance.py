@@ -17,14 +17,14 @@ def test_guidance_resolves(tmp_path):
     installed = shutil.copytree(PLUGIN, tmp_path / "installed plugin")
     check_skills(installed)
     for skill in installed.glob("skills/*/SKILL.md"):
-        start, header, body = skill.read_text().split("---\n", 2)
+        start, header, body = skill.read_text(encoding="utf-8").split("---\n", 2)
         assert not start and body.strip()
         # Installers skip a skill whose header a strict parser rejects.
         fields = yaml.safe_load(header)
         assert fields["name"] == skill.parent.name
         assert fields["description"].strip()
         assert (skill.parent / "../../scripts/cli.py").is_file()
-        picker = yaml.safe_load((skill.parent / "agents/openai.yaml").read_text())
+        picker = yaml.safe_load((skill.parent / "agents/openai.yaml").read_text(encoding="utf-8"))
         assert picker["interface"]["display_name"] and picker["interface"]["short_description"]
         assert "](../../references/commands.md)" in body
         if fields["name"] in {"coach", "check-in"}:
@@ -42,15 +42,15 @@ def test_guidance_resolves(tmp_path):
 def test_broken_guidance_is_rejected(tmp_path, old, new):
     installed = shutil.copytree(PLUGIN, tmp_path / "plugin")
     skill = installed / "skills/check-in/SKILL.md"
-    text = skill.read_text()
+    text = skill.read_text(encoding="utf-8")
     assert old in text
-    skill.write_text(text.replace(old, new))
+    skill.write_text(text.replace(old, new), encoding="utf-8")
     with pytest.raises(RuntimeError):
         check_skills(installed)
 
 
 def test_scheduled_check_example(record_id, raw_call):
-    guide = (PLUGIN / "references/reminders.md").read_text().split("\n## Reminder commands\n")[0]
+    guide = (PLUGIN / "references/reminders.md").read_text(encoding="utf-8").split("\n## Reminder commands\n")[0]
     preview, request, acknowledgement = [
         json.loads(text.replace("0123456789abcdef0123456789abcdef", record_id))
         for text in re.findall(r"`(\{.*?\})`", guide)
@@ -67,7 +67,7 @@ def test_scheduled_check_example(record_id, raw_call):
 
 
 def test_record_command_examples(call, raw_call):
-    commands = (PLUGIN / "references/commands.md").read_text()
+    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
     examples = {}
     for op, request in re.findall(r"\| `(\w+)` \| `([^\n`]+)` \|", commands):
         examples.setdefault(op, []).append(json.loads(request))
@@ -140,7 +140,7 @@ def test_record_command_examples(call, raw_call):
 
 
 def test_deletion_and_first_save_examples(raw_call, record_id):
-    guide = (PLUGIN / "references/deletion.md").read_text()
+    guide = (PLUGIN / "references/deletion.md").read_text(encoding="utf-8")
     preview, deletion, damaged = [json.loads(text) for text in re.findall(r"`(\{.*?\})`", guide)]
     shown = raw_call("deletion_preview", **preview)
     assert deletion.pop("record_id") == "0123456789abcdef0123456789abcdef"
@@ -148,15 +148,15 @@ def test_deletion_and_first_save_examples(raw_call, record_id):
     deletion.update(version=shown["version"], record_id=record_id)
     assert raw_call("delete_record", **deletion) == {"deleted": True}
     assert raw_call("status") == {"initialized": False}
-    guide = (PLUGIN / "references/commands.md").read_text()
+    guide = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
     setup = json.loads(re.search(r"\| `setup` \| `(.*?)`", guide)[1])
     assert raw_call("setup", **setup)["record_id"] != record_id
 
 
 def test_csv_match_example(root, record_id, call, raw_call):
-    commands = (PLUGIN / "references/imports.md").read_text()
+    commands = (PLUGIN / "references/imports.md").read_text(encoding="utf-8")
     preview, request, _ = [json.loads(text) for text in re.findall(r"`(\{.*?\})`", commands)]
-    (root / preview["file"]).write_text("date,type,duration\n2026-12-19,dance,25\n")
+    (root / preview["file"]).write_text("date,type,duration\n2026-12-19,dance,25\n", encoding="utf-8")
     dance = call("log", date="2026-12-19", type="dance", minutes=25)
     offered = raw_call("preview", **preview)
     assert offered["rows"][0]["matches"] == [dance["id"]]
@@ -166,7 +166,7 @@ def test_csv_match_example(root, record_id, call, raw_call):
 
 
 def test_summary_example(call):
-    commands = (PLUGIN / "references/commands.md").read_text().split("## Check-in and progress")[1]
+    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8").split("## Check-in and progress")[1]
     request = json.loads(re.search(r"`(\{\"start\":.*?\})`", commands)[1])
     example = re.search(r"```json\n(.*?)```", commands, re.S)[1]
     planned = json.loads(example)["weeks"][0]["original"][0]
@@ -186,7 +186,8 @@ def test_summary_example(call):
     ("reflection", "Self-reflections"), ("planned", "Weekly plans"), ("review", "Reminders and weekly answers"),
 ])
 def test_record_field_tables(kind, section):
-    text = (PLUGIN / "references/commands.md").read_text().split(f"\n## {section}\n")[1].split("\n## ")[0]
+    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
+    text = commands.split(f"\n## {section}\n")[1].split("\n## ")[0]
     tables = [dict(re.findall(r"^\| `(\w+)` \|.*\| (Yes|No) \|[^|]*\|$", table, re.M))
               for table in text.split("| Field |")[1:]]
     allowed = fields.TOPICS | {"completed": fields.ACTIVITY_FIELDS, "planned": fields.PLAN_FIELDS,
@@ -196,7 +197,7 @@ def test_record_field_tables(kind, section):
 
 
 def test_profile_fields_are_listed():
-    text = (PLUGIN / "references/commands.md").read_text()
+    text = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
     listed = text.split("`profile` supports ")[1].split(". Each is")[0]
     assert set(re.findall(r"`(\w+)`", listed)) == fields.PROFILE_FIELDS
 

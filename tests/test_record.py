@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import sqlite3
@@ -38,7 +38,7 @@ def test_first_save_needs_agreement(record, raw_call):
     assert re.fullmatch("[0-9a-f]{32}", created["record_id"])
     assert raw_call("status") == {"initialized": True, "record_id": created["record_id"]}
     assert raw_call("setup", confirmed=True) == created
-    assert (record / ".gitignore").read_text() == "*\n"
+    assert (record / ".gitignore").read_text(encoding="utf-8") == "*\n"
     if os.name == "posix":
         assert record.stat().st_mode & 0o777 == 0o700
 
@@ -47,10 +47,10 @@ def test_first_save_needs_agreement(record, raw_call):
 def test_setup_tightens_an_existing_folder(record, raw_call):
     record.mkdir()
     record.chmod(0o755)
-    (record / ".gitignore").write_text("mine\n")
+    (record / ".gitignore").write_text("mine\n", encoding="utf-8")
     raw_call("setup", confirmed=True)
     assert record.stat().st_mode & 0o777 == 0o700
-    assert (record / ".gitignore").read_text() == "mine\n"
+    assert (record / ".gitignore").read_text(encoding="utf-8") == "mine\n"
 
 
 def test_default_folder(monkeypatch, tmp_path):
@@ -71,6 +71,14 @@ def test_awkward_folder(name, tmp_path, monkeypatch, raw_call):
     created = raw_call("setup", confirmed=True)
     assert (tmp_path / name / "record.db").is_file()
     assert raw_call("status")["record_id"] == created["record_id"]
+
+
+# Only the cross-platform fixture uses a pure path. Real files use Path.as_uri().
+@pytest.mark.filterwarnings("ignore:pathlib.PurePath.as_uri.*deprecated:DeprecationWarning")
+@pytest.mark.parametrize("name", ["record.db", "record.lock"])
+def test_network_home_keeps_server_in_sqlite_path(name):
+    path = PureWindowsPath("//server/share/private #1") / name
+    assert record_module._sqlite_uri(path) == f"file:////server/share/private%20%231/{name}"
 
 
 def test_concurrent_setup_creates_one_record(raw_call):
@@ -298,10 +306,10 @@ def test_unreadable_folder_is_not_a_missing_record(record, record_id):
 
 
 def test_missing_parent_is_unavailable(record, raw_call):
-    record.write_text("a file")
+    record.write_text("a file", encoding="utf-8")
     assert raw_call("status") == {"initialized": False}
     assert raw_call("setup", confirmed=True) == {"error": "unavailable"}
-    assert record.read_text() == "a file"
+    assert record.read_text(encoding="utf-8") == "a file"
 
 
 @pytest.mark.parametrize("body, code, expected", [

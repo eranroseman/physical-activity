@@ -8,7 +8,7 @@
     {
       "name": "physical-activity",
       "source": "./marketplace/plugins/physical-activity",
-      "description": "Keep a personal physical activity coaching record in your workspace."
+      "description": "Keep a personal physical activity coaching record in a private folder on your computer."
     }
   ]
 }

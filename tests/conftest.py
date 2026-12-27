@@ -42,7 +42,7 @@ def raw_call(root):
     def run(op: str, **fields) -> dict:
         result = subprocess.run(
             [sys.executable, "-B", SCRIPTS / "cli.py", op],
-            cwd=root, input=json.dumps(fields), capture_output=True, text=True,
+            cwd=root, input=json.dumps(fields), capture_output=True, encoding="utf-8",
         )
         assert not result.stderr, result.stderr
         response = json.loads(result.stdout)
@@ -76,7 +76,7 @@ def record_id(call):
 
 @pytest.fixture
 def week45(record_id, call):
-    plan = json.loads((PROJECT / "examples/week/plan.json").read_text())
+    plan = json.loads((PROJECT / "examples/week/plan.json").read_text(encoding="utf-8"))
     week = plan["week"]
     plan["versions"] = {week: call("week", week=week)["version"]}
     monday, wednesday, friday = call("plan", **plan)["ids"]

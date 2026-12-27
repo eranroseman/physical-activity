@@ -1,27 +1,39 @@
 # Manage your coaching record
 
-Use this guide to correct, import, export or delete what the coach has
-saved. Work in the workspace that holds your `coaching/` directory.
+Ask the coach from any local folder after [one-time setup](../../README.md#allow-access-once).
 In Claude Code, type `/` instead of `$` before a skill name.
 
-## Correct an activity
+## See what the coach saved
 
-1. Open `coaching/weeks/YYYY-Www.md` for the week of the activity.
-2. Change the bullet you want to correct. Keep the heading and identifier.
-   For `minutes`, use a whole number or `unknown`.
-3. Leave a blank line before any free notes.
+> $physical-activity:coach What have you saved about me?
 
-If an edit conflicts with a change the coach proposed, review the current
-entry before agreeing again. See the
-[Markdown format](../../marketplace/plugins/physical-activity/references/record-format.md)
-for profiles, preferences, goals, self-reflections and weekly plans.
+Start with the overview, then ask for details such as last week's walks,
+your saved goals, declined substitutions, import matches or reminder settings.
+
+## Correct an entry
+
+> $physical-activity:log Yesterday's walk was 25 minutes. Please correct
+> the 20-minute entry.
+
+You can also correct a self-reflection or review answer, change or clear
+a preference, or ask to move a planned activity. Moving a walk keeps
+the original agreement and the change in your history.
+
+## Remove one entry
+
+> $physical-activity:coach I logged the same walk twice. Show me both
+> entries and remove the second one.
+
+Check what else will change before confirming. For example, removing a
+completed walk leaves its planned outcome unknown and keeps your
+self-reflection without the link. For a mistaken import match you can
+remove just the source and preview the CSV again.
 
 ## Import a CSV
 
-1. Complete setup by logging something first, such as
-   [a walk](../../README.md#log-a-walk).
-2. Put a UTF-8 CSV in `coaching/imports/` with these columns. See the
-   [fictional CSV](../../examples/week/dance.csv).
+1. Choose a UTF-8 CSV the host can read, such as `~/Downloads/walks.csv`.
+   The coach leaves it in place. See the [fictional CSV](../../examples/week/dance.csv).
+2. Check its columns.
 
    | Column | Required | Value |
    | --- | --- | --- |
@@ -37,38 +49,23 @@ for profiles, preferences, goals, self-reflections and weekly plans.
    reuse it for later exports from the same device or service.
 4. Review ambiguous matches and changed source rows. Confirming the same
    outing preserves the existing activity and its corrections.
+5. Review the result. If the file or relevant activities changed during
+   review, ask for a fresh preview. The coach saves the resolved rows
+   together and reports any rows still unresolved.
 
-## Export
-
-Ask `$physical-activity:coach` to export your record. The ZIP in
-`coaching/exports/` includes the record's original Markdown and derived
-weekly JSON summaries. Raw imports, previous exports and the state file stay
-out. Protect any copies you keep elsewhere.
-
-## Delete
+## Delete the whole record
 
 1. Ask `$physical-activity:coach` to preview deletion.
-2. Check the exact paths. The preview includes record Markdown, generated
-   ZIPs, and all CSVs or files with an activity CSV header under `imports/`,
-   even before import. It also covers `.physical-activity-pending-*.tmp`
-   files from interrupted saves and exports.
-3. Confirm the list.
-4. Remove scheduled checks separately.
+2. Review the counts. This includes all plans, activities, answers,
+   links, import sources and reminder status. If the database is unreadable,
+   the coach can only offer to delete the whole file without counts.
+3. Confirm only if you want to delete everything in that preview. If
+   something changed, review a new preview before confirming again.
+4. Check for a remaining file and remove scheduled checks separately.
+   See [what deletion leaves behind](../privacy.md#what-deletion-leaves-behind).
 
-The state file, unrelated files and Git exclusion remain. See
-[what deletion leaves behind](../privacy.md#what-deletion-leaves-behind).
-
-## Restart after deletion
-
-Confirmed deletion blocks further saves even if it stops partway.
-
-1. Ask `$physical-activity:coach` to show any remaining files.
-2. To finish removing them, confirm a new deletion preview.
-3. To start over, or to resume with the remaining files, ask the coach to
-   restart. Expect a fresh privacy explanation and a request for agreement.
-4. Arrange new reminders separately if you want them.
-
-Restarting cannot recover removed files.
+To start again, ask for a new record. Expect another privacy explanation
+and a request for explicit agreement. Arrange any reminders again.
 
 ## Recover a missing receipt
 
@@ -78,24 +75,8 @@ a second entry.
 
 ## Fix a blocked save
 
-Setup stops if Git tracks the record, an ignore rule re-includes it, or
-`coaching/` contains links or a nested Git repository. To find the cause,
-run these from the workspace root.
-
-```sh
-git ls-files coaching
-find coaching \( -type l -o -type f -links +1 -o -name .git \)
-grep -n '^!' .gitignore
-```
-
-- If the first command lists files, run `git rm -r --cached coaching` to
-  stop tracking them. This keeps your local copies. Earlier commits can
-  still contain the record.
-- If the second lists links, replace them with ordinary files or directories.
-  Move any nested repository out of `coaching/`.
-- If the third shows an exception that covers `coaching/`, remove it.
-
-Leave `coaching/.physical-activity-state` intact. Saves stop if it is missing
-from an existing record or has been changed.
-
-Then ask the coach to try again.
+If another save is in progress, wait a moment and retry. For an access
+problem, check that your host can use the [record folder](../../README.md#allow-access-once).
+Use `PHYSICAL_ACTIVITY_HOME` if set, otherwise `~/.physical-activity`.
+If the coach reports a newer record format, update the plugin. If it
+reports damage, consider restoring a backup before agreeing to deletion.

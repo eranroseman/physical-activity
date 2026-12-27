@@ -7,8 +7,8 @@ import pytest
 WEEK = "2026-W51"
 NEXT = "2026-W52"
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/week"
-PLAN = json.loads((EXAMPLE / "plan.json").read_text())
-EXPECTED = json.loads((EXAMPLE / "expected.json").read_text())
+PLAN = json.loads((EXAMPLE / "plan.json").read_text(encoding="utf-8"))
+EXPECTED = json.loads((EXAMPLE / "expected.json").read_text(encoding="utf-8"))
 
 
 pytestmark = pytest.mark.usefixtures("record_id")

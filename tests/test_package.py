@@ -12,7 +12,7 @@ def test_seven_installed_skills(tmp_path):
     plugin = shutil.copytree(MARKETPLACE / "plugins/physical-activity", tmp_path / "plugin")
     names = {skill.parent.name for skill in plugin.rglob("SKILL.md")}
     assert names == {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
-    coach = " ".join((plugin / "skills/coach/SKILL.md").read_text().split())
+    coach = " ".join((plugin / "skills/coach/SKILL.md").read_text(encoding="utf-8").split())
     for name in names - {"coach"}:
         assert f'Call the Skill tool with "physical-activity:{name}"' in coach
 
@@ -25,7 +25,7 @@ def test_seven_installed_skills(tmp_path):
 
 
 def test_portable_log_skill():
-    catalog = json.loads((MARKETPLACE / ".agents/plugins/marketplace.json").read_text())
+    catalog = json.loads((MARKETPLACE / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
     assert catalog["name"] == "activity-local"
     entry, = catalog["plugins"]
     assert entry["source"] == {"source": "local", "path": "./plugins/physical-activity"}
@@ -33,16 +33,16 @@ def test_portable_log_skill():
     assert entry["category"] == "Productivity"
 
     plugin = MARKETPLACE / entry["source"]["path"]
-    manifest = json.loads((plugin / "plugin.json").read_text())
+    manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "physical-activity"
     assert entry["name"] == manifest["name"]
     assert manifest["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
     assert manifest["version"] == "0.1.0"
 
     skill_dir = plugin / "skills/log"
-    skill = (skill_dir / "SKILL.md").read_text()
+    skill = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
     assert skill.startswith("---\nname: log\ndescription: ")
-    assert "../../scripts/cli.py" in (skill_dir / "../../references/commands.md").read_text()
+    assert "../../scripts/cli.py" in (skill_dir / "../../references/commands.md").read_text(encoding="utf-8")
     assert (skill_dir / "../../scripts/cli.py").resolve() == plugin / "scripts/cli.py"
     assert (plugin / "scripts/cli.py").is_file()
     assert (skill_dir / "../../references/commands.md").is_file()
@@ -50,12 +50,12 @@ def test_portable_log_skill():
 
 def test_claude_catalog():
     root = MARKETPLACE.parent
-    catalog = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+    catalog = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     entry, = catalog["plugins"]
     assert f"{entry['name']}@{catalog['name']}" == smoke_install.PLUGIN_ID
     plugin = root / entry["source"]
     assert plugin.resolve() == MARKETPLACE / "plugins/physical-activity"
-    manifest = json.loads((plugin / "plugin.json").read_text())
+    manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
     assert entry["description"] == manifest["description"]
     # The shared manifest is the only place that sets a version.
     assert "version" not in entry

@@ -1,34 +1,33 @@
 # Where your data goes
 
-Your coaching record stays on your computer. Your coaching conversations
-don't. Codex or Claude Code sends your messages, and any record details used
-in the conversation, to the AI provider you configured. The app can also keep
-its own conversation history or memory outside your workspace. The plugin adds
-no telemetry, chat archive, external storage or fitness-service connection.
+Codex and Claude Code share [one SQLite database](adr/0006-private-sqlite-record.md)
+on your computer, normally `~/.physical-activity/record.db`. If you set
+`PHYSICAL_ACTIVITY_HOME`, the coach uses that folder instead. Changing
+folders in the app or uninstalling the plugin leaves the record in place.
 
-## What Git exclusion protects
+**The record is unencrypted.** Setup restricts the folder to your account
+where supported. Anyone who can read that folder can read the record.
+Keep it out of synced folders. Syncing can copy your data elsewhere or
+damage the database by replacing files during a save. Setup adds a
+`.gitignore` for the folder, which doesn't prevent backups or syncing.
 
-The record is plain Markdown so that you can
-[review and correct what the coach remembers](adr/0002-local-coaching-record.md).
-Plain files are also easy to commit by accident. Before the first save,
-setup adds `/coaching/` to the workspace's `.gitignore` and checks that the
-exclusion works. The coach refuses to save if Git already tracks the record
-or if `coaching/` contains a symlink, since either could put personal
-data somewhere you didn't expect.
-
-Exclusion affects only Git. The files remain readable on your computer, and
-backups or folder syncing can still copy them.
+Your configured AI provider processes the messages and record details the
+app sends during a conversation. The app can keep its own history or
+memory. The plugin adds no telemetry, chat archive, external storage or
+fitness-service connection.
 
 ## What deletion leaves behind
 
-The coach can delete only the local files it manages. It cannot reach
-external copies, backups, Git history, conversations, provider records or
-scheduled tasks. Exported ZIPs you moved elsewhere are yours to protect
-and remove.
+The coach clears the record and tries to remove the database. The folder,
+its `.gitignore` and an empty `record.lock` can remain. The lock lets one
+process at a time save, start or delete a record. It holds no coaching data.
 
-A small file, `coaching/.physical-activity-state`, stays behind. It holds a
-random ID and whether the record is active, with no personal details. It stops
-old requests from writing after you delete the record.
+If a file remains, the coach gives you its path. In the rare case that
+the system also prevented clearing old text (`erasure_incomplete`), some
+text may still be readable there even though the record is no longer active.
 
-To act on any of this, see
-[Manage your coaching record](how-to/manage-your-record.md).
+Deletion can't reach your original CSVs, backups, synced copies, Git
+history, conversations, provider records or scheduled tasks. Remove any
+scheduled checks separately in the app.
+
+See [Manage your coaching record](how-to/manage-your-record.md).

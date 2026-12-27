@@ -104,10 +104,16 @@ def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
         db.commit()
 
 
+def _sqlite_uri(path: Path) -> str:
+    # SQLite rejects a UNC server as the URI authority. Keep it in the path.
+    uri = path.as_uri()
+    return uri if uri.startswith("file:///") else uri.replace("file://", "file:////", 1)
+
+
 @contextmanager
 def _lifecycle() -> Iterator[None]:
     """Serialize all writes even while record.db is closed or missing."""
-    with _connection((folder() / "record.lock").as_uri()) as lock:
+    with _connection(_sqlite_uri(folder() / "record.lock")) as lock:
         lock.execute("BEGIN IMMEDIATE")
         yield  # Always roll back, leaving the same empty file for the next writer.
 
@@ -122,7 +128,7 @@ def _file_identity() -> tuple[int, int] | None:
 
 
 def _uri(mode: str) -> str:
-    return f"{database().as_uri()}?mode={mode}"
+    return f"{_sqlite_uri(database())}?mode={mode}"
 
 
 def _create_schema(db: sqlite3.Connection) -> None:

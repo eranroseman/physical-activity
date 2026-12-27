@@ -31,7 +31,7 @@ The [comparison of coaching plugins](research/similar-plugins.md) and [review of
 | Skills | Behavior |
 | --- | --- |
 | `coach`, `log` | Log the reported activity before offering a missed check-in. If the person only wants to log, end after confirming the save. |
-| `onboard` | Separate first-use privacy and workspace setup from the coaching interview. Create only missing files and resume from answered topics. |
+| `onboard` | Explain privacy before the first save. Resume the coaching interview from unanswered topics. |
 | `check-in` | Combine coincident reminders, remember a postponement and resume from confirmed answers. |
 | `plan` | Show the observation behind one proposed change. Withdraw it if the person corrects the observation or declines. |
 | `import` | Preview new, repeated, conflicting and invalid rows. Retain the match decision for ambiguous entries. |
@@ -47,25 +47,14 @@ The references use original guidance on motivational interviewing, goal setting,
 
 ## The coaching record
 
-The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. [Where your data goes](privacy.md) covers Git exclusion, what the AI provider receives and what deletion leaves behind. The [record format](../marketplace/plugins/physical-activity/references/record-format.md) defines the fields in each file.
-
-| Path under `coaching/` | Contents |
-| --- | --- |
-| `profile.md` | Motivation, background, constraints and barriers |
-| `goals.md` | Activity goals |
-| `preferences.md` | Activity preferences, weekly check-in schedule and reminder choices |
-| `weeks/2026-W51.md` | An example week containing its agreed plan, subsequent changes, completed activities and weekly review |
-| `reflections/` | Self-reflections and lessons the person wants to carry forward |
-| `imports/` | Files for importing activity data |
-| `exports/` | ZIP files created when the person exports the record |
-| `.physical-activity-state` | Internal record ID and state, excluded from exports |
+Both hosts use [one private SQLite database](adr/0006-private-sqlite-record.md) from any local folder. [Where your data goes](privacy.md) explains access, what the provider receives and what deletion leaves behind. The [record commands](../marketplace/plugins/physical-activity/references/commands.md) define the fields the skills can show or change.
 
 ### Keep each fact in one place
 
 The shared scripts apply three findings from the [record-keeping research](research/similar-plugins.md#record-keeping-and-imports).
 
 1. **Link a substitution.** Planned and completed activities have stable identifiers. Accepting the substitution in the [45-minute week](coaching.md#the-45-minute-week) links the existing dance session to Friday’s walk, and plan adherence uses that link. Each completed activity contributes once to the recorded total, so two separate walks on the same day both count.
-2. **Move a commitment once.** A planned activity stays in its [original weekly file](adr/0005-rescheduled-activities.md), where the script appends each confirmed date change. Moving Sunday’s walk to Monday then needs one file update. The weekly view and export find the latest agreed date across files and include incoming moves with a reference to the original entry.
+2. **Move a commitment once.** The record keeps the original plan and each agreed change linked to one planned activity. Moving Sunday’s walk to Monday shifts it to the new week for adherence while preserving the original agreement.
 3. **Remember the source of an import.** The record keeps the source and optional source ID with a fingerprint of the original row, separate from editable values. Importing the same file again skips the rows already matched and leaves the record unchanged. Changed data under the same ID or an uncertain match to a manual entry goes back to the person for review. A date alone cannot identify an activity.
 
 ### Separate import matching from plan adherence
@@ -84,15 +73,13 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 ### Make writes recoverable
 
-**Stale requests.** Each record has an ID, which `status` reports as `new` until setup checks Git exclusion and issues an active one. Every request to write carries the ID captured when the work began. A stale ID stops the operation even if the files are identical, and the coach revisits the original intent before starting any new work.
+**Record identity.** Setup creates a random ID. Every subsequent write supplies that ID. A stale request stops even if a new record contains identical activities.
 
-**Locking.** Each `@storage.write` operation locks the workspace and verifies the captured ID before it first reads the record. It keeps the lock through replacement and rechecks the ID and Git exclusion before saving.
+**Concurrent changes.** Setup, writes and deletion take turns using an empty `record.lock` file. Each write checks the ID and relevant versions before saving changes in one transaction. Moving a walk checks both weeks. Logging an activity in an unrelated week leaves the proposal valid.
 
-**Conflicting edits.** The scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. When an edit conflicts, they report the affected path and line and preserve the person's edit.
+**Imports and receipts.** A changed CSV or affected week calls for a fresh preview. Otherwise the script saves all resolved rows together and reports unresolved rows separately. If a later summary fails, the coach reports the successful save and retries only the summary.
 
-**Partial success.** Each save returns the identifiers actually written. If a later summary fails, the coach reports the successful save and retries only the summary. For a CSV spanning several weeks, the coach reports which weeks succeeded so a retry can safely finish the rest.
-
-**Deletion and restart.** Confirmed deletion checks the exact preview, revokes writes and rotates the ID before removing any file. After an interruption, a new preview and confirmation allow another attempt. To resume with any remaining files or start over after complete deletion, `setup` requires the current revoked ID and `restart: true`, then issues a fresh active ID. The script enforces the flag but cannot hear the person's decision. The coach explains privacy again, reviews remaining files and asks for fresh agreement. Human reviewers check that exchange.
+**Deletion.** The coach asks for confirmation of a specific preview. Deletion clears the record, including its ID, before removing the database. The [deletion guide](../marketplace/plugins/physical-activity/references/deletion.md) covers unreadable records, remaining files and fresh consent to start again.
 
 ## Proposals and reminders
 
@@ -100,7 +87,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 The pending proposal stays in the conversation with its reason, the exact change and the plan version it concerns. A correction to that reason or a refusal clears it. If agreement is ambiguous, the coach clarifies the specific change before calling the write script.
 
-On confirmation, the script rechecks the version and rejects a conflicting edit. A version check can detect a manual edit, but only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
+On confirmation, the script rechecks the version and rejects a conflicting edit. Only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
 
 ### Check reminders at delivery
 

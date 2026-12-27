@@ -47,16 +47,16 @@ def test_counts_and_content_version(week45, call, record_id):
 
 def test_preserve_other_files_and_csv(record_id, call, record):
     other = record / "other"
-    other.write_text("mine")
+    other.write_text("mine", encoding="utf-8")
     csv = record / "activity.csv"
     contents = "date,type,duration\n2026-12-16,walk,10\n"
-    csv.write_text(contents)
+    csv.write_text(contents, encoding="utf-8")
     source = {"file": str(csv), "source": "watch"}
     preview = call("preview", **source)
     assert call("apply_import", **source, decisions={"2": "new"}, version=preview["version"])["saved"]
     assert call("delete_record", version=call("deletion_preview")["version"], confirmed=True) == {"deleted": True}
-    assert csv.read_text() == contents
-    assert other.read_text() == "mine"
+    assert csv.read_text(encoding="utf-8") == contents
+    assert other.read_text(encoding="utf-8") == "mine"
 
 
 def test_delete_a_damaged_file(raw_call, record):
@@ -222,7 +222,7 @@ def test_waiting_command(operation, retry, record_id, monkeypatch, tmp_path, req
     def wait_for_lock():
         children.append(subprocess.Popen(
             [sys.executable, "-B", "-c", WAITER, str(marker), operation, json.dumps(fields)],
-            cwd=Path(store.__file__).parent, stdout=subprocess.PIPE, text=True,
+            cwd=Path(store.__file__).parent, stdout=subprocess.PIPE, encoding="utf-8",
         ))
         deadline = time.monotonic() + 5
         while not marker.exists():

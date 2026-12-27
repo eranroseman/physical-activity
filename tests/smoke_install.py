@@ -20,7 +20,7 @@ SKILLS = {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
 def _codex(home: Path, cwd: Path, *args):
     result = subprocess.run(
         ["codex", *args], cwd=cwd, env={**os.environ, "CODEX_HOME": str(home)},
-        text=True, capture_output=True,
+        encoding="utf-8", capture_output=True,
     )
     if result.returncode:
         raise RuntimeError(result.stderr or result.stdout)
@@ -54,7 +54,7 @@ def install(source: Path, home: Path) -> Path:
 def _claude(home: Path, *args) -> str:
     result = subprocess.run(
         ["claude", "plugin", *args], cwd=home, env={**os.environ, "CLAUDE_CONFIG_DIR": str(home)},
-        text=True, capture_output=True,
+        encoding="utf-8", capture_output=True,
     )
     if result.returncode:
         raise RuntimeError(result.stderr or result.stdout)
@@ -92,7 +92,7 @@ def discovered(host: str, home: Path, workspace: Path) -> set[str]:
 
 
 def anchors(document: Path) -> set[str]:
-    headings = re.findall(r"^#+ (.+)$", document.read_text(), re.M)
+    headings = re.findall(r"^#+ (.+)$", document.read_text(encoding="utf-8"), re.M)
     return {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 
@@ -101,7 +101,7 @@ def check_skills(plugin: Path) -> None:
     if skills != {Path("skills", name, "SKILL.md") for name in SKILLS}:
         raise RuntimeError(f"Unexpected installed skills: {skills}")
     for document in plugin.rglob("*.md"):
-        text = document.read_text()
+        text = document.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^)]+)\)", text):
             if "://" in link:
                 continue
@@ -126,7 +126,7 @@ def commands(plugin: Path, workspace: Path, record: Path):
         result = subprocess.run(
             [sys.executable, "-S", "-B", script, operation], cwd=cwd,
             env={**os.environ, "PHYSICAL_ACTIVITY_HOME": str(record.resolve())},
-            input=json.dumps(fields), capture_output=True, text=True,
+            input=json.dumps(fields), capture_output=True, encoding="utf-8",
         )
         if result.returncode:
             raise RuntimeError(result.stderr or result.stdout)
@@ -141,7 +141,7 @@ def commands(plugin: Path, workspace: Path, record: Path):
 def demo(plugin: Path, workspace: Path, record: Path) -> tuple[dict, dict]:
     """Replay the agreements in examples/demo.md in a fresh record."""
     call = commands(plugin, workspace, record)
-    onboarding = json.loads((EXAMPLES / "week/onboarding.json").read_text())
+    onboarding = json.loads((EXAMPLES / "week/onboarding.json").read_text(encoding="utf-8"))
     for section, fields in onboarding.items():
         current = call("read", skill="onboard", section=section)
         call("update", skill="onboard", section=section, fields=fields, version=current["version"])
@@ -149,7 +149,7 @@ def demo(plugin: Path, workspace: Path, record: Path) -> tuple[dict, dict]:
     call("update", skill="onboard", section="goals", version=goal["version"],
          fields={"goal": "Walk the river loop with friends in January."}, confirmed=True)
 
-    plan = json.loads((EXAMPLES / "week/plan.json").read_text())
+    plan = json.loads((EXAMPLES / "week/plan.json").read_text(encoding="utf-8"))
     week = plan["week"]
     versions = {week: call("week", skill="plan", week=week)["version"]}
     monday, wednesday, friday = call("plan", skill="plan", versions=versions, **plan)["ids"]

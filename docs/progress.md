@@ -1,6 +1,6 @@
 # How progress is counted
 
-These labels and rules produce the numbers in a weekly check-in or progress report. For the reasoning, see the [coaching approach](coaching.md#plan-changes-and-progress). For how links and decisions are saved, see the [record format](../marketplace/plugins/physical-activity/references/record-format.md#attempts-and-substitutions).
+These labels and rules produce the numbers in a weekly check-in or progress report. For the reasoning, see the [coaching approach](coaching.md#plan-changes-and-progress). For how links and decisions are saved, see the [outcomes and decisions](../marketplace/plugins/physical-activity/references/commands.md#outcomes-and-decisions) section of the command reference.
 
 ## Outcomes of a planned activity
 

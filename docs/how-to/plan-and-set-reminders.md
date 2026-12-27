@@ -28,16 +28,16 @@ reminders off at any time.
 
 A saved preference alone schedules nothing. To receive notifications:
 
-1. Open Scheduled in the Codex or Claude desktop app and choose the **original
-   local project**. A fresh Git worktree omits the record. In Claude, use the
-   Code tab, create a [local task](https://code.claude.com/docs/en/desktop-scheduled-tasks)
-   and leave Worktree off.
+1. Open Scheduled in the Codex or Claude desktop app and choose any local
+   folder with the plugin enabled. In Claude, use the Code tab and create
+   a [local task](https://code.claude.com/docs/en/desktop-scheduled-tasks).
+   Cloud tasks can't reach the record.
 2. Add one check per distinct time, using the
    [reminder prompt](../../marketplace/plugins/physical-activity/references/reminders.md#schedule-the-check).
 3. Verify the checks in the scheduler. In Claude, select **Run now** once and
    allow the script, so later runs don't stall on a permission prompt.
-4. Leave the computer awake and the app running, with the project accessible
-   and writable.
+4. Leave the computer awake and the app running, with [write access to the
+   record](../../README.md#allow-access-once).
 
 Update or remove the checks when your plans or preferences change.
 

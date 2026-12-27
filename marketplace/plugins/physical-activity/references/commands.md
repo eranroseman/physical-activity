@@ -1,8 +1,9 @@
 # Coaching record commands
 
 Run `python3 -B "<installed-plugin>/scripts/cli.py" <operation>` from any
-folder. Resolve the script relative to the installed skill directory via
-`../../scripts/cli.py`. On Windows use `py -3 -B` if `python3` is missing.
+folder. Resolve the absolute script path from the installed skill directory via
+`../../scripts/cli.py` and use the resolved path in double quotes.
+On Windows use `py -3 -B` if `python3` is missing.
 Pass one UTF-8 JSON object on stdin and read one JSON object from stdout.
 In Windows PowerShell write non-ASCII characters as `\uXXXX` in JSON,
 for example `"Caf\u00e9"`. IDs and versions below are abbreviated. Use the
@@ -308,7 +309,7 @@ A nonzero exit returns an `error`. Never suggest editing the database directly.
 | `invalid_csv` | Check the file path, read access, UTF-8 encoding and header before previewing again. |
 | `not_found` | Find the current ID with `read` or `week`. |
 | `unconfirmed` | Check the required explanation or agreement before confirming the specific operation. |
-| `unavailable` | Check access to the private folder. For one-time setup in Codex, have the person create `~/.physical-activity` first, then add its absolute path to `sandbox_workspace_write.writable_roots`. In Claude Code, have them allow the installed script. |
+| `unavailable` | Check access to the record folder (`PHYSICAL_ACTIVITY_HOME` when set, otherwise `~/.physical-activity`). In Codex, have the person create that folder first, then add its absolute path to `sandbox_workspace_write.writable_roots`. In Claude Code, have them allow the installed script. |
 | `damaged_record` | Explain that the contents can't be read or counted. A backup may restore them. Then offer [deletion](deletion.md). |
 | `busy` | Retry once. If still busy, ask them to try later. |
 | `unsupported_record` | Ask them to update the plugin. Never offer deletion. |
