@@ -112,7 +112,7 @@ def test_week_version_covers_every_fact_in_it(call, record_id):
     assert changed() == set(weeks)
     insert(record_id, "UPDATE planned SET skipped = 1 WHERE id = ?", walk)
     assert changed() == {"2026-W51"}
-    call("revise", id=moved, changes={"minutes": 20}, versions=version(call, "2026-W52"), confirmed=True)
+    call("revise", id=moved, changes={"minutes": 20}, versions=version(call, "2026-W51", "2026-W52"), confirmed=True)
     assert changed() == {"2026-W51", "2026-W52"}
 
 
@@ -145,7 +145,7 @@ def test_read_planned(call, record_id):
     walk, = add(call, "2026-W51", WALK | {"date": "2026-12-16", "fallback": fallback})["ids"]
     swim, = add(call, "2026-W51", WALK | {"type": "swim"})["ids"]
     move(call, walk, "2027-01-05", "2026-W51", "2027-W01")
-    move(call, walk, None, "2027-W01")
+    move(call, walk, None, "2026-W51", "2027-W01")
     done = call("log", date="2026-12-14", type="walk", minutes=20)["id"]
     insert(record_id, "INSERT INTO links VALUES (?, ?, 'attempt', NULL)", walk, done)
     first, second = call("read", section="planned")["entries"]
@@ -191,13 +191,18 @@ def test_confirm_current_version(call, record_id):
 
 def test_iso_year_move(call, record_id):
     walk, = add(call, "2026-W53", WALK | {"date": "2027-01-03"})["ids"]
+    origin_before_move = version(call, "2026-W53")
     first = move(call, walk, "2027-01-04", "2026-W53", "2027-W01")
     assert ids(call("week", week="2026-W53")["outgoing"]) == [walk]
     incoming = call("week", week="2027-W01")
     assert ids(incoming["active"]) == [walk]
     assert incoming["version"] == first["versions"]["2027-W01"]
-    second = call("revise", id=walk, changes={"date": "2027-01-11", "schedule": "morning"},
-                  versions=version(call, "2027-W01", "2027-W02"), confirmed=True)
+    request = dict(id=walk, changes={"date": "2027-01-11", "schedule": "morning"}, confirmed=True)
+    destinations = version(call, "2027-W01", "2027-W02")
+    assert call("revise", **request, versions=destinations) == {"error": "invalid_input"}
+    assert call("revise", **request, versions=origin_before_move | destinations) == {"error": "conflict"}
+    before = first["versions"] | destinations
+    second = call("revise", **request, versions=before)
     source = call("week", week="2026-W53")
     assert source["original"][0]["date"] == "2027-01-03"
     assert [c["date"] for c in source["changes"]] == ["2027-01-04", "2027-01-11"]
@@ -206,13 +211,14 @@ def test_iso_year_move(call, record_id):
     assert source["outgoing"] == final["active"]
     assert source["changes"] == final["changes"]
     assert final["active"] == [WALK | {"id": walk, "date": "2027-01-11", "schedule": "morning"}]
-    assert second["versions"] == version(call, "2027-W01", "2027-W02")
+    assert second["versions"] == version(call, *before)
+    assert all(second["versions"][week] != old for week, old in before.items())
 
 
 def test_open_day_after_move_stays_in_destination(call, record_id):
     walk, = add(call, "2026-W51")["ids"]
     move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
-    move(call, walk, None, "2026-W52")
+    move(call, walk, None, "2026-W51", "2026-W52")
     assert call("week", week="2026-W51")["active"] == []
     active, = call("week", week="2026-W52")["active"]
     assert (active["id"], active["date"]) == (walk, None)
@@ -226,7 +232,8 @@ def test_confirm_plan_checks_incoming_moves(call, record_id, change):
     request = {"week": "2026-W52", "activities": [WALK], "confirmed": True}
     versions = version(call, "2026-W52")
     if change == "edited":
-        call("revise", id=walk, changes={"schedule": "evening"}, versions=versions, confirmed=True)
+        call("revise", id=walk, changes={"schedule": "evening"},
+             versions=version(call, "2026-W51") | versions, confirmed=True)
     elif change == "incoming":
         move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
     else:

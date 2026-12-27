@@ -46,10 +46,11 @@ def revise(db: Connection, *, id: str, changes: dict, versions: dict[str, str], 
     validate("change", changes, "planned")
     if not isinstance(id, str):
         raise ValueError
-    if not db.execute("SELECT 1 FROM planned WHERE id = ?", (id,)).fetchone():
+    planned = db.execute("SELECT week FROM planned WHERE id = ?", (id,)).fetchone()
+    if planned is None:
         return {"error": "not_found"}
     history = PlanningHistory(db)
-    weeks = {history.destination(id)}
+    weeks = {planned[0], history.destination(id)}
     if changes.get("date"):
         weeks.add(week_of(changes["date"]))
     history.check(versions, weeks)
