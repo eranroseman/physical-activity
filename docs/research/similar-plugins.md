@@ -16,7 +16,7 @@ Our coach treats its explanations the same way. When the person [corrects the re
 
 **Let a quick log stay quick.** [Habit Tracker](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/skills/habit-tracker/SKILL.md#L93-L99) ([MIT](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/LICENSE)) offers people a choice about filling gaps and [reloads confirmed answers after interruption](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/skills/habit-tracker/SKILL.md#L315-L320). [Life Coach for Claude Code](https://github.com/zwbao/claude-code-life-coach/blob/25f5a95b12f7d9587e358c0795c5ef0a2c7f1b07/hooks/coach.ts#L215-L247) ([MIT code](https://github.com/zwbao/claude-code-life-coach/blob/25f5a95b12f7d9587e358c0795c5ef0a2c7f1b07/LICENSE)) selects one reminder and respects quiet periods.
 
-Our `log` saves the reported activity first and [offers a missed review afterward](../coaching.md#log-first-then-offer-a-review). `check-in` resumes from confirmed answers, combines reminders due at the same time and respects a postponement.
+Our `log` saves the reported activity first and [offers a missed check-in afterward](../coaching.md#log-first-then-offer-a-review). `check-in` resumes from confirmed answers, combines reminders due at the same time and respects a postponement.
 
 ## Record keeping and imports
 

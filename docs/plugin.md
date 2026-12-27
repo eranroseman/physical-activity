@@ -30,7 +30,7 @@ The [comparison of coaching plugins](research/similar-plugins.md) and [review of
 
 | Skills | Behavior |
 | --- | --- |
-| `coach`, `log` | Log the reported activity before offering a missed review. If the person only wants to log, end after confirming the save. |
+| `coach`, `log` | Log the reported activity before offering a missed check-in. If the person only wants to log, end after confirming the save. |
 | `onboard` | Separate first-use privacy and workspace setup from the coaching interview. Create only missing files and resume from answered topics. |
 | `check-in` | Combine coincident reminders, remember a postponement and resume from confirmed answers. |
 | `plan` | Show the observation behind one proposed change. Withdraw it if the person corrects the observation or declines. |
@@ -104,10 +104,10 @@ On confirmation the script rechecks the version and rejects a conflicting edit. 
 
 ### Check reminders at delivery
 
-A plan or preference can change after a reminder is scheduled. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. The same check applies when the coach offers a missed review in conversation.
+A plan or preference can change after a reminder is scheduled. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. The same check applies when the coach offers a missed check-in in conversation.
 
 - **Activity reminder.** The script looks up the planned activity by identifier. It suppresses the old reminder if the activity is complete, its scheduled time has changed or the person has opted out.
-- **Weekly review.** The script checks separately whether a review is due, already held or postponed.
+- **Weekly check-in.** The script checks separately whether a check-in is due, already held or postponed.
 
 The coach combines only the invitations still due into one message.
 

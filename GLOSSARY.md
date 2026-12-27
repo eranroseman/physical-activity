@@ -11,27 +11,27 @@ The person's drive to be active. It can change over time and reflect enjoyment, 
 
 **Self-efficacy**:
 The person's confidence that they can carry out a particular activity in their circumstances.
-_Avoid_: Motivation
 
 **Activity goal**:
 Something the person wants to do or be able to do, such as joining friends for a day hike.
-_Avoid_: Target, weekly plan
+_Avoid_: Target
 
 **Barrier**:
 A circumstance that makes an activity harder to carry out, such as an unpredictable shift schedule.
 
 **Weekly plan**:
 The activities the person chooses for a particular week in pursuit of an activity goal.
-_Avoid_: Activity goal, workout prescription
+_Avoid_: Workout prescription
 
 **Planning history**:
-The weeks covered by the original weekly files, the latest agreed dates of planned activities and the dates of completed activities after corrections. A walk moved from week 52 to week 50 and back counts only toward week 52.
+The weeks covered by the original weekly plans, the latest agreed dates of planned activities and the dates of completed activities after corrections. A walk moved from week 52 to week 50 and back counts only toward week 52.
 
 **Planned activity**:
 An activity the person intends to do as part of a weekly plan, such as a walk after lunch on Wednesday.
+_Avoid_: Commitment
 
 **Pending proposal**:
-A specific change to a weekly plan or activity goal that the person is considering, together with the reason for suggesting it. The existing commitment still stands.
+A specific change to a weekly plan or activity goal that the person is considering, together with the reason for suggesting it. The existing plan or goal stands until the person agrees.
 
 **FITT**:
 The frequency, intensity, time and type of an activity. Time means duration, while the schedule describes when it happens.
@@ -51,24 +51,26 @@ _Avoid_: Record (as a verb)
 **Import match**:
 A possible link between an imported row and a completed activity already in the coaching record. Confirming the match means both describe the same activity.
 
+**Outcome**:
+What became of a planned activity: fulfilled, partial, skipped or unknown.
+
 **Partial completion**:
-An outcome in which the person did some of a planned activity without fulfilling the whole commitment. The activity they did counts toward total physical activity.
+An outcome in which the person did some of a planned activity without fulfilling it. The activity they did counts toward total physical activity.
 
 **Rescheduled activity**:
-A planned activity the person agreed to move to a different time. A move into another week transfers the commitment to that week.
+A planned activity the person agreed to move to a different time. After a move into another week, it counts only toward that week.
 
 **Substitution**:
 A different activity that the person agrees fulfills a planned activity, such as counting a dance session in place of a walk.
 
 **Plan adherence**:
 How much of the weekly plan the person fulfilled, including substitutions they accepted.
-_Avoid_: Total physical activity
 
 **Activity follow-up**:
 A question about what happened to a planned activity. Reporting a walk without its duration can settle that question, while correcting an accepted substitution can reopen it.
 
 **Total physical activity**:
-All physical activity the person did, including movement at work, household chores, active travel and leisure, whether planned or unplanned. The coach can summarize only the activities in the coaching record.
+All physical activity the person did, including movement at work, household chores, active travel and leisure, whether planned or unplanned.
 
 **Consistency**:
 How regularly the person is active over time, including how they return after interruptions.
@@ -93,20 +95,23 @@ _Avoid_: Reflection
 A conversation in which the person and coach review what happened, explore what helped or got in the way, and decide what to keep or change for the coming week.
 _Avoid_: Progress report
 
+**Weekly review**:
+The person's answers saved from a weekly check-in, such as what helped and what got in the way.
+
 **Coaching record**:
 The person's account of their motivation, activity goals, preferences, constraints, barriers, weekly plans, completed activities and self-reflections over time.
 _Avoid_: Chat history
 
 **First-save consent**:
-The person's agreement to start a coaching record with an understanding of local storage, Git exclusion and what the AI provider receives. After deletion, starting a new record requires fresh, explicit agreement.
+The person's agreement to start a coaching record, knowing where it is kept and what the AI provider receives. Starting again after deletion requires fresh, explicit agreement.
 
 **Deletion preview**:
-The list of coaching record files the person is asked to confirm for deletion. Confirmation covers those files as they were at the time of the preview.
+What would be deleted from the coaching record, shown to the person for confirmation. Confirmation covers the record as it was at the time of the preview.
 
 **Interrupted deletion**:
-A confirmed deletion that stopped with some of the coaching record still present. Saving stays paused until the person explicitly agrees to resume coaching with what remains or completes deletion and starts a new record.
+A confirmed deletion that stopped with some of the coaching record still present.
 
 ### Coaching evaluations
 
 **Turn evidence**:
-The observed replies, actions and changes to a fictional coaching record during one turn of an evaluation. Evidence of a save can leave its timing relative to a privacy explanation uncertain.
+The observed replies, actions and changes to a fictional coaching record during one turn of an evaluation.

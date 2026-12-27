@@ -84,11 +84,10 @@ Suppose the person missed Sunday's check-in and returns on Monday.
 >
 > **Coach** — Saved your 20-minute walk for Monday morning.
 
-That completes the request. At the next suitable interaction, the coach can offer the missed review once, respecting any postponement. If a daily reminder for another activity is still due, the coach combines the two into one invitation. Postponing the conversation changes only the reminder time.
+That completes the request. At the next suitable interaction, the coach can offer the missed check-in once, respecting any postponement. If a daily reminder for another activity is still due, the coach combines the two into one invitation. Postponing the conversation changes only the reminder time.
 
 ## Design decisions
 
-- [Keep the coaching method portable](adr/0001-portable-coaching-method.md)
 - [Keep the coaching record in local Markdown](adr/0002-local-coaching-record.md)
 - [Keep planned and completed activities distinct](adr/0003-planned-and-completed-activities.md)
 - [Use shared scripts for record operations](adr/0004-shared-record-operations.md)
