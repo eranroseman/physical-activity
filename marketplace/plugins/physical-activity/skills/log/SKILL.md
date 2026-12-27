@@ -5,68 +5,71 @@ description: Log a completed physical activity, save any self-reflection the per
 
 # Log a completed activity
 
-Use [the record commands](../../references/commands.md). Resolve
-`../../scripts/cli.py` from this skill's directory. Keep the working
-directory at the person's workspace root.
+Use [the record commands](../../references/commands.md).
 
-1. Run `status`. If `initialized` is false, explain **before the first save**
-   that the editable Markdown record lives under `coaching/` in this workspace,
-   that setup excludes it from Git, and that the configured AI provider
-   processes information shared in chat, including any record details used.
-2. If the record is revoked, follow the restart steps and get fresh
-   agreement first. Pass the `record_id` from `status` to `setup`. Require
-   `protected: true` and carry the returned ID through every write. On error,
-   explain what prevented the save. Never refresh a stale ID to replay it.
-3. Use `log` once, right away, for each newly reported activity. For a
-   correction to an existing entry, use `correct` as described below.
-   Resolve relative dates locally. Ask only for missing essentials like
-   an unclear date or activity. Keep unreported minutes `null`. Two distinct
-   walks on the same day get separate entries. See below for plan links.
-4. Give a short receipt as soon as the save succeeds. Name the activity,
-   local date and reported duration. Report any unsuccessful save separately.
-   If a receipt is lost, check with `read` before retrying. If a later summary
-   fails, keep the receipt and retry only `summary`.
-5. For “just log”, stop after the receipt. Skip onboarding and reminders.
-   Follow [the coaching approach](../../references/coaching.md) if invited
-   to continue. Ask before giving advice.
+1. **Prepare the record.** Follow
+   [First save](../../references/commands.md#first-save). For a new record,
+   tell the person where their information goes before saving anything. Done
+   when `setup` returns `protected: true`. If it fails, explain what
+   prevented the save.
+2. **Save each activity once, right away.** Use `log` for each newly reported
+   activity. When a plan may apply,
+   [link the attempt](#link-an-attempt-without-delaying-the-save) in that same
+   call. To change an existing entry, [correct it](#correct-an-entry). Two
+   distinct walks on the same day get separate entries. Resolve relative dates
+   locally. Ask only for missing essentials like an unclear date or activity.
+   Keep unreported minutes `null`.
+3. **Give a short receipt.** Name the activity, local date and reported
+   duration. Done when each report has a receipt or an explanation of why it
+   wasn't saved.
+4. **Stop there for “just log”.** Skip onboarding and reminders. If invited to
+   continue, follow [the coaching approach](../../references/coaching.md). Ask
+   before giving advice.
+
+If a receipt is lost, check with `read` before retrying. If a later summary
+fails, keep the receipt and retry only `summary`.
 
 ## Link an attempt without delaying the save
 
 When a plan may apply, use `week` to identify the active commitment and
-`outcomes` to check existing links. Include `planned_id` for a clear attempt,
-even if the person stopped early. Use the matching type and the default
-`attempt` basis for an ordinary attempt. When they report using the agreed
-fallback because its condition applied, use the fallback's type and its
-exact condition as `basis`. Log the actual minutes in both cases.
+`outcomes` to check existing links.
 
-If uncertain, log it separately. A `needs_decision` receipt means the report
-was logged separately. Clarify the existing skip or substitution before
-changing it. After clarifying an attempt, use `decide` with `link`, both
-IDs and one `versions` map combining the active week's full map with the
-completed file's version from `read`. If a shared version differs, discard
-the proposal and reread both sources before asking again.
-If `outcomes.incompatible` flags a previous attempt, log the
-new activity separately and clarify the old link first. A different
-activity needs a [substitution decision](../plan/SKILL.md).
-Leave unreported outcomes unknown. Never count a different activity for
-a commitment just because it occurred that week.
+- **Clear attempt.** Include `planned_id`, even if the person stopped early.
+  Use the matching type and the default `attempt` basis.
+- **Agreed fallback.** When they report using it because its condition
+  applied, use the fallback's type and its exact condition as `basis`.
+- **Uncertain.** Log it separately, then clarify. Use `decide` with `link`,
+  both IDs and [the versions](../../references/commands.md#versions-and-conflicts)
+  you read.
+- **`needs_decision` receipt.** The report was logged separately. Clarify the
+  existing skip or substitution before changing it.
+- **Previous attempt in `outcomes.incompatible`.** Log the new activity
+  separately and clarify the old link first.
+- **Different activity.** Call the Skill tool with "physical-activity:plan"
+  for a substitution decision. Count it for a commitment only when the person
+  agrees, even if it happened that week.
 
-## Corrections and self-reflections
+Log the actual minutes in every case. Leave unreported outcomes unknown.
 
-Use `read` on the relevant weekly file to identify the existing activity,
-including an imported one. Clarify which outing if needed. For a correction
-call `correct` with that ID, file version and only the corrected fields.
-Confirm the corrected details after success. On conflict, reread and check
-with the person before retrying.
+## Correct an entry
 
-If `correct` or `outcomes` reports an `incompatible` pair, ask whether to
-remove the link or [reconfirm a substitution](../plan/SKILL.md). With
-explicit agreement to remove it, use `decide` with `unlink`, both IDs,
-`confirmed: true` and the full `versions` map as above. Keep the existing
-activity. Treat a substitution as a separate decision. An unreported
-duration alone leaves an attempt linked and settles its daily follow-up.
+1. **Find it.** Use `read` on the relevant weekly file, including for an
+   imported activity. Clarify which outing if needed.
+2. **Correct it.** Call `correct` with that ID, file version and only the
+   corrected fields. On conflict, reread and check with the person before
+   retrying. Done when you have confirmed the corrected details.
+3. **Settle an `incompatible` pair** reported by `correct` or `outcomes`. Ask
+   whether to remove the link or reconfirm a substitution. To remove it, use
+   `decide` with `unlink`, both IDs, `confirmed: true` and the versions. Keep
+   the existing activity. To reconfirm, call the Skill tool with
+   "physical-activity:plan".
 
-For a self-reflection about an activity, call `reflect` once with the person's
-own words, local date and saved `activity_id`. For a weekly self-reflection,
-omit the activity ID. Keep the coach's reflections in the conversation.
-Acknowledge the returned text so they can correct it. If this fails, the logged activity still stands.
+An unreported duration alone leaves an attempt linked and settles its daily
+follow-up.
+
+## Save a self-reflection
+
+Call `reflect` once with the person's own words, local date and saved
+`activity_id`. For a weekly self-reflection, omit the activity ID. Keep the
+coach's reflections in the conversation. Acknowledge the returned text so
+they can correct it. If this fails, the logged activity still stands.

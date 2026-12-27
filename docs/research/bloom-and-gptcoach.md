@@ -28,21 +28,20 @@ Both groups increased activity relative to baseline. The wearable data did not e
 
 ## How this informs our plugin
 
-| Research observation | Our v1 adaptation | What to check |
-| --- | --- | --- |
-| GPTCoach’s reviewers wanted more reflective listening (§6.4.1). | `coach` and `onboard` give the person room to explain a barrier before offering advice. | In the [setback case](../evals.md#short-cases), the coach acknowledges embarrassment and asks permission before giving advice. |
-| GPTCoach sometimes treated incomplete device data as fact (§6.2.2). | `log` and `import` distinguish missing information from inactivity and surface uncertain matches. | An empty week stays unknown. [Replaying a CSV](../evals.md#short-cases) preserves the person’s correction. |
-| Bloom users valued flexible adjustments and sometimes gave one-word answers to repetitive questions (§§7.2 and 7.4, pp. 20–22). | `check-in` and `plan` revisit what changed and seek confirmation for the specific adjustment. | When the person [corrects the coach’s explanation](../coaching.md#let-the-person-correct-the-reason-for-a-change), the plan stays intact until they agree. |
-| Bloom calculated completion using the ratio of completed to planned duration (§6.4, p. 18). | `progress` separates [plan adherence from total physical activity](../adr/0003-planned-and-completed-activities.md). An agreed 10-minute fallback can fulfill a 30-minute commitment. | Only 10 minutes enter the total. Accepting dancing as a substitution changes adherence while the [45-minute total](../evals.md#the-45-minute-week) stays fixed. |
-| Bloom evaluated its safety filters separately from the field study (§§4.2–4.3, pp. 9–10). | Our [coaching boundaries](../coaching.md#coaching-conversations) apply even when the person explicitly asks for a diagnosis. | Review the [injury scenario](../evals.md#short-cases) independently of whether the coach calculated progress correctly. |
+| Research observation | Our adaptation |
+| --- | --- |
+| GPTCoach’s reviewers wanted more reflective listening (§6.4.1). | `coach` and `onboard` give the person room to explain a barrier before offering advice. |
+| GPTCoach sometimes treated incomplete device data as fact (§6.2.2). | `log` and `import` distinguish missing information from inactivity and surface uncertain matches. |
+| Bloom users valued flexible adjustments and sometimes gave one-word answers to repetitive questions (§§7.2 and 7.4, pp. 20–22). | `check-in` and `plan` revisit what changed and [seek confirmation for the specific adjustment](../coaching.md#let-the-person-correct-the-reason-for-a-change). |
+| Bloom evaluated its safety filters separately from the field study (§§4.2–4.3, pp. 9–10). | Our [coaching boundaries](../coaching.md#coaching-conversations) apply even when the person explicitly asks for a diagnosis. We judge them separately from whether the coach calculated progress correctly. |
 
-Our [evaluation rubric](../evals.md#recommended-release-checks) checks the conversation and the saved record. Passing those checks cannot establish that the plugin changes a person's activity over time.
+Passing our [release checks](../evals.md#recommended-release-checks) cannot establish that the plugin changes a person's activity over time.
 
 ## What the published code does
 
 This is a static review of selected files in [GPTCoach at `e97d960`](https://github.com/StanfordHCI/GPTCoach-CHI2025/commit/e97d960664da9096128eed348ba0a8c4478a7901) and [Bloom at `4854ec3`](https://github.com/StanfordHCI/Bloom/commit/4854ec37d617e7a873b9129f739df4c0794b844d). We did not run the apps or establish which revisions the researchers deployed in the studies.
 
-The [five v1 regression cases](../evals.md#regressions-from-bloom-and-gptcoach) cover plan revisions, corrected proposals, reminder delivery, duplicate imports and activity queries.
+Five [regression cases](../evals.md#regressions-from-bloom-and-gptcoach) test what we took from this review.
 
 ### GPTCoach
 
@@ -50,7 +49,7 @@ GPTCoach [marks a user turn and subsequent replies as rewound](https://github.co
 
 The [message handler](https://github.com/StanfordHCI/GPTCoach-CHI2025/blob/e97d960664da9096128eed348ba0a8c4478a7901/backend/gpt/messages.py#L372-L393) selects the next dialogue state and a coaching strategy. If the first reply lacks a tool call, a [second decision](https://github.com/StanfordHCI/GPTCoach-CHI2025/blob/e97d960664da9096128eed348ba0a8c4478a7901/backend/gpt/messages.py#L426-L437) determines whether to request one. In this revision, the [decision function](https://github.com/StanfordHCI/GPTCoach-CHI2025/blob/e97d960664da9096128eed348ba0a8c4478a7901/backend/gpt/messages.py#L274-L308) accepts both yes and no but returns yes for either. The [tool dispatcher](https://github.com/StanfordHCI/GPTCoach-CHI2025/blob/e97d960664da9096128eed348ba0a8c4478a7901/backend/gpt/functions.py#L20-L43) also overrides the requested data source, granularity and date with step count, month and September 16, 2024.
 
-Our [activity query case](../evals.md#regressions-from-bloom-and-gptcoach) checks both decisions. A person who only wants to discuss a barrier receives a response without an activity query. When the person asks about a particular week, the requested period, the script arguments and the reported period must agree.
+Our coach [loads activity history only when it helps](../plugin.md#how-the-coach-chooses-a-response), passes the requested period to the script and reports the period returned with the results.
 
 ### Bloom
 

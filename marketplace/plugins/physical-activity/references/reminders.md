@@ -6,7 +6,7 @@ reminders start disabled. A saved preference alone schedules nothing.
 
 ## Change a preference
 
-Follow the first-save steps in the command reference. Use `read` on
+Follow [First save](commands.md#first-save). Use `read` on
 `preferences.md`, then `update` with that version and only the requested
 [fields](record-format.md). Use `check_in_day` (Monday 1 through Sunday 7)
 and `check_in_time` for the weekly check. Set `daily_reminders` to true only
@@ -24,7 +24,7 @@ When requested, use the desktop app of the host running this conversation.
 - **Codex.** Use [Scheduled](https://learn.chatgpt.com/docs/automations?surface=app).
 - **Claude Code.** Use a [local scheduled task](https://code.claude.com/docs/en/desktop-scheduled-tasks).
   Leave its **Worktree** option off. A cloud task or `/loop` can't replace it.
-  Cloud tasks can't reach the local record and `/loop` ends with its session.
+  Cloud tasks can't reach the local record, and `/loop` ends with its session.
 
 Choose the **original local project** with this plugin enabled and the
 Git-ignored `coaching/` directory. A fresh worktree omits the record. Keep
@@ -34,20 +34,19 @@ invitations.
 
 Schedule one check per distinct local date and time. Include the weekly
 check and, if enabled, the activity reminder times. Reuse the weekly
-check for an activity at the same time. Include the active `record_id`
-captured at scheduling. Replace the example ID in this task prompt. In
-Claude Code, write `/physical-activity:check-in` for the skill name.
+check for an activity at the same time. Replace the example ID in this task
+prompt with the active `record_id` captured at scheduling. In Claude Code,
+write `/physical-activity:check-in` for the skill name.
 
 > Use $physical-activity:check-in in this local project with
 > `record_id` `0123456789abcdef0123456789abcdef` throughout. Check status and
 > stop silently if the ID differs or the record is inactive or unprotected.
-> Follow the reminders
-> reference to run `reserve` with the actual local time immediately before
-> delivery. If it returns no invitations, stay quiet. Give one invitation
-> covering the reserved items. Acknowledge only delivered IDs using the
-> version from `reserve` and the same scheduled `record_id`.
+> Follow the reminders reference to run `reserve` with the actual local time
+> immediately before delivery. If it returns no invitations, stay quiet. Give
+> one invitation covering the reserved items. Acknowledge only delivered IDs
+> using the version from `reserve` and the same scheduled `record_id`.
 
-For a queued activity check include its original `planned_id` and
+For a queued activity check, include its original `planned_id` and
 `scheduled_for` timestamp in the task. When preferences or timing change,
 update the corresponding scheduled checks, including any agreed postponement.
 Remove obsolete activity checks on opt-out and keep the weekly check.
@@ -76,7 +75,25 @@ in `due` and `reserve` when applicable.
    Keep the returned version for a reply. After a failed send, leave the IDs
    unacknowledged. A new check after ten minutes can reserve anything
    still due. If ten minutes pass before sending, reserve again first.
-3. To postpone, use `acknowledge` with that record ID, the selected IDs, the latest
-   version and the agreed future `until` including offset. On conflict,
-   recheck eligibility only in the same record. Never refresh a stale ID. When the
-   person accepts a weekly review, [resume the invited week](../skills/check-in/SKILL.md).
+3. To postpone, use `acknowledge` with that record ID, the selected IDs, the
+   latest version and the agreed future `until` including offset. On conflict,
+   recheck eligibility only in the same record. Never refresh a stale ID. When
+   the person accepts a weekly review, call the Skill tool with
+   "physical-activity:check-in" to resume the invited week.
+
+## Reminder commands
+
+Call these in the order given in
+[Check at delivery or in conversation](#check-at-delivery-or-in-conversation).
+Both `due` and `reserve` check today's activities, postponed reminders and the
+latest weekly check-in, which stays eligible independently of a queued
+activity. A reservation keeps other checks from sending the same invitation for
+ten minutes. Pass the version from `reserve` to the first `acknowledge`, then
+the new version from each `acknowledge` in that exchange.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v0"}` |
+| `reserve` | `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |

@@ -4,15 +4,13 @@ Log a walk, plan a week or talk through a setback. Seven skills share one
 editable coaching record in your workspace. You can start with a
 [quick log](#log-a-walk) or [try a fictional week](examples/demo.md)
 without entering any personal information. The coach helps with activity
-and habits. Diagnosis and treatment are outside its scope.
+and habits, not diagnosis or treatment.
 
 ## Install locally
 
 Use a POSIX system with Python 3.10 or newer, Git, and either Codex or Claude
 Code with plugin support. The scripts use the standard library, including
-`fcntl` for file locking. Native Windows Python lacks `fcntl`. The installation
-check used Linux, Python 3.12, Git 2.43, Codex CLI 0.175.0 and Claude Code
-2.1.310.
+`fcntl` for file locking. Native Windows Python lacks `fcntl`.
 
 Start at the root of a clean checkout of this repository. Both hosts remember
 its path, so keep the checkout in place. Codex also copies untracked files
@@ -38,15 +36,20 @@ claude plugin install physical-activity@activity-local
 claude plugin list
 ```
 
-Look for `physical-activity@activity-local` with an enabled status. To install
-without a checkout, use `eranroseman/physical-activity` in place of
-`"$(pwd -P)"`. Claude Code can ask before it runs the plugin's Python script
-or edits `.gitignore`.
+Look for `physical-activity@activity-local` with an enabled status. Claude Code
+can ask before it runs the plugin's Python script or edits `.gitignore`.
+
+To install in Claude Code without a checkout, use
+`eranroseman/physical-activity` in place of `"$(pwd -P)"`.
+
+To check the package for either host without a model call, see
+[Verify the installation](CONTRIBUTING.md#verify-the-installation). That check
+has been run on Linux with Python 3.12, Git 2.43, Codex CLI 0.175.0 and
+Claude Code 2.1.310.
 
 ## Open a private workspace
 
-Use a separate private directory for coaching. To create one, run the
-following once.
+Create a separate private directory for coaching.
 
 ```sh
 mkdir -m 700 "$HOME/activity-journal" &&
@@ -62,9 +65,6 @@ to find `coach`, `onboard`, `plan`, `log`, `check-in`, `progress` and `import`.
 Use `coach` for an open conversation or choose one of the focused skills.
 **Examples in these docs use the Codex form. In Claude Code, type `/` instead
 of `$`.**
-
-To check the package without a model call, see
-[Verify the installation](CONTRIBUTING.md#verify-the-installation).
 
 ## Log a walk
 

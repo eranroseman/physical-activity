@@ -1,9 +1,9 @@
 # Editing the coaching record
 
-Keep `coaching/.physical-activity-state` intact. The script manages this
-file to stop old requests after deletion, including scheduled reminders.
-It contains only the record ID and state. It stays out of exports. Use
-[the restart steps](commands.md#restart-after-deletion) to resume.
+Keep `coaching/.physical-activity-state` intact. The script uses this file to
+stop old requests after deletion, including scheduled reminders. It contains
+only the record ID and state and stays out of exports. To resume, use
+[the restart steps](lifecycle.md#restart-after-deletion).
 
 ## Completed activities
 
@@ -38,13 +38,13 @@ walk its own identifier even if both walks have the same details.
 | `basis` | `attempt` or the reported fallback condition | No | `attempt` |
 | `provenance` | JSON list of [import sources](#imported-activities), managed by the script | No | |
 
-The script reads named bullets immediately below the entry heading. Keep
-the identifier in brackets. Entry names such as `### Completed` are
-reserved. A damaged identifier stops the read and reports the line.
-Spaces at the end of a heading are harmless. A blank
-line or a new heading ends the field list. Write free notes there in any
-Markdown you like. A field uses one physical line. For a multiline value,
-use a double-quoted JSON string with `\n` for each line break.
+The script reads named bullets immediately below the entry heading. Keep the
+identifier in brackets. Entry names such as `### Completed` are reserved. A
+damaged identifier stops the read and reports the line. Spaces at the end of a
+heading are harmless. A blank line or a new heading ends the field list. Write
+free notes after it in any Markdown you like. A field uses one physical line.
+For a multiline value, use a double-quoted JSON string with `\n` for each line
+break.
 
 If a correction reports a conflict, read the current file and check the
 affected line with the person before retrying with its new version.
@@ -148,12 +148,13 @@ A completed activity can have a `planned_id` line with the planned activity's
 identifier. Its `basis` is `attempt` by default or the reported fallback
 condition, such as `rain`. The script compares the corrected activity with
 the current plan each time it reports outcomes. An ordinary attempt with a
-different reported intensity counts as partial. Capitalization and missing
-intensity have no effect. A fallback uses its own condition, type and duration.
+different reported intensity counts as partial. Capitalization of
+types and intensities has no effect, nor does a missing intensity. A fallback
+uses its own condition, type and duration.
 
-Activity types ignore capitalization. A matching attempt with unknown
-minutes stays linked and needs no daily reminder. A type that matches neither the activity nor its
-fallback appears in `outcomes.incompatible` and leaves the reminder eligible.
+A matching attempt with unknown minutes stays linked and needs no daily
+reminder. A type that matches neither the planned activity nor its fallback
+appears in `outcomes.incompatible` and leaves the reminder eligible.
 Confirm removal with [the unlink command](commands.md#outcomes-and-decisions)
 to clear just `planned_id` and `basis` before linking another attempt.
 

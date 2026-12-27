@@ -91,17 +91,31 @@ def discovered(host: str, home: Path, workspace: Path) -> set[str]:
     return {name for name in SKILLS if f"physical-activity:{name}:" in prompt}
 
 
+def anchors(document: Path) -> set[str]:
+    headings = re.findall(r"^#+ (.+)$", document.read_text(), re.M)
+    return {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
+
+
 def check_skills(plugin: Path) -> None:
     skills = {path.relative_to(plugin) for path in plugin.rglob("SKILL.md")}
     if skills != {Path("skills", name, "SKILL.md") for name in SKILLS}:
         raise RuntimeError(f"Unexpected installed skills: {skills}")
     for document in plugin.rglob("*.md"):
-        for link in re.findall(r"\]\(([^)]+)\)", document.read_text()):
-            path = link.split("#")[0]
-            if path and "://" not in path:
-                target = (document.parent / path).resolve()
-                if not target.is_relative_to(plugin) or not target.is_file():
-                    raise RuntimeError(f"Broken installed link in {document}: {link}")
+        text = document.read_text()
+        for link in re.findall(r"\]\(([^)]+)\)", text):
+            if "://" in link:
+                continue
+            path, _, anchor = link.partition("#")
+            target = (document.parent / path).resolve() if path else document
+            if not target.is_relative_to(plugin) or not target.is_file() or (
+                    anchor and anchor not in anchors(target)):
+                raise RuntimeError(f"Broken installed link in {document}: {link}")
+            if target.name == "SKILL.md" and target != document:
+                raise RuntimeError(f"Call the Skill tool instead of linking to a skill in {document}: {link}")
+        named = re.findall(r'"physical-activity:([^"]*)"', text)
+        called = re.findall(r'[Cc]all\s+(?:the\s+Skill\s+tool|it)\s+with\s+"physical-activity:([^"]*)"', text)
+        if named != called or set(called) - SKILLS:
+            raise RuntimeError(f"Unknown or uncalled skill in {document}: {named}")
 
 
 def commands(plugin: Path, workspace: Path):

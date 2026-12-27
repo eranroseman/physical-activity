@@ -16,12 +16,12 @@ To practice with fictional data first, try the [example week](../../examples/dem
 ## Change your reminder preferences
 
 The weekly check-in defaults to Sunday at 6 PM local time. Daily reminders
-start off. Tell the coach what to change, for example:
+are off by default. Tell the coach what to change, for example:
 
 > $physical-activity:coach Move my weekly check-in to Sunday at 5 PM. Enable
 > daily reminders and use 12:30 PM for plans like "after lunch".
 
-Dated activities with clock times use those times. Ask to turn daily
+Dated activities with clock times use those times. You can turn daily
 reminders off at any time.
 
 ## Schedule notifications
@@ -48,4 +48,4 @@ conversation.
 
 Each delivery reserves its invitation for ten minutes so overlapping checks
 can share one message. If a check is interrupted after sending but before
-acknowledging, the invitation can repeat once that time expires.
+acknowledging, the invitation can repeat after that time expires.

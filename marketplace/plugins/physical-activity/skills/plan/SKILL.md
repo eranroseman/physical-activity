@@ -1,58 +1,62 @@
 ---
 name: plan
-description: Agree on a weekly activity plan, change a commitment or goal, move a planned activity, or decide whether a substitution counts.
+description: Agree on a weekly activity plan or goal. Use when the person wants to plan, move or skip an activity, or count one in place of another.
 ---
 
 # Plan or revise a week
 
-Use [coaching](../../references/coaching.md) and [agreement](../../references/planning.md).
-For a newly reported activity, [log it](../log/SKILL.md) first. Reuse
-the existing entry when discussing an activity already logged.
+Use [coaching](../../references/coaching.md), [agreement](../../references/planning.md)
+and [the record commands](../../references/commands.md). For a newly reported
+activity, call the Skill tool with "physical-activity:log" first. Reuse the
+existing entry when discussing an activity already logged.
 
-1. Follow [the record commands](../../references/commands.md) from the
-   person's workspace. Run `status`. If uninitialized, explain local storage
-   under `coaching/`, Git exclusion and configured provider processing
-   before the first save. If revoked, follow the restart steps and obtain
-   fresh agreement first. Pass the `record_id` from `status` to `setup` and
-   require `protected: true`. Capture the returned ID with the proposal.
-   Use `read` for relevant goals, preferences and constraints. For commitments, use
-   `week` for the local ISO week. Start from `active`, including incoming moves.
-   Before proposing a move to another week, read that week too. If the
-   same path has different versions, discard the proposal and reread both weeks.
-2. Show one proposal grounded in the person's reason. Include FITT, schedule
-   and fallback for the affected activities. Keep the exact proposal and
-   its versions in this conversation. Ask for agreement. Drop the proposal on
-   refusal or correction. Clarify an ambiguous “yes” before writing.
-3. Use the proposal's `record_id` and versions. If the ID becomes stale,
-   drop the proposal and revisit the person's intent. Set `confirmed: true`
-   only on clear agreement to the specific change.
-   - **First plan.** Call `plan` once with one entry per new occurrence and
-     the entire `versions` map from `week`. Count incoming moves in the
-     proposal and keep their existing entries. For flexible days use `date: null`.
-   - **Existing commitment.** Call `revise` with its ID, only the agreed
-     changes and one `versions` map combining the current and destination
-     weeks, including any `"missing"` values. A Sunday move to Monday is
-     one revision. Check both weeks with `week` to see the outgoing move
-     and the same ID active in the new week.
-   - **Activity goal.** Agree separately. Call `update` on `goals` using
-     the version from `read` of `goals.md`. Leave the weekly plan intact.
-4. Confirm only what the successful receipt identifies. On conflict,
-   withdraw the proposal, reread and show the current choice. Get fresh
-   agreement before trying again. If a summary fails, retry only `summary`.
+1. **Prepare the record.** Follow
+   [First save](../../references/commands.md#first-save) and keep the returned
+   ID with the proposal. Done when `setup` returns `protected: true`.
+2. **Read what is agreed.** Use `read` for relevant goals, preferences and
+   constraints. For commitments, use `week` for the local ISO week and start
+   from `active`, including incoming moves. For a move to another week, read
+   that week too.
+3. **Show one proposal** grounded in the person's reason. Include FITT,
+   schedule and fallback for the affected activities. Keep the exact proposal
+   and [its versions](../../references/commands.md#versions-and-conflicts) in
+   this conversation.
+4. **Ask one question that “yes” fully answers,** naming the exact change, for
+   example “Shall I move Wednesday's walk to 12:00?” Clarify an ambiguous
+   “yes” before writing. Drop the proposal on refusal or correction. Done when
+   the person has clearly agreed to the specific change.
+5. **Save it** with the proposal's `record_id` and versions and
+   `confirmed: true`.
+   - **First plan.** Call `plan` once with one entry per new occurrence. Count
+     incoming moves in the proposal and keep their existing entries. For
+     flexible days use `date: null`.
+   - **Existing commitment.** Call `revise` with its ID and only the agreed
+     changes. A Sunday move to Monday is one revision. Check both weeks with
+     `week` to see the outgoing move and the same ID active in the new week.
+   - **Activity goal.** Agree separately. Call `update` on `goals` using the
+     version from `read` of `goals.md`. Leave the weekly plan intact.
+6. **Confirm only what the successful receipt identifies.** If a summary
+   fails, retry only `summary`.
 
 ## Substitutions and skips
 
 Check `outcomes` for existing links and declined pairs before suggesting a
-substitution. [Clarify incompatible attempts](../log/SKILL.md) first.
-Respect a refusal until the person explicitly reopens it.
-Pass the active week's full `versions` map to every `decide` call. For a
-pairing or unlink, use `read` to identify the completed activity and add
-its file version to the same map. If a shared version differs, discard
-the proposal and reread both sources. With both IDs, use `decline` for
-“keep it separate” or `substitute` and `confirmed: true` for explicit acceptance.
-Report the decision after success. Never log the activity again. Use `skip`
-only when the person explicitly reports skipping that commitment.
-With explicit agreement, undo a skip with `unskip` or remove a substitution
-with `unlink` and both IDs. Include `confirmed: true` in either case.
-If approved details changed or are missing, ask whether the current
-activity still counts. Fresh agreement allows `substitute` for that same pair.
+substitution. Respect a refusal until the person explicitly reopens it. For
+an incompatible attempt, call the Skill tool with "physical-activity:log" to
+clarify it first.
+
+Use `read` to identify the completed activity. Send every `decide` call with
+[the versions](../../references/commands.md#versions-and-conflicts) you read.
+
+| The person says | `decide` with |
+| --- | --- |
+| “Keep it separate” | `decline` and both IDs |
+| Count this activity for that commitment | `substitute`, both IDs and `confirmed: true` |
+| Remove that substitution | `unlink`, both IDs and `confirmed: true` |
+| They skipped that commitment | `skip` |
+| Undo that skip | `unskip` and `confirmed: true` |
+
+Use `skip` only when the person explicitly reports skipping. If approved
+details changed or are missing, ask whether the current activity still counts.
+Fresh agreement allows `substitute` for that same pair. Report the decision
+after success and keep the single logged activity.

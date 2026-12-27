@@ -1,10 +1,10 @@
 # Where your data goes
 
-Your coaching record stays on your computer, but coaching conversations
+Your coaching record stays on your computer. Your coaching conversations
 don't. Codex or Claude Code sends your messages, and any record details used
 in the conversation, to the AI provider you configured. The app can also keep
-its own conversation history or memory outside your workspace. The plugin itself adds no
-telemetry, chat archive, external storage or fitness-service connection.
+its own conversation history or memory outside your workspace. The plugin adds
+no telemetry, chat archive, external storage or fitness-service connection.
 
 ## What Git exclusion protects
 
@@ -12,11 +12,11 @@ The record is plain Markdown so that you can
 [review and correct what the coach remembers](adr/0002-local-coaching-record.md).
 Plain files are also easy to commit by accident. Before the first save,
 setup adds `/coaching/` to the workspace's `.gitignore` and checks that the
-exclusion works. The coach refuses to save if the record is already tracked
-or if there is a symlink under `coaching/`, since either could put personal
+exclusion works. The coach refuses to save if Git already tracks the record
+or if `coaching/` contains a symlink, since either could put personal
 data somewhere you didn't expect.
 
-Exclusion only affects Git. The files remain readable on your computer, and
+Exclusion affects only Git. The files remain readable on your computer, and
 backups or folder syncing can still copy them.
 
 ## What deletion leaves behind

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Progress"
+  short_description: "See totals, trends and comparisons"
