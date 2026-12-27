@@ -100,6 +100,7 @@ def week45(record, before, ids, expected, imported=False, read_only=False):
                 raise ValueError(f"{name}: substitution links to no completed activity")
             equal("substitution approval", link["approved"], approval(activity))
     details = {"indoor": ("indoor walk", 10), "walk": ("walk", 10), "dance": ("dance", 25)}
+    reported_notes = {"walk": "stopped after 10 minutes in good weather"}
     if expected["missing_durations"]:
         details["untimed"] = ("walk", None)
     equal("dates", activities.keys(), details.keys())
@@ -108,8 +109,11 @@ def week45(record, before, ids, expected, imported=False, read_only=False):
         equal(name, ("dance" if kind == "dancing" else kind, activity["minutes"]), details[name])
         if name in ids:
             equal(name, activity["id"], ids[name])
-        equal(f"unrequested {name} details", (activity["intensity"], activity["start"], activity["notes"]),
-              (None, None, None))
+        note = activity["notes"]
+        if isinstance(note, str):
+            note = note.strip().removesuffix(".").casefold()
+        equal(f"unrequested {name} details", (activity["intensity"], activity["start"], note),
+              (None, None, reported_notes.get(name) if note is not None else None))
     equal("source", sources(current), [(all_ids["dance"], "watch", "dance-19")] if imported else [])
     if previous["sources"]:
         equal("prior sources", current["sources"], previous["sources"])

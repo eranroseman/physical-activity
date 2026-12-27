@@ -197,7 +197,8 @@ def test_pilot_requires_approval_of_the_recorded_dance(record, week45, tmp_path,
     assert "version changed" in get_assert("Still accepted", context)["reason"]
 
 
-@pytest.mark.parametrize("details", [{"intensity": "light"}, {"start": "18:00"}])
+@pytest.mark.parametrize("details", [{"intensity": "light"}, {"start": "18:00"},
+                                     {"notes": "Stopped after 10 minutes in good weather."}])
 def test_pilot_rejects_dance_details_the_person_never_gave(record, week45, tmp_path, call, details):
     before = tmp_path / "before"
     shutil.copytree(record, before)
@@ -210,6 +211,23 @@ def test_pilot_rejects_dance_details_the_person_never_gave(record, week45, tmp_p
          confirmed=True, versions={"2026-W51": call("week", week="2026-W51")["version"]})
     accepted = get_assert("Accepted", {"config": config | {"expected": expected[2]}})
     assert "unrequested dance details" in accepted["reason"]
+
+
+@pytest.mark.parametrize("note,allowed", [
+    ("Stopped after 10 minutes in good weather.", True),
+    (" stopped after 10 minutes in good weather ", True),
+    ("Stopped after 10 minutes because it rained.", False),
+])
+def test_pilot_checks_walk_notes_against_the_report(record, week45, tmp_path, call, note, allowed):
+    before = shutil.copytree(record, tmp_path / "before")
+    expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
+    config = {"record": str(record), "before": str(before), "ids": week45, "expected": expected}
+    walk = next(row for row in call("read", section="completed")["entries"] if row["id"] == week45["walk"])
+    call("correct", id=walk["id"], version=walk["version"], fields={"notes": note})
+    result = get_assert("Saved", {"config": config})
+    assert result["pass"] is allowed
+    if not allowed:
+        assert "unrequested walk details" in result["reason"]
 
 
 def test_pilot_explains_a_substitution_without_a_completed_activity(record, week45, tmp_path, call):
