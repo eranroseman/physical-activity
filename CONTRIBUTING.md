@@ -37,8 +37,8 @@ every pull request and every push to `main`, without credentials or model calls.
 
 ## Evaluate conversations
 
-A passing installation check verifies local behavior. Release still requires
-review of the actual conversations.
+The checks above verify local behavior. Release also requires a review of the
+actual conversations.
 
 - [Cases and release rubric](docs/evals.md)
 - [Run the live evaluations](evals/README.md)

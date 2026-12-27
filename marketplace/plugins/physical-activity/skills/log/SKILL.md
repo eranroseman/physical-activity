@@ -15,9 +15,10 @@ Use [the record commands](../../references/commands.md).
 2. **Save each activity once, right away.** Use `log` for each newly reported
    activity. When a plan may apply,
    [link the attempt](#link-an-attempt-without-delaying-the-save) in that same
-   call. To change an existing entry, [correct it](#correct-an-entry). Two distinct walks on the same day get separate entries. Resolve
-   relative dates locally. Ask only for missing essentials like an unclear
-   date or activity. Keep unreported minutes `null`.
+   call. To change an existing entry, [correct it](#correct-an-entry). Two
+   distinct walks on the same day get separate entries. Resolve relative dates
+   locally. Ask only for missing essentials like an unclear date or activity.
+   Keep unreported minutes `null`.
 3. **Give a short receipt.** Name the activity, local date and reported
    duration. Done when each report has a receipt or an explanation of why it
    wasn't saved.

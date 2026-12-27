@@ -4,7 +4,7 @@ Log a walk, plan a week or talk through a setback. Seven skills share one
 editable coaching record in your workspace. You can start with a
 [quick log](#log-a-walk) or [try a fictional week](examples/demo.md)
 without entering any personal information. The coach helps with activity
-and habits. Diagnosis and treatment are outside its scope.
+and habits, not diagnosis or treatment.
 
 ## Install locally
 
@@ -49,8 +49,7 @@ Claude Code 2.1.310.
 
 ## Open a private workspace
 
-Use a separate private directory for coaching. To create one, run the
-following once.
+Create a separate private directory for coaching.
 
 ```sh
 mkdir -m 700 "$HOME/activity-journal" &&

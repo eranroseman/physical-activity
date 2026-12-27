@@ -11,8 +11,8 @@ Use [the record commands](../../references/commands.md) and
 1. **Prepare the record.** Follow
    [First save](../../references/commands.md#first-save) before placing a CSV
    in `coaching/imports/`. Explain that the AI provider also processes
-   details from the file and saved activities used for matching. Keep the returned ID with the preview. Done when `setup` returns
-   `protected: true`.
+   details from the file and saved activities used for matching. Keep the
+   returned ID with the preview. Done when `setup` returns `protected: true`.
 2. **Preview the file.** Run `preview` with a consistent source name for
    replays. Show the person new, repeated, ambiguous, conflicting and invalid
    rows by line before applying decisions. Leave repeats alone and flag

@@ -2,7 +2,7 @@
 
 This comparison covers 11 projects. We reviewed 35 files, including plugin manifests, skill instructions, source code, tests and licenses at the linked revisions. Two projects, Local Fitness and Intervals.icu MCP, are adjacent tools included for their handling of activity data. We did not install the projects or measure their effect on physical activity.
 
-The sections below describe what each project does and what we took from it. The [plugin design](../plugin.md) explains how our version works. Our coaching instructions are original guidance informed by these projects.
+The [plugin design](../plugin.md) explains how our version works. Our coaching instructions are original guidance informed by these projects.
 
 ## Coaching conversations
 
@@ -12,7 +12,7 @@ We took the first two ideas. `onboard` resumes from answered topics or revisits 
 
 **Make the coach easy to correct.** [Motivational Interviewing Skill](https://github.com/heartpunk/motivational-interviewing-skill/blob/ebc96be84935d4d79459fa2d3e3bba71f377c9ca/motivational-interviewing/skills/motivational-interviewing/SKILL.md#L22-L28) ([CC BY 4.0](https://github.com/heartpunk/motivational-interviewing-skill/blob/ebc96be84935d4d79459fa2d3e3bba71f377c9ca/LICENSE.txt)) treats a reflection as a tentative interpretation. It also [discourages pushing for a decision](https://github.com/heartpunk/motivational-interviewing-skill/blob/ebc96be84935d4d79459fa2d3e3bba71f377c9ca/motivational-interviewing/skills/motivational-interviewing/SKILL.md#L62-L70).
 
-Our coach treats its explanations the same way. When the person [corrects the reason for a change](../coaching.md#let-the-person-correct-the-reason-for-a-change), the pending proposal ends. We kept one distinction. A direct request for a workout still receives detailed guidance.
+Our coach treats its explanations the same way. When the person [corrects the reason for a change](../coaching.md#let-the-person-correct-the-reason-for-a-change), the pending proposal ends. A direct request for a workout still receives detailed guidance.
 
 **Let a quick log stay quick.** [Habit Tracker](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/skills/habit-tracker/SKILL.md#L93-L99) ([MIT](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/LICENSE)) offers people a choice about filling gaps and [reloads confirmed answers after interruption](https://github.com/jayweiler/habit-tracker-skill/blob/f54f28cfcb382bb0ed4e9ffa4b4260d5b775bcf9/skills/habit-tracker/SKILL.md#L315-L320). [Life Coach for Claude Code](https://github.com/zwbao/claude-code-life-coach/blob/25f5a95b12f7d9587e358c0795c5ef0a2c7f1b07/hooks/coach.ts#L215-L247) ([MIT code](https://github.com/zwbao/claude-code-life-coach/blob/25f5a95b12f7d9587e358c0795c5ef0a2c7f1b07/LICENSE)) selects one reminder and respects quiet periods.
 

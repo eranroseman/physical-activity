@@ -79,8 +79,8 @@ a second entry.
 ## Fix a blocked save
 
 Setup stops if Git tracks the record, an ignore rule re-includes it, or
-`coaching/` contains links or a nested Git repository. Look for the cause
-from the workspace root.
+`coaching/` contains links or a nested Git repository. To find the cause,
+run these from the workspace root.
 
 ```sh
 git ls-files coaching

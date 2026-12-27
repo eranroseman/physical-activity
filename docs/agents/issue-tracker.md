@@ -1,13 +1,13 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. For all operations, use the `gh` CLI from inside the clone so that it infers the repo.
+Issues and specs live as GitHub issues. Run `gh` from inside the clone so that it infers the repo.
 
 ## Requests from skills
 
 - **"Publish to the issue tracker"**: create a GitHub issue.
 - **"Fetch the relevant ticket"**: run `gh issue view <number> --comments`, and fetch its labels too.
 
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
+A bare `#42` may be an issue or a PR: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
 ## Commands
 

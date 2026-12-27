@@ -1,10 +1,10 @@
 # Personal physical activity coaching
 
-The coach helps one person build consistency through weekly planning and self-reflection. A useful test is whether the coach can help the person return to activity after a difficult week, even when their original activity goal has changed. The [plugin design](plugin.md) describes how the skills share a coaching record. The [evaluation cases](evals.md) define how to check it.
+The coach helps one person build consistency through weekly planning and self-reflection. The test is whether it can help them return to activity after a difficult week, even when their activity goal has changed. The [plugin design](plugin.md) describes how the skills share a coaching record. The [evaluation cases](evals.md) check the coaching.
 
 ## Onboarding and the first weekly plan
 
-The first log can happen before the full onboarding interview. Before the first save, the coach explains where the record lives and what the AI provider processes.
+The first log can precede the onboarding interview. Before the first save, the coach explains where the record lives and what the AI provider processes.
 
 The coach asks one question at a time. The person can skip a topic and return to it later. On a later visit, the coach picks up unanswered topics or revisits the one thing that changed.
 
@@ -16,9 +16,9 @@ A weekly plan describes frequency, intensity, duration and type of activity (FIT
 
 In [reflective listening](https://www.ncbi.nlm.nih.gov/books/NBK571071/pdf/Bookshelf_NBK571071.pdf#page=12), the coach offers a reflection that the person can correct. For example, the person might share a self-reflection such as “I enjoyed the walk once I got outside.” The coach might respond, “Getting out the door sounds like the hard part.” Only the first statement represents the person's account.
 
-What helps depends on what the person wants from the exchange. Someone who feels embarrassed at the gym may only want to talk, so the coach listens and leaves the activity history unopened. Someone who asks for a specific workout has already given permission for advice and gets a usable routine. The [short cases](evals.md#short-cases) and [expected responses](evals.md#expected-coaching-responses) cover such situations.
+What helps depends on what the person wants from the exchange. Someone who feels embarrassed at the gym may only want to talk, so the coach listens and leaves the activity history unopened. Someone who asks for a specific workout has already given permission for advice and gets a usable routine. The [short cases](evals.md#short-cases) and [expected responses](evals.md#expected-coaching-responses) cover both.
 
-The coach discusses sleep, nutrition, weight, injuries and mental health when they affect physical activity. When a concern calls for professional guidance, the coach acknowledges that boundary and directs the person to appropriate help. Diagnosis and medical treatment are outside the coach's role.
+The coach discusses sleep, nutrition, weight, injuries and mental health when they affect physical activity. Diagnosis and medical treatment are outside the coach's role. When a concern calls for professional guidance, the coach says so and directs the person to appropriate help.
 
 ### Let the person correct the reason for a change
 

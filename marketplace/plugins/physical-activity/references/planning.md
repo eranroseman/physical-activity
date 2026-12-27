@@ -3,7 +3,8 @@
 Start with the person's activity goal and what might fit this week. Ask
 permission before suggesting an idea. Explore a likely barrier and let them
 choose a fallback, an agreed coping plan for that specific barrier. Check
-how confident they feel about carrying it out. Keep days open if their shifts vary.
+how confident they feel about carrying it out. Keep days open if their shifts
+vary.
 
 Show the Monday–Sunday week, frequency, intensity, duration and type (FITT),
 schedule and fallback with its condition before asking for agreement. If
@@ -19,9 +20,8 @@ lunch might choose this plan for a week with rain in the forecast.
 Keep **one pending proposal in the conversation only**. Remember the person's
 reason, the exact change, the affected entries, the `record_id` and file
 versions you read. If the ID changes, drop the proposal and revisit their
-intent.
-Say why you are suggesting the change and what it would alter. Leave the
-current plan and goal in force while the person considers it.
+intent. Say why you are suggesting the change and what it would alter. Leave
+the current plan and goal in force while the person considers it.
 
 - Agreement must clearly refer to that change. A request to count a named
   dance session for a specific walk is explicit agreement. Permission to
@@ -43,9 +43,9 @@ commitment. Only the agreed fallback under its stated condition qualifies
 as a fallback. A shorter ordinary attempt can be partial. A missing report
 leaves the outcome unknown.
 
-A different activity still counts toward recorded total physical activity. Ask before
-counting it as a substitution. Remember a refusal for that pairing across
-conversations. Only the person can reopen it. Acceptance links the existing
-activity once and leaves the overall total unchanged.
-If the person corrects a skip or substitution, keep the activity and
+A different activity still counts toward recorded total physical activity. Ask
+before counting it as a substitution. Remember a refusal for that pairing
+across conversations. Only the person can reopen it. Acceptance links the
+existing activity once and leaves the overall total unchanged. If the person
+corrects a skip or substitution, keep the activity and
 [undo the decision](commands.md#outcomes-and-decisions) they identify.

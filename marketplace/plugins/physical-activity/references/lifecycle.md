@@ -6,24 +6,24 @@ Run these like the other [record commands](commands.md).
 
 Call `export` with `{"record_id":"0123456789abcdef0123456789abcdef"}` and
 give the person the returned `path` under `coaching/`. The ZIP contains the
-Markdown files in their original locations
-and `derived/YYYY-Www.json` summaries, including incoming moves. The returned
-`files` lists its contents. Raw CSVs, the lifecycle file and earlier exports stay out of the ZIP.
+Markdown files in their original locations and `derived/YYYY-Www.json`
+summaries, including incoming moves. It omits raw CSVs, the lifecycle file and
+earlier exports. The returned `files` lists its contents.
 
 Call `deletion_preview` with `{}` and show the exact `paths` under `coaching/`.
 These include profile, goal and preference files, weekly files, dated
-self-reflections and ZIPs created by `export` under `exports/`. Under `imports/`,
-the preview includes all `.csv` files and any file with a valid activity
-CSV header, even without an extension or before import. Interrupted saves
-and exports can leave `.physical-activity-pending-*.tmp` files. The preview
-includes them in the record root, `weeks/`, `reflections/` and `exports/`.
-Explain that the command leaves unrelated files and Git exclusion
-in place. It cannot remove copies elsewhere, backups, Git history,
-conversations, provider records or scheduled tasks.
+self-reflections and ZIPs created by `export` under `exports/`. They also
+include every `.csv` under `imports/` and any other file there with a valid
+activity CSV header, even before import, and the
+`.physical-activity-pending-*.tmp` files that interrupted saves and exports
+leave in the record root, `weeks/`, `reflections/` and `exports/`. Explain that
+the command leaves unrelated files and Git exclusion in place. It cannot remove
+copies elsewhere, backups, Git history, conversations, provider records or
+scheduled tasks.
 
-Only the person can authorize deleting those files. After they explicitly
-confirm the displayed list, call `delete_record` with the ID captured before the
-preview, its exact version and confirmation. For example, use
+Only after the person explicitly confirms the displayed list, call
+`delete_record` with the ID captured before the preview, the preview's exact
+version and confirmation. For example, use
 `{"record_id":"0123456789abcdef0123456789abcdef","version":"v1","confirmed":true}`.
 Report `deleted` and `remaining`. A confirmed deletion changes the ID and
 revokes writes before removing any files. The nonpersonal lifecycle file

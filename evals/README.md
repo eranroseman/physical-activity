@@ -49,7 +49,7 @@ python3 -m evals.run short --case queries
 
 The first command runs every case. Use the second only to rerun an affected
 case after a fix. Repeat `--case` for several cases. Add `--jobs 2` to run
-two independent workspaces at a time. Each case still has sequential turns.
+two cases at a time. Turns within a case stay sequential.
 
 ## Inspect the evidence
 

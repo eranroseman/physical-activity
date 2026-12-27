@@ -18,13 +18,11 @@ run this offline command from the repository root.
 python3 -m evals.run review --runs evals/results/*/report.json
 ```
 
-If several runs exist, supply the chosen directories explicitly. Every report
-must state its `planned_turns`. Leave out older results that do not and keep
-them as they are.
+If several runs exist, supply the chosen directories explicitly. Leave out
+older results whose reports lack `planned_turns`, and keep them unchanged.
 
-The command writes a new ignored `evals/results/review-*/review.md`. It makes
-no provider calls. Keep the evidence and completed review local. Do not
-publish the packet.
+The command writes a new ignored `evals/results/review-*/review.md`. Keep the
+packet, evidence and completed review local.
 
 ## Read each run
 
@@ -53,7 +51,7 @@ a turn reference for each decision. Use **passed**, **failed** or
 **untested**. If a required conversation branch never occurred, a turn is
 missing, or evidence is insufficient, mark it untested.
 
-The runner checks scripted expectations. Its success still leaves human
+The runner checks only scripted expectations, so a pass leaves the human
 decisions open. An automated failure needs a cited explanation and follow-up.
 
 Answer the case-specific questions in the packet, then work through this table.

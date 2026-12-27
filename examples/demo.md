@@ -1,8 +1,8 @@
 # A fictional 45-minute week
 
-Sam misses catching up with friends on the river path. Rain sometimes
-gets in the way. See how Sam's weekly summary changes when they decide
-that dancing can count for a planned walk.
+Sam misses catching up with friends on the river path, and rain sometimes
+gets in the way. See how Sam's weekly summary changes when they count
+dancing in place of a planned walk.
 
 ## Try the conversation
 

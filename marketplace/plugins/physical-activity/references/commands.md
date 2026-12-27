@@ -67,10 +67,10 @@ agreement on the specific activity goal. Otherwise a goal update returns
 `unconfirmed`.
 
 Use `reflect` for a self-reflection about an activity or week. Save only
-the person's own words. Keep your reflective listening in the conversation. Include
-the completed activity's `activity_id` when relevant. Each call adds a new
-entry. Acknowledge the returned `fields` so the person can check what was
-saved. Keep chat history out of these requests.
+the person's own words. Keep your reflective listening and the chat history out
+of these requests. Include the completed activity's `activity_id` when
+relevant. Each call adds a new entry. Acknowledge the returned `fields` so the
+person can check what was saved.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
 fallback condition, such as `rain`, only when the person reports it applied.
 If the link is uncertain or the activity differs, log it separately. Use
 `decide` with `link` after clarifying an attempt, including an imported one.
-Include the optional `basis` here too if the person confirms the fallback condition.
+Include `basis` here too if the person confirms the fallback condition.
 
 Every `decide` request needs [the versions](#versions-and-conflicts) you read.
 
@@ -149,9 +149,9 @@ An `unknown` outcome needs follow-up only when it has no entry in `links`.
 A linked attempt with unreported minutes is already answered. Partial
 attempts, accepted substitutions and skips also end daily reminders.
 
-Save a skip only on an explicit report. Check
-`outcomes.declined` before suggesting a substitution. Leave a declined pairing
-closed until the person reopens it. Only their explicit agreement to count
+Save a skip only on an explicit report. Check `outcomes.declined` before
+suggesting a substitution. Leave a declined pairing closed until the person
+reopens it. Only their explicit agreement to count
 that activity for that commitment authorizes `confirmed: true`.
 
 | Operation | Request | Example result |
@@ -195,10 +195,11 @@ With one 30-minute walk planned and 20 minutes completed, it returns this.
 ```
 
 A partial week adds `undated`. An item in `returns` looks like
-`{"week":"2026-W51","gap_weeks":2}`. Use the returned `start`, `end` and `open` for the report and each week.
-Each entry in `weeks` combines the plan and outcomes above. Counts use the
-latest agreed dates. A partial week lists commitments without a day in
-`undated` and leaves them out of the counts. The full week counts them.
+`{"week":"2026-W51","gap_weeks":2}`. Use the returned `start`, `end` and
+`open` for the report and each week. Each entry in `weeks` combines the plan
+and outcomes above. Counts use the latest agreed dates. A partial week lists
+commitments without a day in `undated` and leaves them out of the counts. The
+full week counts them.
 
 `activities`, `active_days`, `known_minutes` and `missing_durations` cover
 completed activities by actual date, including unplanned activity. For a
@@ -207,9 +208,8 @@ and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
 “no activity recorded.”
 
 For an accepted weekly review, resume with `read` on the invited week's file,
-such as `weeks/2026-W51.md`.
-Use that file's version to save confirmed answers as the person gives them.
-For example, call `review` with
+such as `weeks/2026-W51.md`. Use that file's version to save confirmed answers
+as the person gives them. For example, call `review` with
 `{"record_id":"0123456789abcdef0123456789abcdef","week":"2026-W51","answers":{"helped":"Company"},"complete":false,"version":"v4"}`.
 The result contains `path` and `version`. Each save merges answers by topic.
 Set `complete` to `true` when the weekly conversation ends. A subsequent

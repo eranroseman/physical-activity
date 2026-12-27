@@ -21,8 +21,8 @@ are off by default. Tell the coach what to change, for example:
 > $physical-activity:coach Move my weekly check-in to Sunday at 5 PM. Enable
 > daily reminders and use 12:30 PM for plans like "after lunch".
 
-Dated activities with clock times use those times. You can ask at any time
-to turn daily reminders off.
+Dated activities with clock times use those times. You can turn daily
+reminders off at any time.
 
 ## Schedule notifications
 
