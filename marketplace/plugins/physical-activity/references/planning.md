@@ -18,9 +18,8 @@ lunch might choose this plan for a week with rain in the forecast.
 ## One decision at a time
 
 Keep **one pending proposal in the conversation only**. Remember the person's
-reason, the exact change, the affected entries, the `record_id` and file
-versions you read. If the ID changes, drop the proposal and revisit their
-intent. Say why you are suggesting the change and what it would alter. Leave
+reason, the exact change, the affected entries, the `record_id` and
+[versions](commands.md#versions-and-conflicts) you read. Say why you are suggesting the change and what it would alter. Leave
 the current plan and goal in force while the person considers it.
 
 - Agreement must clearly refer to that change. A request to count a named
@@ -28,7 +27,7 @@ the current plan and goal in force while the person considers it.
   explore options or agreement with a reflection is insufficient. For an
   ambiguous “yes”, ask which change they mean and wait.
 - A refusal or correction to the premise clears the proposal immediately,
-  even when the file hasn't changed. If you suggested Saturday because of
+  even when the plan hasn't changed. If you suggested Saturday because of
   late shifts and they explain the concern is darkness, drop Saturday.
   “So walking in daylight matters to you.” A “yes” confirms that preference.
   Ask what time they'd prefer before proposing a new move.

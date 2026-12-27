@@ -8,10 +8,8 @@ description: Log a completed physical activity, save any self-reflection the per
 Use [the record commands](../../references/commands.md).
 
 1. **Prepare the record.** Follow
-   [First save](../../references/commands.md#first-save). For a new record,
-   tell the person where their information goes before saving anything. Done
-   when `setup` returns `protected: true`. If it fails, explain what
-   prevented the save.
+   [First save](../../references/commands.md#first-save). If it fails, explain
+   what prevented the save.
 2. **Save each activity once, right away.** Use `log` for each newly reported
    activity. When a plan may apply,
    [link the attempt](#link-an-attempt-without-delaying-the-save) in that same
@@ -53,11 +51,10 @@ Log the actual minutes in every case. Leave unreported outcomes unknown.
 
 ## Correct an entry
 
-1. **Find it.** Use `read` on the relevant weekly file, including for an
+1. **Find it.** Use `read` on `completed` or `reflections`, including for an
    imported activity. Clarify which outing if needed.
-2. **Correct it.** Call `correct` with that ID, file version and only the
-   corrected fields. On conflict, reread and check with the person before
-   retrying. Done when you have confirmed the corrected details.
+2. **Correct it.** Call `correct` with that ID, entry version and only the
+   corrected fields. Done when you have confirmed the corrected details.
 3. **Settle an `incompatible` pair** reported by `correct` or `outcomes`. Ask
    whether to remove the link or reconfirm a substitution. To remove it, use
    `decide` with `unlink`, both IDs, `confirmed: true` and the versions. Keep
@@ -66,6 +63,8 @@ Log the actual minutes in every case. Leave unreported outcomes unknown.
 
 An unreported duration alone leaves an attempt linked and settles its daily
 follow-up.
+
+For a mistaken entry, follow [removal](../../references/commands.md#remove-one-entry).
 
 ## Save a self-reflection
 

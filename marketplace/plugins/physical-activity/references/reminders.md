@@ -1,14 +1,14 @@
 # Invitations and reminders
 
-Use [the record commands](commands.md) in the original workspace. The
+Use [the record commands](commands.md) from any local folder. The
 weekly check-in defaults to Sunday at 6 PM local time. Daily activity
 reminders start disabled. A saved preference alone schedules nothing.
 
 ## Change a preference
 
 Follow [First save](commands.md#first-save). Use `read` on
-`preferences.md`, then `update` with that version and only the requested
-[fields](record-format.md). Use `check_in_day` (Monday 1 through Sunday 7)
+`preferences`, then `update` with that version and only the requested
+[fields](commands.md#onboarding). Use `check_in_day` (Monday 1 through Sunday 7)
 and `check_in_time` for the weekly check. Set `daily_reminders` to true only
 on opt-in. Turning daily reminders off cancels pending daily postponements
 and reservations. Weekly reviews keep their own timing.
@@ -23,14 +23,12 @@ When requested, use the desktop app of the host running this conversation.
 
 - **Codex.** Use [Scheduled](https://learn.chatgpt.com/docs/automations?surface=app).
 - **Claude Code.** Use a [local scheduled task](https://code.claude.com/docs/en/desktop-scheduled-tasks).
-  Leave its **Worktree** option off. A cloud task or `/loop` can't replace it.
-  Cloud tasks can't reach the local record, and `/loop` ends with its session.
+  A worktree is fine. Cloud tasks can't reach the local record, and
+  `/loop` ends with its session.
 
-Choose the **original local project** with this plugin enabled and the
-Git-ignored `coaching/` directory. A fresh worktree omits the record. Keep
-the computer on, the desktop app running and the project accessible at
-delivery. The task needs workspace write access to reserve and acknowledge
-invitations.
+Choose any local folder with the plugin enabled. Keep the computer on and
+the desktop app running at delivery. The task needs write access to the
+private record to reserve and acknowledge invitations.
 
 Schedule one check per distinct local date and time. Include the weekly
 check and, if enabled, the activity reminder times. Reuse the weekly
@@ -40,7 +38,7 @@ write `/physical-activity:check-in` for the skill name.
 
 > Use $physical-activity:check-in in this local project with
 > `record_id` `0123456789abcdef0123456789abcdef` throughout. Check status and
-> stop silently if the ID differs or the record is inactive or unprotected.
+> stop silently if the ID differs or the record is uninitialized.
 > Follow the reminders reference to run `reserve` with the actual local time
 > immediately before delivery. If it returns no invitations, stay quiet. Give
 > one invitation covering the reserved items. Acknowledge only delivered IDs

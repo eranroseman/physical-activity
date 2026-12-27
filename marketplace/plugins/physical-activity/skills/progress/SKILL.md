@@ -14,7 +14,9 @@ leave history closed.
    inclusive local dates `start` and `end` and the current local `as_of`. Use
    Monday–Sunday for a week and calendar boundaries for a month. Ask if the
    dates are unclear. Request each comparison period. If a summary fails
-   after a save, confirm the save and retry only `summary`.
+   after a save, confirm the save and retry only `summary`. With
+   `initialized: false`, say nothing has been set up and stop. Activity is
+   unknown.
 3. **Answer the question.** Label results with the returned dates and say
    “so far” when `open` is true, including Sunday evening. For a fuller
    report, use a simple Markdown table by week and a small bar chart of known
@@ -30,8 +32,8 @@ leave history closed.
   An untimed walk still counts. Keep empty weeks visible as “no activity
   recorded.” Actual activity during a gap is unknown.
 - **Plan adherence** comes from each week's `counts` and `by_id`. Show the
-  original commitments, confirmed changes and latest agreed schedule when
-  reviewing a plan. Distinguish fulfilled, partial, skipped and unknown.
+  original commitments, activities added later, confirmed changes and
+  latest agreed schedule. Distinguish fulfilled, partial, skipped and unknown.
   Count a move only in its destination week and show the reschedule at its
   origin. List `undated` commitments separately in a partial week. An
   applicable fallback or accepted substitution can fulfill a commitment.

@@ -1,0 +1,15 @@
+{
+  "profile": {
+    "motivation": "I miss catching up with friends outdoors.",
+    "current_activity": "I walk to the library most weekends.",
+    "available_time": "I usually have half an hour after lunch.",
+    "barriers": "Rain keeps me off the river path.",
+    "equipment": null
+  },
+  "preferences": {
+    "activities": "Walking with friends and dancing",
+    "check_in_day": 7,
+    "check_in_time": "18:00",
+    "daily_reminders": false
+  }
+}

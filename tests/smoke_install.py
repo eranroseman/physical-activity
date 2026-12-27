@@ -118,58 +118,59 @@ def check_skills(plugin: Path) -> None:
             raise RuntimeError(f"Unknown or uncalled skill in {document}: {named}")
 
 
-def commands(plugin: Path, workspace: Path):
-    def call(operation, *, skill="log", **fields):
+def commands(plugin: Path, workspace: Path, record: Path):
+    def call(operation, *, skill="log", cwd=workspace, **fields):
         if operation in {"log", "update", "plan", "decide", "review"}:
             fields["record_id"] = setup["record_id"]
         script = plugin / "skills" / skill / "../../scripts/cli.py"
         result = subprocess.run(
-            [sys.executable, "-S", "-B", script, operation], cwd=workspace,
+            [sys.executable, "-S", "-B", script, operation], cwd=cwd,
+            env={**os.environ, "PHYSICAL_ACTIVITY_HOME": str(record.resolve())},
             input=json.dumps(fields), capture_output=True, text=True,
         )
         if result.returncode:
             raise RuntimeError(result.stderr or result.stdout)
         return json.loads(result.stdout)
 
-    if (workspace / "coaching").exists() or call("status")["initialized"]:
-        raise RuntimeError("The smoke check requires an empty workspace")
-    setup = call("setup", record_id="new")
-    if not setup["protected"]:
-        raise RuntimeError("Expected a fresh, Git-excluded coaching record")
+    if call("status")["initialized"]:
+        raise RuntimeError("The smoke check requires a fresh record")
+    setup = call("setup", confirmed=True)
     return call
 
 
-def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
-    """Replay the agreements in examples/demo.md in a fresh Git workspace."""
-    call = commands(plugin, workspace)
-    shutil.copytree(EXAMPLES / "coaching", workspace / "coaching", dirs_exist_ok=True)
-    for path in ("profile.md", "preferences.md"):
-        if not call("read", skill="onboard", path=path)["entries"]:
-            raise RuntimeError(f"Missing fictional onboarding answers in {path}")
-    goal = call("read", skill="onboard", path="goals.md")
+def demo(plugin: Path, workspace: Path, record: Path) -> tuple[dict, dict]:
+    """Replay the agreements in examples/demo.md in a fresh record."""
+    call = commands(plugin, workspace, record)
+    onboarding = json.loads((EXAMPLES / "week/onboarding.json").read_text())
+    for section, fields in onboarding.items():
+        current = call("read", skill="onboard", section=section)
+        call("update", skill="onboard", section=section, fields=fields, version=current["version"])
+    goal = call("read", skill="onboard", section="goals")
     call("update", skill="onboard", section="goals", version=goal["version"],
          fields={"goal": "Walk the river loop with friends in January."}, confirmed=True)
 
     plan = json.loads((EXAMPLES / "week/plan.json").read_text())
-    monday, wednesday, friday = call("plan", skill="plan", **plan)["ids"]
+    week = plan["week"]
+    versions = {week: call("week", skill="plan", week=week)["version"]}
+    monday, wednesday, friday = call("plan", skill="plan", versions=versions, **plan)["ids"]
     call("log", date="2026-12-14", type="indoor walk", minutes=10, planned_id=monday, basis="rain")
     call("log", date="2026-12-16", type="walk", minutes=10, planned_id=wednesday)
     dance = call("log", date="2026-12-19", type="dance", minutes=25)
 
     pair = dict(planned_id=friday, activity_id=dance["id"])
     period = dict(start="2026-12-14", end="2026-12-20", as_of="2026-12-20T18:00:00-06:00")
-    call("decide", skill="check-in", **pair, decision="decline", versions={dance["path"]: dance["version"]})
+    call("decide", skill="check-in", **pair, decision="decline", versions={week: call("week", week=week)["version"]})
     before = call("summary", skill="progress", **period)
-    saved = call("decide", skill="plan", **pair, decision="substitute", confirmed=True,
-                 versions=before["weeks"][0]["versions"])
+    call("decide", skill="plan", **pair, decision="substitute", confirmed=True,
+         versions={week: before["weeks"][0]["version"]})
     after = call("summary", skill="check-in", **period)
 
-    call("review", skill="check-in", week=plan["week"], version=saved["version"],
+    call("review", skill="check-in", week=week, version="new",
          answers={"helped": "The indoor route was handy.", "barrier": "Wednesday lunch was short."},
          complete=True)
-    week = call("week", skill="plan", week="2026-W52")
+    next_week = call("week", skill="plan", week="2026-W52")
     walk = dict(type="walk", intensity="moderate", schedule="after lunch")
-    call("plan", skill="plan", week="2026-W52", versions=week["versions"],
+    call("plan", skill="plan", week="2026-W52", versions={"2026-W52": next_week["version"]},
          activities=[dict(walk, date="2026-12-21", minutes=20),
                      dict(walk, date="2026-12-23", minutes=10)], confirmed=True)
     return before, after
@@ -177,7 +178,7 @@ def demo(plugin: Path, workspace: Path) -> tuple[dict, dict]:
 
 def smoke(host: str, home: Path, workspace: Path) -> None:
     plugin = install_claude(home) if host == "claude" else install(SOURCE, home)
-    subprocess.run(["git", "init", "-q", workspace], check=True)
+    workspace.mkdir()
 
     def snapshot():
         return {path: path.read_bytes() for path in plugin.rglob("*") if path.is_file()}
@@ -189,23 +190,22 @@ def smoke(host: str, home: Path, workspace: Path) -> None:
     if missing := SKILLS - discovered(host, home, workspace):
         raise RuntimeError(f"{host} did not discover the installed skills: {sorted(missing)}")
 
-    call = commands(plugin, workspace)
+    call = commands(plugin, workspace, workspace.parent / "private record")
     walk = {"date": "2026-12-14", "type": "walk", "minutes": 20}
     saved = call("log", **walk)
+    other = workspace.parent / "other folder"
+    other.mkdir()
     for name in SKILLS:
-        status = call("status", skill=name)
-        if not (status["initialized"] and status["protected"] and status["state"] == "active"):
-            raise RuntimeError(f"Saved record missing or unprotected from {name}")
-    reopened = call("read", path=saved["path"])
-    if reopened["entries"] != [{"kind": "completed", "id": saved["id"], **walk}]:
+        if not call("status", skill=name, cwd=other)["initialized"]:
+            raise RuntimeError(f"Saved record missing from {name}")
+    reopened = call("read", section="completed", cwd=other)
+    if reopened["entries"] != [{"id": saved["id"], "version": saved["version"], **walk}]:
         raise RuntimeError("Expected exactly one saved walk")
     report = call("summary", skill="progress", start="2026-12-14", end="2026-12-20",
                   as_of="2026-12-20T18:00:00-06:00")
     if (report["activities"], report["known_minutes"], report["missing_durations"]) != (1, 20, 0):
         raise RuntimeError("Expected one walk with 20 known minutes")
-    with TemporaryDirectory() as temp:
-        subprocess.run(["git", "init", "-q", temp], check=True)
-        reports = demo(plugin, Path(temp))
+    reports = demo(plugin, workspace, workspace.parent / "demo record")
     for label, expected, report in zip(("Before", "After"), (1, 2), reports, strict=True):
         fulfilled = report["weeks"][0]["counts"]["fulfilled"]
         if (report["activities"], report["known_minutes"], fulfilled) != (3, 45, expected):

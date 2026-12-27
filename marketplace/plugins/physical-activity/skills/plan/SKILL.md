@@ -12,7 +12,7 @@ existing entry when discussing an activity already logged.
 
 1. **Prepare the record.** Follow
    [First save](../../references/commands.md#first-save) and keep the returned
-   ID with the proposal. Done when `setup` returns `protected: true`.
+   ID with the proposal.
 2. **Read what is agreed.** Use `read` for relevant goals, preferences and
    constraints. For commitments, use `week` for the local ISO week and start
    from `active`, including incoming moves. For a move to another week, read
@@ -27,14 +27,16 @@ existing entry when discussing an activity already logged.
    the person has clearly agreed to the specific change.
 5. **Save it** with the proposal's `record_id` and versions and
    `confirmed: true`.
-   - **First plan.** Call `plan` once with one entry per new occurrence. Count
+   - **New commitments.** Call `plan` with one entry per occurrence. To extend
+     a plan, call it again with only the newly agreed activities and the
+     current week version. Show them as added later. Count
      incoming moves in the proposal and keep their existing entries. For
      flexible days use `date: null`.
    - **Existing commitment.** Call `revise` with its ID and only the agreed
      changes. A Sunday move to Monday is one revision. Check both weeks with
      `week` to see the outgoing move and the same ID active in the new week.
    - **Activity goal.** Agree separately. Call `update` on `goals` using the
-     version from `read` of `goals.md`. Leave the weekly plan intact.
+     version from `read` of `goals`. Leave the weekly plan intact.
 6. **Confirm only what the successful receipt identifies.** If a summary
    fails, retry only `summary`.
 
@@ -56,6 +58,7 @@ Use `read` to identify the completed activity. Send every `decide` call with
 | They skipped that commitment | `skip` |
 | Undo that skip | `unskip` and `confirmed: true` |
 
+To undo a mistaken refusal, [remove the declined pair](../../references/commands.md#remove-one-entry).
 Use `skip` only when the person explicitly reports skipping. If approved
 details changed or are missing, ask whether the current activity still counts.
 Fresh agreement allows `substitute` for that same pair. Report the decision

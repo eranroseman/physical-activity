@@ -21,7 +21,7 @@ def test_seven_installed_skills(tmp_path):
     for path in plugin.rglob("*"):
         assert path.name not in {"tests", "tools", "examples", "evals", "fixtures", "coaching"}
         assert not path.name.startswith(("test_", "promptfoo"))
-        assert path.suffix not in {".csv", ".zip"}
+        assert path.suffix not in {".csv", ".zip", ".db"}
 
 
 def test_portable_log_skill():
@@ -61,16 +61,12 @@ def test_claude_catalog():
     assert "version" not in entry
 
 
-def test_demo_is_reproducible(tmp_path, root, call):
-    source = MARKETPLACE.parent / "examples/coaching"
-
-    def snapshot():
-        return {p.relative_to(source): p.read_bytes() for p in source.rglob("*") if p.is_file()}
-
-    original = snapshot()
-    assert Path("profile.md") in original
+def test_demo_is_reproducible(tmp_path, root, record, call):
+    source = MARKETPLACE.parent / "examples/week"
+    original = {p: p.read_bytes() for p in source.glob("*.json")}
+    onboarding = json.loads(original[source / "onboarding.json"])
     plugin = shutil.copytree(MARKETPLACE / "plugins/physical-activity", tmp_path / "plugin")
-    before, after = smoke_install.demo(plugin, root)
+    before, after = smoke_install.demo(plugin, root, record)
     assert before["known_minutes"] == after["known_minutes"] == 45
     assert [r["weeks"][0]["counts"]["fulfilled"] for r in (before, after)] == [1, 2]
     assert before["activities"] == after["activities"] == 3
@@ -80,14 +76,16 @@ def test_demo_is_reproducible(tmp_path, root, call):
     pair, = before["weeks"][0]["declined"]
     assert after["weeks"][0]["links"][pair["planned_id"]] == pair["activity_id"]
     status = call("status")
-    assert status["protected"] and status["initialized"] and status["state"] == "active"
-    goal, = call("read", path="goals.md")["entries"]
+    assert status["initialized"] and status["record_id"]
+    for section in ("profile", "preferences"):
+        assert call("read", section=section)["fields"] == onboarding[section]
+    goal = call("read", section="goals")["fields"]
     assert goal["goal"] == "Walk the river loop with friends in January."
-    saved = call("read", path="weeks/2026-W51.md")["entries"]
-    review, = [entry for entry in saved if entry["kind"] == "review"]
+    review, = call("read", section="reviews")["entries"]
+    assert review["week"] == "2026-W51"
     assert review["complete"]
     assert review["answers"]["barrier"] == "Wednesday lunch was short."
     assert [(a["date"], a["minutes"]) for a in call("week", week="2026-W52")["active"]] == [
         ("2026-12-21", 20), ("2026-12-23", 10),
     ]
-    assert snapshot() == original
+    assert {p: p.read_bytes() for p in source.glob("*.json")} == original

@@ -11,21 +11,34 @@ provider receives the messages and record details used in the conversation,
 so use fictional data throughout. To see the numbers without a model, skip to
 the [scripted check](#check-the-numbers-without-a-model).
 
-Start in the checkout root and open a **new** temporary project with a copy
-of Sam's [profile](coaching/profile.md) and
-[preferences](coaching/preferences.md).
+Start in the checkout root in a fresh shell. Setting `PHYSICAL_ACTIVITY_HOME`
+inside a temporary folder keeps Sam's [answers](week/onboarding.json) out of
+your real record. The following commands create an unencrypted private record
+for your account and save the fictional answers.
 
 ```sh
-script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/cli.py"
 demo="$(mktemp -d)" &&
-  git init -q "$demo" &&
-  (cd "$demo" && printf '%s\n' '{"record_id":"new"}' | python3 -B "$script" setup) &&
-  git -C "$demo" check-ignore -q -- coaching/profile.md &&
-  cp -R examples/coaching/. "$demo/coaching/" &&
-  cd "$demo"
+  export PHYSICAL_ACTIVITY_HOME="$demo/record" &&
+  python3 -B - <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+def call(operation, **request):
+    script = "marketplace/plugins/physical-activity/scripts/cli.py"
+    return json.loads(subprocess.check_output(
+        [sys.executable, "-B", script, operation], input=json.dumps(request), text=True))
+
+record_id = call("setup", confirmed=True)["record_id"]
+for section, fields in json.loads(Path("examples/week/onboarding.json").read_text()).items():
+    version = call("read", section=section)["version"]
+    call("update", section=section, fields=fields, version=version, record_id=record_id)
+PYTHON
 ```
 
-Start `codex` or `claude` there. In Claude Code, type `/` instead of `$`
+After the commands succeed, run `cd "$demo"` and start `codex` or `claude`
+from that same shell. In Claude Code, type `/` instead of `$`
 before each skill name.
 
 Use the dates below even if you're trying this on a different day. The
@@ -39,8 +52,8 @@ A later conversation can show a closed week.
 > January. Keep the Sunday 6 PM check-in and leave daily reminders off.
 > Don't schedule anything.
 
-Confirm the activity goal when the coach checks it with you. You should
-find the goal in `coaching/goals.md` and the skipped topic in `profile.md`.
+Confirm the activity goal when the coach checks it with you. Ask to see
+the saved goal and the skipped equipment topic in Sam's profile.
 You can [change reminder preferences](../docs/how-to/plan-and-set-reminders.md#change-your-reminder-preferences)
 separately.
 
@@ -51,7 +64,7 @@ separately.
 > a 10-minute indoor walk will count.
 
 Check the [three commitments](week/plan.json), then confirm that exact plan.
-The coach should save them in `coaching/weeks/2026-W51.md`.
+Ask to see the plan for `2026-W51`.
 
 ### Log what happened
 
@@ -69,7 +82,7 @@ dance already counts toward total physical activity.
 > $physical-activity:check-in Let's review December 14–20, 2026. Keep the
 > dance separate from Friday's walk. I don't remember what happened Friday.
 
-Start a new conversation in the same temporary workspace.
+Start a new conversation in the same shell with the variable still set.
 
 > $physical-activity:progress Show me December 14–20, 2026.
 
@@ -102,12 +115,12 @@ without entries tells you only that no activity was recorded.
 > lunch, 20 minutes on Monday, December 21 and 10 minutes on Wednesday,
 > December 23. No fallback this time.
 
-Confirm the new plan separately. The completed review stays in
-`weeks/2026-W51.md` under `coaching/`. The two new commitments belong in
-`weeks/2026-W52.md`. The original example stays unchanged.
+Confirm the new plan separately. Ask to see the completed review for
+`2026-W51` and the two commitments for `2026-W52`. The original example
+stays unchanged.
 
-To use the coach for yourself, open a
-[private workspace](../README.md#open-a-private-workspace), then
+Close the demo shell before using the [local installation](../README.md#install-locally)
+for yourself. You can then
 [plan a week and set reminders](../docs/how-to/plan-and-set-reminders.md) or
 [manage your record](../docs/how-to/manage-your-record.md).
 
@@ -121,7 +134,7 @@ python3 tests/smoke_install.py codex
 
 For Claude Code, use `claude` instead of `codex`. The
 [installation check](../CONTRIBUTING.md#verify-the-installation) replays Sam's
-week with the agreements above in a temporary workspace that disappears on
+week with the agreements above in a temporary folder that disappears on
 exit. It makes no model calls and schedules nothing.
 
 Expect these two lines in the output.

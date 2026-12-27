@@ -15,7 +15,7 @@ a missed review or a postponement, start with
    a receipt.
 2. **Open the week.** Follow
    [First save](../../references/commands.md#first-save). Use the requested or
-   invited Monday–Sunday week. With `read` on `weeks/YYYY-Www.md`, resume from
+   invited Monday–Sunday week. With `read` on `reviews`, resume from
    the saved review's `answers`.
 3. **Settle open decisions.** For an explicit skip or substitution decision,
    including “keep it separate”, call the Skill tool with
@@ -25,7 +25,7 @@ a missed review or a postponement, start with
    saved or left unknown.
 4. **Reflect the week.** Call the Skill tool with "physical-activity:progress"
    and use its `summary` for that week. Say what changed from the original
-   plan, the agreed schedule, outcomes and recorded total physical activity
+   plan, which activities were added later, the agreed schedule, outcomes and recorded total physical activity
    so far. Keep partial attempts distinct from fulfilled commitments. For an
    `unknown` commitment in `links`, acknowledge the attempt instead of asking
    whether it happened. A gap in logging leaves activity unknown.
@@ -33,8 +33,8 @@ a missed review or a postponement, start with
    for example “How did lunchtime work for you compared with the evening?”
    Completion alone doesn't tell you whether it helped. Explore barriers
    without blame. Ask permission before suggesting any adjustments.
-6. **Save each confirmed answer.** Call `review` by topic with the current
-   weekly file version and `complete: false`. Acknowledge the answer and use
+6. **Save each confirmed answer.** Call `review` by topic with the review
+   version (initially `"new"`) and `complete: false`. Acknowledge the answer and use
    the returned version. Reread after other writes or a conflict and clarify
    differences.
 7. **Close the review.** Done when `complete: true` is saved. A pause leaves

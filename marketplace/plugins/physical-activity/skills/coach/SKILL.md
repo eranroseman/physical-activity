@@ -1,6 +1,6 @@
 ---
 name: coach
-description: Talk through physical activity barriers and setbacks, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view, export or delete their record.
+description: Talk through physical activity barriers and setbacks, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view, correct, remove or delete their record.
 ---
 
 # Personal physical activity coaching
@@ -21,7 +21,7 @@ local help.
 The person can speak naturally. Open the focused skill that fits before
 acting on the request, and follow it in this conversation.
 
-- **Newly reported activity, a correction or a self-reflection.** Call the
+- **Newly reported activity, an activity correction or a self-reflection.** Call the
   Skill tool with "physical-activity:log" immediately, including for a short
   attempt or an outing without a duration.
 - **Getting started or resuming the interview.** Call the Skill tool with
@@ -39,21 +39,13 @@ acting on the request, and follow it in this conversation.
 ## Manage the local record
 
 Use [the record commands](../../references/commands.md). Run `status` before
-opening the record. Before any write, including an export, follow
+opening the record. Before saving new information, follow
 [First save](../../references/commands.md#first-save).
 
-- **View or correct.** Use `read` for the requested section and show the
-  person what is saved. Use `update` with its version and only confirmed
-  profile or preference corrections. Leave goal and commitment changes to
-  the agreement process.
-- **Export.** Run [`export`](../../references/lifecycle.md#export-and-deletion)
-  and give the local ZIP path and scope.
-- **Delete.** Show the exact
-  [`deletion_preview`](../../references/lifecycle.md#export-and-deletion) paths
-  and explain what remains, including external copies and scheduled tasks.
-  Only after the person explicitly confirms that list, call `delete_record`
-  with its version and `confirmed: true`. Report what was deleted and what
-  remains.
-- **Start again.** A revoked record blocks writes even after an interruption.
-  Follow [restart](../../references/lifecycle.md#restart-after-deletion).
-  Confirm any further deletion separately.
+- **View.** For “What have you saved about me?” follow
+  [show what's saved](../../references/commands.md#show-whats-saved).
+- **Correct.** Use `read` for the requested section. Use `update` to change
+  or clear profile or preference answers and `correct` for reflections or
+  review answers. Leave goal and commitment changes to the agreement process.
+- **Remove one entry.** Follow [removal](../../references/commands.md#remove-one-entry).
+- **Delete everything or start again.** Follow [deletion](../../references/deletion.md).

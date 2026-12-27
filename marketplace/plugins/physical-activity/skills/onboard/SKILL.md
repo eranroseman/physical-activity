@@ -11,17 +11,16 @@ completed activity, call the Skill tool with "physical-activity:log"
 immediately. A quick log needs no interview.
 
 1. **Prepare the record.** Follow
-   [First save](../../references/commands.md#first-save). Done when `setup`
-   returns `protected: true`.
-2. **Resume from confirmed answers.** Use `read` on `profile.md`,
-   `preferences.md` and `goals.md`. A missing topic is open.
+   [First save](../../references/commands.md#first-save).
+2. **Resume from confirmed answers.** Use `read` on `profile`,
+   `preferences` and `goals`. A missing topic is open.
 3. **Ask one question at a time.** Follow what matters to them, including why
    they want to be active, what they'd like to do, current activity and past
    experiences. Motivation can change even when their reasons stay the same.
    Explore preferred activities, equipment, surroundings, available time and
    likely barriers. Invite relevant limitations and health considerations.
 4. **Save each answer as they give it.** `update` only the
-   [fields](../../references/record-format.md) they confirm, using that
+   [fields](../../references/commands.md#onboarding) they confirm, using that
    section's version. Acknowledge the returned fields and keep the new
    version. They may skip any topic. Save a deliberately skipped text topic
    as `null` and let the person revisit it when ready.
