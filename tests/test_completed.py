@@ -34,6 +34,17 @@ def test_same_day_walks_with_unknown_duration(record_id, call):
     assert [e["minutes"] for e in entries] == [None, None]
 
 
+def test_log_suggests_dance_match_across_activity_labels(record_id, call):
+    details = {"date": "2026-12-19", "type": "dance", "minutes": 25}
+    first = call("log", **details)
+    second = call("log", **(details | {"type": "dancing"}))
+    assert second.get("possible_matches") == [{"id": first["id"], **details}]
+    entries = call("read", section="completed")["entries"]
+    assert [(entry["id"], entry["type"]) for entry in entries] == [
+        (first["id"], "dance"), (second["id"], "dancing"),
+    ]
+
+
 @pytest.mark.parametrize("saved_first,later_date,duration", [
     (True, "2026-12-21", 20), (False, "2026-12-21", 20), (True, "2026-12-22", 1470),
 ])

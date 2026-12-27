@@ -5,6 +5,11 @@ from collections.abc import Iterable
 from datetime import datetime
 
 
+def _type_key(activity_type: str) -> str:
+    normalized = activity_type.casefold()
+    return "dance" if normalized == "dancing" else normalized
+
+
 def _start(fields: dict) -> datetime:
     return datetime.fromisoformat(f'{fields["date"]}T{fields.get("start", "00:00")}')
 
@@ -27,10 +32,10 @@ def _rank(entry: dict, fields: dict) -> tuple[bool, bool]:
 def possible_matches(fields: dict, activities: Iterable[dict]) -> list[dict]:
     """Return prior outings that could be the same activity."""
     when = _start(fields)
-    activity_type = fields["type"].casefold()
+    activity_type = _type_key(fields["type"])
     found = []
     for entry in activities:
-        if entry["type"].casefold() != activity_type:
+        if _type_key(entry["type"]) != activity_type:
             continue
         start = _start(entry)
         if not _both_timed_or_same_day(start, entry, when, fields):
@@ -57,7 +62,7 @@ def _find_overlaps(rows, activities):
             outings.append((row["fields"] | {"id": row["matches"][0]}, None))
     by_type = defaultdict(list)
     for fields, row in outings:
-        by_type[fields["type"].casefold()].append((_start(fields), fields, row))
+        by_type[_type_key(fields["type"])].append((_start(fields), fields, row))
     for group in by_type.values():
         active = []
         for when, fields, row in sorted(group, key=lambda event: event[0]):

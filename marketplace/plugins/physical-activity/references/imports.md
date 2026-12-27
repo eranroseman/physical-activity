@@ -28,6 +28,9 @@ It returns `version`, to pass on unchanged, and `rows` with these fields.
 | `repeated` | Already imported, or identical to the earlier line in `same_as`. | None |
 | `invalid` | Missing or invalid activity details. | None |
 
+The match suggestions treat `dance` and `dancing` as the same activity type.
+The saved activity keeps its label when confirming a match.
+
 Call `apply_import` with the same file and source, the preview's `version` and a
 decision for each resolved line. An activity ID attaches the source and
 preserves all corrections and links. For example, after confirming a match, use

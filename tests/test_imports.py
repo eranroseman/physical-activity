@@ -223,6 +223,20 @@ def test_dance_substitution(week45, root, call):
     assert len(done) == 3 and sum(e["minutes"] for e in done) == 45
 
 
+def test_import_matches_dancing_without_renaming_the_activity(record_id, root, call):
+    dance = call("log", date="2026-12-19", type="Dancing", minutes=25)["id"]
+    (root / CSV["file"]).write_text(
+        "date,type,duration,source_id\n2026-12-19,dance,25,dance-19\n", encoding="utf-8"
+    )
+    preview = call("preview", **CSV)
+    row, = preview["rows"]
+    assert (row["status"], row["matches"]) == ("ambiguous", [dance])
+    assert apply(call, preview, {"2": dance})["saved"] == {WEEK: [dance]}
+    replay(call, [dance])
+    entry, = call("read", section="completed")["entries"]
+    assert (entry["id"], entry["type"], entry["minutes"]) == (dance, "Dancing", 25)
+
+
 def test_correct_then_replay_and_review_changed_id(record_id, root, call):
     file = root / CSV["file"]
     original = "date,type,duration,source_id\n2026-12-16,walk,27,w2\n"
