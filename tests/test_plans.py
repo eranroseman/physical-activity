@@ -403,3 +403,12 @@ def test_history_rejects_an_unknown_commitment(record):
 def test_plans_do_not_load_the_old_storage():
     code = "import cli, plans, sys; assert not {'storage', 'workspace'} & sys.modules.keys()"
     subprocess.run([sys.executable, "-B", "-c", code], cwd=SCRIPTS, check=True)
+
+
+def test_malformed_confirmation_cannot_add_or_revise_plans(call, record_id):
+    plan = add(call, "2026-W51")
+    versions = plan["versions"]
+    expected = {"error": "invalid_input", "field": "confirmed"}
+    assert call("plan", week="2026-W51", activities=[WALK], versions=versions, confirmed=1) == expected
+    assert call("revise", id=plan["ids"][0], changes={"minutes": 20}, versions=versions, confirmed=None) == expected
+    assert version(call, "2026-W51") == versions

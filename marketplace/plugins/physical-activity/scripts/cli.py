@@ -63,7 +63,7 @@ def main() -> int:
         result = {"error": "invalid_input", "field": error.field}
     except UnknownField:
         result = {"error": "invalid_input", "unknown_field": True}
-    except (ValueError, TypeError, OverflowError):  # SQLite can't hold very large integers.
+    except (ValueError, TypeError, OverflowError, RecursionError):
         result = {"error": "invalid_input"}
     except OSError:
         result = {"error": "unavailable"}

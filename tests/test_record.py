@@ -353,3 +353,11 @@ def test_every_writer_checks_identity_before_dispatch(record_id, raw_call):
     for operation in WRITES - {"delete_record"}:
         assert raw_call(operation, record_id="f" * 32) == {"error": "conflict"}, operation
         assert raw_call(operation, record_id=None) == {"error": "invalid_input", "field": "record_id"}, operation
+
+
+def test_write_checks_identity_before_rejecting_db_argument(record_id, raw_call):
+    fields = {"date": "2026-12-14", "type": "walk", "minutes": 10, "db": "private"}
+    assert raw_call("log", **fields) == {"error": "invalid_input", "field": "record_id"}
+    assert raw_call("log", record_id="f" * 32, **fields) == {"error": "conflict"}
+    assert raw_call("log", record_id=record_id, **fields) == {"error": "invalid_input", "unknown_field": True}
+    assert raw_call("read", section="completed")["entries"] == []

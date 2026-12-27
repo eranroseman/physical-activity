@@ -72,3 +72,11 @@ def test_correction_names_bad_field(record_id, call):
     change = {"id": saved["id"], "version": saved["version"]}
     assert call("correct", **change, fields={"minutes": "private"}) == {"error": "invalid_input", "field": "minutes"}
     assert call("correct", **change, fields={"private": 1}) == {"error": "invalid_input", "unknown_field": True}
+
+
+def test_deep_json_returns_one_private_error(root):
+    body = b"[" * 2000 + b'"private"' + b"]" * 2000
+    result = subprocess.run([sys.executable, "-B", SCRIPTS / "cli.py", "status"],
+                            cwd=root, input=body, capture_output=True)
+    assert (result.returncode, result.stderr) == (1, b"")
+    assert json.loads(result.stdout) == {"error": "invalid_input"}

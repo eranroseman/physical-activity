@@ -40,9 +40,9 @@ class UnknownField(ValueError):
 
 def check_arguments(fn, fields: dict) -> None:
     """Check each layer at dispatch time so a write checks record_id before its payload."""
-    if "db" in fields:
-        raise UnknownField
     parameters = signature(fn, follow_wrapped=False).parameters
+    if "db" in parameters and "db" in fields:
+        raise UnknownField
     for param in parameters.values():
         if param.kind == Parameter.VAR_KEYWORD:
             return  # The wrapped command or log's optional field list checks the rest.
@@ -139,7 +139,7 @@ def _validate(name: str, value, kind: str) -> None:
     if name == "check_in_day":
         if type(value) is not int or not 1 <= value <= 7:
             raise ValueError
-    elif name in {"daily_reminders", "skipped", "complete"}:
+    elif name in {"daily_reminders", "skipped", "complete", "confirmed"}:
         if type(value) is not bool:
             raise ValueError
     elif name == "answers":

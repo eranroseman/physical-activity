@@ -234,7 +234,7 @@ def test_unlink_requires_current_activity_version_exact_pair_and_confirmation(ca
     edited = activity(call, walk["id"])
     request = {"planned_id": monday, "activity_id": walk["id"], "decision": "unlink",
                "versions": current, "confirmed": True}
-    for change, error in [({"confirmed": 1}, "unconfirmed"), ({"planned_id": other}, "invalid_input"),
+    for change, error in [({"confirmed": 1}, "invalid_input"), ({"planned_id": other}, "invalid_input"),
                           ({"versions": stale}, "conflict"), ({"versions": {NEXT: current[NEXT]}}, "invalid_input")]:
         assert call("decide", **(request | change))["error"] == error
         assert activity(call, walk["id"]) == edited
@@ -358,3 +358,14 @@ def test_stale_skip_decision_checks_versions_before_current_state(call, change):
         assert call("decide", **request, versions=before)["id"] == monday
     assert call("decide", **request, versions=before) == {"error": "conflict"}
     assert call("decide", **request, versions=versions(call)) == {"error": "invalid_input"}
+
+
+@pytest.mark.parametrize("decision", ["skip", "link", "decline", "substitute"])
+def test_malformed_confirmation_cannot_change_outcomes(call, decision):
+    monday = plan_week(call)["ids"][0]
+    walk = call("log", date="2026-12-14", type="walk", minutes=30)
+    before = versions(call)
+    pair = {} if decision == "skip" else {"activity_id": walk["id"]}
+    result = call("decide", planned_id=monday, **pair, decision=decision, versions=before, confirmed="private")
+    assert versions(call) == before
+    assert result == {"error": "invalid_input", "field": "confirmed"}

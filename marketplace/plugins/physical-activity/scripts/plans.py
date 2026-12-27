@@ -13,7 +13,8 @@ import record
 
 @record.write
 def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[str, str], confirmed: bool) -> dict:
-    if confirmed is not True:
+    validate("confirmed", confirmed)
+    if not confirmed:
         return {"error": "unconfirmed"}
     week_dates(week)
     if not isinstance(activities, list) or not activities:
@@ -47,7 +48,8 @@ def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[st
 
 @record.write
 def revise(db: Connection, *, id: str, changes: dict, versions: dict[str, str], confirmed: bool) -> dict:
-    if confirmed is not True:
+    validate("confirmed", confirmed)
+    if not confirmed:
         return {"error": "unconfirmed"}
     validate("changes", changes, "planned")
     if not isinstance(id, str):
@@ -107,6 +109,7 @@ def _pair(db: Connection, history: PlanningHistory, planned_id: str, decision: s
 @record.write
 def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str, str],
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
+    validate("confirmed", confirmed)
     validate("planned_id", planned_id)
     if not isinstance(decision, str):
         raise FieldError("decision")
@@ -114,7 +117,7 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
         if decision != "link":
             raise FieldError("basis")
         validate("basis", basis)
-    if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
+    if decision in {"substitute", "unlink", "unskip"} and not confirmed:
         return {"error": "unconfirmed"}
     history = PlanningHistory(db)
     weeks = {history.destination(planned_id), entries.load(db, planned_id)["week"]}
