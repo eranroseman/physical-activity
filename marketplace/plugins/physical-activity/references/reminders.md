@@ -33,19 +33,16 @@ prompt with the active `record_id` captured at scheduling. In Claude Code,
 write `/physical-activity:check-in` for the skill name.
 
 > Use $physical-activity:check-in in this local project with
-> `record_id` `0123456789abcdef0123456789abcdef` throughout. Check status and
-> stop silently if the ID differs or the record is uninitialized.
-> Follow the reminders reference to run `reserve` with the actual local time
-> immediately before delivery. If it returns no invitations, stay quiet. Give
-> one invitation covering the reserved items. Acknowledge only delivered IDs
-> using the version from `reserve` and the same scheduled `record_id`.
+> `record_id` `0123456789abcdef0123456789abcdef`. This is a scheduled check.
+> Follow the reminders reference's “Check at delivery or in conversation” procedure.
 
 For a queued activity check, include its original `planned_id` and
 `scheduled_for` timestamp in the task. When preferences or timing change,
 add or update checks for the new times, including agreed postponements.
 Remove obsolete activity checks after a move or opt-out. Keep any weekly
-check that shares an old activity time. Report saved preferences and verified
-scheduler changes separately.
+check that shares an old activity time. Confirm the preference from its save
+receipt and the scheduled time from the host's result. If the preference saves
+but the scheduler fails, say the preference saved and scheduling failed.
 
 ## Check at delivery or in conversation
 
@@ -63,7 +60,7 @@ Use [Run a command](commands.md#run-a-command) for the JSON calls.
    activity check. If the reservation fails or returns an empty list, stop.
 3. **Send the invitation.** Send one public message covering the reserved
    items. In Codex, send it in commentary so it reaches the person before the
-   next command. If the ten-minute reservation expires before sending,
+   next command. If the returned `reserved_until` has passed before sending,
    reserve again.
 4. **Acknowledge after sending.** Call `acknowledge` after the public message,
    using only the IDs it covered, the same record ID and the version from
@@ -110,6 +107,6 @@ or [Postpone](#postpone) to choose the request.
 | Operation | Request | Example result |
 | --- | --- | --- |
 | `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v0"}` |
-| `reserve` | `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `reserve` | `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1","reserved_until":"2026-12-21T18:10:00-06:00"}` |
 | `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
 | `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |

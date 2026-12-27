@@ -35,7 +35,7 @@ The [comparison of coaching plugins](research/similar-plugins.md) and [review of
 | `check-in` | Combine coincident reminders, remember a postponement and resume from confirmed answers. |
 | `plan` | Show the observation behind one proposed change. Withdraw it if the person corrects the observation or declines. |
 | `import` | Preview new, repeated, conflicting and invalid rows. Retain the match decision for ambiguous entries. |
-| `progress` | Show the reporting period, days with recorded activity, known minutes, missing durations and whether the period is still open. |
+| `progress` | Lead with the requested measure and its dates. Show the other measures, missing durations and open-period status where they qualify the answer or belong in a full report. |
 
 ## How the coach chooses a response
 
@@ -87,7 +87,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 The pending proposal stays in the conversation with its reason, the exact change and the plan version it concerns. A correction to that reason or a refusal clears it. If agreement is ambiguous, the coach clarifies the specific change before calling the write script.
 
-On confirmation, the script rechecks the version and rejects a conflicting edit. Only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
+For a revision or a link replacement, the CLI previews the exact change and affected weeks from one snapshot. The write rechecks that preview under the lock. A confirmed replacement changes the link in one transaction and retains both completed entries. Only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
 
 ### Check reminders at delivery
 

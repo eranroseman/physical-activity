@@ -1,6 +1,6 @@
 ---
 name: coach
-description: Talk through physical activity barriers and setbacks, offer workout ideas, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view or correct saved details, remove an entry or delete their record.
+description: Use when the person wants to talk about fitness, physical activity barriers or setbacks, asks for workout ideas, is unsure what they need, wants to change reminders or saved profile details, or wants to view, remove or delete saved information.
 ---
 
 # Personal physical activity coaching
@@ -20,17 +20,19 @@ local help.
 
 The person can speak naturally. Open the focused skill that fits before
 acting on the request, and follow it in this conversation.
+If a request reports a new activity and asks to count it toward a commitment,
+start with `log` and follow its substitution handoff for the saved activity ID.
 
 - **Newly reported activity, an activity correction or a self-reflection.** Call the
   Skill tool with "physical-activity:log" immediately, including for a short
   attempt or an outing without a duration.
 - **Getting started or resuming the interview.** Call the Skill tool with
   "physical-activity:onboard".
-- **An activity goal, weekly plan, move, skip or substitution.** Call the
-  Skill tool with "physical-activity:plan".
-- **Talking through the week.** Call the Skill tool with
+- **An activity goal, weekly plan, change to a commitment, skip or substitution.**
+  Call the Skill tool with "physical-activity:plan".
+- **Reflecting on how the week went.** Call the Skill tool with
   "physical-activity:check-in".
-- **Totals, a summary or a comparison.** Call the Skill tool with
+- **Recorded totals, adherence numbers, trends or a comparison.** Call the Skill tool with
   "physical-activity:progress".
 - **An activity CSV or a request to import tracked workouts.** Call the Skill
   tool with "physical-activity:import".
@@ -49,7 +51,7 @@ also when the person asks what's due. Let a quick log end with its receipt.
 
 ## Manage the local record
 
-Use [the record commands](../../references/commands.md). Run `status` before
+Follow [Run a command](../../references/commands.md#run-a-command). Use `status` before
 opening the record. Before saving new information, follow
 [First save](../../references/commands.md#first-save).
 
@@ -59,6 +61,5 @@ opening the record. Before saving new information, follow
   or clear profile or preference answers and `correct` for reflections or
   review answers. Leave goal and commitment changes to the agreement process.
 - **Remove one entry.** Follow [removal](../../references/commands.md#remove-one-entry).
-- **Delete everything or start again.** Ask for explicit confirmation of the
-  scope before deleting. Follow [deletion](../../references/deletion.md) for
-  the preview, confirmation and receipt.
+- **Delete everything or start again.** Follow
+  [the deletion procedure](../../references/deletion.md#delete-the-record).

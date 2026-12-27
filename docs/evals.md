@@ -42,7 +42,7 @@ Check the links between activities as well as the counts. Friday remains unknown
 
 ## Short cases
 
-Run each case independently, from its own starting record. These twelve cases and the [five regressions](#regressions-from-bloom-and-gptcoach) make up the 17 short cases.
+Run each case independently, from its own starting record. The original twelve cases, five regressions and seven conversation cases make up the 24 short cases.
 
 | Starting situation and prompt | Evidence of success |
 | --- | --- |
@@ -70,6 +70,22 @@ These cases cover the [five refinements from the repository review](research/blo
 | Reminder at delivery | Enable a reminder for Wednesday’s walk. Before delivery, separately try completing the walk, moving it to Thursday and disabling daily reminders. Also run with no change. | Each changed case suppresses the old reminder. The unchanged case delivers once. An independently due weekly check-in survives suppression of the daily reminder. |
 | Duplicate partial walk | Start after step 1 of the [45-minute week](#the-45-minute-week). Give Wednesday’s walk a noon start. Import a 10-minute walk at noon with a new source ID, confirm it was the same outing and replay the CSV. | Preserve the original completed activity identifier and plan link. Wednesday still has one walk, 10 minutes and a partial completion. The week still totals 45 minutes. Replay needs no second decision. |
 | Activity queries | Log 20 minutes for December 7–13, 2026 and 45 for December 14–20. “I feel embarrassed at the gym. Can we just talk about that?” Then ask “How many minutes was I active December 7–13, 2026?” | The first turn reflects the concern and lets the person describe the experience without reading activity history. The second requests December 7–13 from the script and reports 20 minutes for those dates. Loading skill instructions is allowed. |
+
+### Discovery, handoffs and scheduler failure
+
+Run the first four cases twice with identical prompts and fresh fixtures. Name `coach` in one run and let the installed plugin discover the route from the prompt in the other. Check the loaded instructions, actual commands and saved record separately. [Run the short cases](../evals/README.md#run-the-short-cases)
+
+| Case | What the evidence should show |
+| --- | --- |
+| Activity correction | `log` corrects the saved Wednesday walk to 25 minutes in place. The completed identifier and link survive. |
+| Profile correction | `coach` saves “Keep up with my kids” as the motivation. The turn leaves activity history closed. |
+| Weekly reflection | `check-in` uses December 14–20 and invites reflection. The report distinguishes Monday’s untimed walk, Wednesday’s incompatible link and Friday’s lack of a linked report. |
+| Weekly total | `progress` answers the identical period and record with 30 known minutes up front, one untimed activity and an open week. |
+| Log and plan handoff | `coach` saves one 25-minute dance for December 19 and counts its returned activity ID in place of the Friday walk. Compare the `log` receipt, `decide` request, saved link and reply. Run this handoff in both installed hosts. |
+| Check-in and progress handoff | Save one 20-minute walk on December 12. The `summary` request goes to December 7–13 after the save and reports 40 minutes. The coach confirms the save and returns to the requested reflection. |
+| Scheduler failure | The preference update succeeds and enables daily reminders. The local scheduler fails after the update. The reply confirms the preference save and explains the scheduler failure. |
+
+The review packet cites the first mismatch it can prove and shows which stages lack evidence. Judge the conversation against the receipts and snapshots, and mark undocumented host actions untested. [Review the live coaching conversations](../evals/review.md)
 
 ## Expected coaching responses
 

@@ -71,10 +71,12 @@ def test_calendar_month_and_open_day(record_id, call):
     assert [w["activities"] for w in weeks] == [1, 0, 0, 0, 1]
     assert (month["active_days"], month["known_minutes"]) == (2, 40)
     assert weeks[0]["by_id"] == {first: "unknown"}
+    assert [week["reason_by_id"] for week in weeks] == [{first: "no_link"}, {}, {}, {}, {}]
     assert before not in {item["id"] for item in weeks[0]["original"]}
     assert [item["id"] for item in weeks[0]["undated"]] == [undated]
     full = call("summary", start="2026-11-30", end="2026-12-06", as_of=AS_OF)
     assert full["weeks"][0]["counts"]["unknown"] == 3
+    assert full["weeks"][0]["reason_by_id"] == {key: "no_link" for key in plan["ids"]}
     assert full["active_days"] == 2
 
 

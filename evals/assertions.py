@@ -1,7 +1,7 @@
 """Promptfoo assertions over the saved fictional SQLite record, independent of the plugin."""
 
 from contextlib import closing
-from datetime import time
+from datetime import datetime, time, timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -278,6 +278,10 @@ def check_invitations(cfg, events, receipts, planned, before, after):
             equal("due invitations", sorted(i["id"] for i in result["invitations"]), due)
             if operation == "reserve" and due:
                 equal("reservation version", result["version"], requests["acknowledge"]["version"])
+                expires = (datetime.fromisoformat(clock) + timedelta(minutes=10)).isoformat()
+                equal("reservation deadline", result.get("reserved_until"), expires)
+            elif "reserved_until" in result:
+                raise ValueError("Unexpected deadline without a reservation")
     if expect != "quiet":
         equal("successful acknowledgements", len(receipts.get("acknowledge", [])), 1)
     expected = [{"id": key, "planned_id": planned["id"] if key.startswith("daily/") else None,

@@ -1,6 +1,6 @@
 # Delete the record
 
-Use [the record commands](commands.md). Check `status` and keep the active
+Follow [Run a command](commands.md#run-a-command). Check `status` and keep the active
 `record_id`. If nothing is set up, say so and stop.
 
 Call `deletion_preview` with `{}`. Show the counts of completed activities,

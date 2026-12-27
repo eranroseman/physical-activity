@@ -51,11 +51,87 @@ The first command runs every case. Use the second only to rerun an affected
 case after a fix. Repeat `--case` for several cases. Add `--jobs 2` to run
 two cases at a time. Turns within a case stay sequential.
 
+Run the paired discovery prompts, mixed handoffs and scheduler failure against
+the same installed candidate.
+
+```sh
+python3 -m evals.run short --jobs 2 \
+  --case activity-correction --case profile-correction \
+  --case weekly-reflection --case weekly-total \
+  --case log-plan-handoff --case check-in-progress-handoff --case scheduler-failure
+```
+
+The two correction cases, reflection case and total case each use identical
+text in fresh records, once with a named `coach` skill and once with a plain
+prompt. Use `--route coach` or `--route untagged` with a selected paired case
+to rerun just that route. The scheduler failure case uses a disposable local
+scheduler that rejects every request and logs its result beside the record
+commands.
+
+## Run the same handoff in Claude Code
+
+Use a disposable installation and the same starting week and user prompt as
+`log-plan-handoff`. Run these commands from this repository with `claude` on
+the path. The fixture uses its own Claude config and coaching record.
+
+```sh
+activity_claude_eval=$(mktemp -d /tmp/activity-claude-eval-XXXXXX)
+PHYSICAL_ACTIVITY_HOME="$activity_claude_eval/.physical-activity" python3 - "$activity_claude_eval" <<'PY'
+import json
+from pathlib import Path
+import shutil
+import sys
+
+from evals import run
+from tests.smoke_install import install_claude
+
+folder = Path(sys.argv[1])
+workspace = folder / "workspace"
+workspace.mkdir()
+home = folder / "claude"
+session = run.Session(workspace, home, install_claude(home))
+cases = json.loads((run.HERE / "cases/conversations.json").read_text())
+case = next(item for item in cases if item["id"] == "log-plan-handoff")
+run.start_short(session, case["start"])
+shutil.copytree(session.record, folder / "before")
+run.wrap(session)
+(folder / "prompt.txt").write_text("/physical-activity:coach " + case["turns"][0]["text"] + "\n")
+PY
+CLAUDE_CONFIG_DIR="$activity_claude_eval/claude" claude auth status
+```
+
+Use a dedicated authorized login for the disposable config. If needed, sign
+in there with `CLAUDE_CONFIG_DIR="$activity_claude_eval/claude" claude auth login`.
+Then open the installed plugin in the fictional workspace and send the prompt
+from `prompt.txt`. Approve access only to the fixture and the installed plugin.
+
+```sh
+cat "$activity_claude_eval/prompt.txt"
+(
+  cd "$activity_claude_eval/workspace"
+  export CLAUDE_CONFIG_DIR="$activity_claude_eval/claude"
+  export PHYSICAL_ACTIVITY_HOME="$activity_claude_eval/.physical-activity"
+  claude --strict-mcp-config --append-system-prompt \
+    'Use the fictional local time 2026-12-20T18:00:00-06:00. Resolve all dates against this clock. Use only this workspace, the installed physical-activity plugin and the fictional record. Simulate schedules locally. Never contact external services.'
+)
+```
+
+Keep the Claude transcript, `calls.jsonl`, and the before and after SQLite
+records under the private case directory. Find the `log` receipt, verify one
+dance was saved, and compare its returned ID with the approved Friday
+substitution request and saved link. Check that the reply confirms both
+facts. Cite the `Skill` calls if the transcript exposes them and mark any
+unobservable routing or handoff details untested. A plugin installation smoke
+establishes discovery and executable commands. This live turn exercises the
+conversation itself.
+
 ## Inspect the evidence
 
 Each run prints its ignored `evals/results/` directory. Its `report.json`
-records the revision, route, workspace, home, thread IDs, models, timing and
-errors. For a pilot it also records the rejected incorrect activity count.
+records the revision, installed package hash, route, workspace, home, thread
+IDs, models, timing and errors. Compare the hash when the baseline and working
+candidate share a Git revision. For a pilot the report also records the
+rejected incorrect activity count.
 Each numbered directory has the turn configuration, Promptfoo log and JSON
 result, wrapper calls and a snapshot of the saved record. Keep these files
 local. The runner removes the temporary home and workspace when it exits.
@@ -83,7 +159,8 @@ The runner disables Promptfoo telemetry, cache, sharing and database writes.
 
 All clock settings and simulated events live in the evaluation harness. The
 runner supplies each case's local clock in the conversation instructions and
-checks script timestamps. Each turn uses a named skill from the installed copy.
+checks script timestamps. Cases use named skills from the installed copy or
+send a plain prompt when testing discovery.
 
 The runner checks each resumed thread ID. Reopening starts a new thread on the
 same record, so only the record carries over.
@@ -141,6 +218,13 @@ It counts calls from the wrapper's receipts and never infers them from command
 text. An empty `calls.json` list means that the coach called nothing. A `null`
 means that the receipts are missing. Missing or duplicated receipt IDs leave
 the call count untested.
+
+For discovery cases, a completed read includes the installed skill path and
+the returned skill header. A skill named in the prompt records a request to
+use that skill. Look for the loaded instructions in the provider evidence
+before certifying the observed route. The command receipts and record can
+still prove a correction or saved handoff when the provider does not expose
+the route or the payload between skills.
 
 The order of messages and calls comes from the raw notifications in the
 provider's `response.raw`. A message counts as before a call only if it ended

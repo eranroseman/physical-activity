@@ -1,6 +1,7 @@
 """Keep every agreed revision with its original planned activity."""
 
 import json
+import re
 from sqlite3 import Connection
 
 import adherence
@@ -46,25 +47,110 @@ def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[st
     return {"ids": ids, "versions": {week: PlanningHistory(db).version(week)}}
 
 
+def _versions(history: PlanningHistory, weeks: set[str]) -> dict[str, str]:
+    return {week: history.version(week) for week in sorted(weeks)}
+
+
+def _planned_weeks(db: Connection, history: PlanningHistory, planned_id: str) -> tuple[str, str]:
+    planned = db.execute("SELECT week FROM planned WHERE id = ?", (planned_id,)).fetchone()
+    if planned is None:
+        raise record.RecordError("not_found")
+    return planned[0], history.destination(planned_id)
+
+
+def _revision_weeks(origin: str, destination: str, changes: dict) -> set[str]:
+    weeks = {origin, destination}
+    if changes.get("date") is not None:
+        weeks.add(week_of(changes["date"]))
+    return weeks
+
+
+def _preview(db: Connection, history: PlanningHistory, *, operation: str, planned_id: str,
+             change: dict, weeks: set[str]) -> dict:
+    facts = {"record_id": record.record_id_for(db), "planned_id": planned_id,
+             "change": change, "versions": _versions(history, weeks)}
+    return facts | {"preview_version": record.version(["plan_change", operation, facts])}
+
+
+def _check_preview(offered: dict, preview_version: str | None) -> None:
+    if not isinstance(preview_version, str) or not re.fullmatch("[0-9a-f]{64}", preview_version):
+        raise FieldError("preview_version")
+    if offered["preview_version"] != preview_version:
+        raise record.RecordError("conflict")
+
+
+def _check_activity_id(field: str, value: str | None) -> None:
+    if not isinstance(value, str) or not value.startswith("a-"):
+        raise FieldError(field)
+
+
+def _replacement_preview(db: Connection, history: PlanningHistory, planned_id: str,
+                         expected_activity_id: str | None, activity_id: str | None, weeks: set[str]) -> dict:
+    _check_activity_id("expected_activity_id", expected_activity_id)
+    _check_activity_id("activity_id", activity_id)
+    if expected_activity_id == activity_id:
+        raise FieldError("activity_id")
+    if (history.linked_to(expected_activity_id) != planned_id or history.linked_to(activity_id) is not None
+            or history.current(planned_id)["skipped"]):
+        raise record.RecordError("conflict")
+    current = entries.load(db, expected_activity_id)
+    replacement = entries.load(db, activity_id)
+    weeks = weeks | {week_of(current["date"]), week_of(replacement["date"])}
+    change = {"expected_activity_id": expected_activity_id, "activity_id": activity_id}
+    return _preview(db, history, operation="replace", planned_id=planned_id, change=change, weeks=weeks) | {
+        "current_activity": current, "replacement_activity": replacement,
+    }
+
+
+@record.read
+def preview_plan_change(db: Connection, *, operation: str, planned_id: str, changes: dict | None = None,
+                        expected_activity_id: str | None = None, activity_id: str | None = None) -> dict:
+    validate("planned_id", planned_id)
+    if operation not in ("revise", "replace"):
+        raise FieldError("operation")
+    history = PlanningHistory(db)
+    origin, destination = _planned_weeks(db, history, planned_id)
+    current = history.current(planned_id) | {"original_week": origin, "week": destination}
+    link = history.link(planned_id)
+    if link:
+        current["activity_id"] = link["activity"]["id"]
+    if operation == "revise":
+        if expected_activity_id is not None:
+            raise FieldError("expected_activity_id")
+        if activity_id is not None:
+            raise FieldError("activity_id")
+        validate("changes", changes, "planned")
+        weeks = _revision_weeks(origin, destination, changes)
+        preview = _preview(db, history, operation="revise", planned_id=planned_id, change=changes, weeks=weeks)
+    else:
+        if changes is not None:
+            raise FieldError("changes")
+        preview = _replacement_preview(db, history, planned_id, expected_activity_id, activity_id,
+                                       {origin, destination})
+    return preview | {"current": current}
+
+
 @record.write
-def revise(db: Connection, *, id: str, changes: dict, versions: dict[str, str], confirmed: bool) -> dict:
+def revise(db: Connection, *, id: str, changes: dict, confirmed: bool,
+           versions: dict[str, str] | None = None, preview_version: str | None = None) -> dict:
     validate("confirmed", confirmed)
     if not confirmed:
         return {"error": "unconfirmed"}
     validate("changes", changes, "planned")
     if not isinstance(id, str):
         raise FieldError("id")
-    planned = db.execute("SELECT week FROM planned WHERE id = ?", (id,)).fetchone()
-    if planned is None:
-        return {"error": "not_found"}
     history = PlanningHistory(db)
-    weeks = {planned[0], history.destination(id)}
-    if changes.get("date"):
-        weeks.add(week_of(changes["date"]))
-    history.check(versions, weeks)
+    origin, destination = _planned_weeks(db, history, id)
+    weeks = _revision_weeks(origin, destination, changes)
+    if preview_version is None:
+        history.check(versions, weeks)
+    else:
+        if versions is not None:
+            raise FieldError("versions")
+        preview = _preview(db, history, operation="revise", planned_id=id, change=changes, weeks=weeks)
+        _check_preview(preview, preview_version)
     db.execute("INSERT INTO changes (planned_id, fields) VALUES (?, ?)", (id, json.dumps(changes)))
-    saved = PlanningHistory(db)
-    return {"id": id, "versions": {week: saved.version(week) for week in sorted(weeks)}}
+    return {"id": id, "versions": _versions(PlanningHistory(db), weeks)}
 
 
 @record.read
@@ -107,8 +193,9 @@ def _pair(db: Connection, history: PlanningHistory, planned_id: str, decision: s
 
 
 @record.write
-def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str, str],
-           activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
+def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str, str] | None = None,
+           activity_id: str | None = None, confirmed: bool = False, basis: str | None = None,
+           expected_activity_id: str | None = None, preview_version: str | None = None) -> dict:
     validate("confirmed", confirmed)
     validate("planned_id", planned_id)
     if not isinstance(decision, str):
@@ -120,6 +207,20 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
     if decision in {"substitute", "unlink", "unskip"} and not confirmed:
         return {"error": "unconfirmed"}
     history = PlanningHistory(db)
+    if expected_activity_id is not None or preview_version is not None:
+        if decision != "substitute":
+            raise FieldError("decision")
+        if versions is not None:
+            raise FieldError("versions")
+        weeks = set(_planned_weeks(db, history, planned_id))
+        preview = _replacement_preview(db, history, planned_id, expected_activity_id, activity_id, weeks)
+        _check_preview(preview, preview_version)
+        approved = adherence.approved_facts(preview["replacement_activity"])
+        db.execute("UPDATE links SET activity_id = ?, basis = NULL, approved = ? WHERE planned_id = ?",
+                   (activity_id, approved, planned_id))
+        db.execute("DELETE FROM declined WHERE planned_id = ? AND activity_id = ?", (planned_id, activity_id))
+        return {"id": planned_id, "versions": _versions(PlanningHistory(db), set(preview["versions"]))}
+
     weeks = {history.destination(planned_id), entries.load(db, planned_id)["week"]}
     if activity_id is None:
         if decision not in {"skip", "unskip"}:
@@ -130,14 +231,12 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
             raise ValueError
         db.execute("UPDATE planned SET skipped = ? WHERE id = ?", (skip, planned_id))
     else:
-        if not isinstance(activity_id, str) or not activity_id.startswith("a-"):
-            raise FieldError("activity_id")
+        _check_activity_id("activity_id", activity_id)
         activity = entries.load(db, activity_id)
         weeks.add(week_of(activity["date"]))
         history.check(versions, weeks)
         _pair(db, history, planned_id, decision, activity, basis)
-    saved = PlanningHistory(db)
-    return {"id": planned_id, "versions": {week: saved.version(week) for week in sorted(weeks)}}
+    return {"id": planned_id, "versions": _versions(PlanningHistory(db), weeks)}
 
 
 @record.read

@@ -225,6 +225,129 @@ def test_open_day_after_move_stays_in_destination(call, record_id):
     assert (active["id"], active["date"]) == (walk, None)
 
 
+def test_preview_revision_binds_the_exact_cross_week_change(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    changes = {"date": "2027-01-04", "schedule": "evening"}
+    preview = call("preview_plan_change", operation="revise", planned_id=walk, changes=changes)
+    weeks = ("2026-W51", "2026-W52", "2027-W01")
+    assert preview["record_id"] == record_id
+    assert preview["planned_id"] == walk
+    assert preview["current"] == WALK | {
+        "id": walk, "date": "2026-12-21", "week": "2026-W52", "original_week": "2026-W51", "skipped": False,
+    }
+    assert preview["change"] == changes
+    assert preview["versions"] == version(call, *weeks)
+    request = {"id": walk, "changes": changes, "preview_version": preview["preview_version"]}
+    assert call("revise", **request, confirmed=False) == {"error": "unconfirmed"}
+    assert call("revise", **(request | {"changes": changes | {"schedule": "morning"}}),
+                confirmed=True) == {"error": "conflict"}
+    assert version(call, *weeks) == preview["versions"]
+    call("log", date="2027-01-08", type="dance", minutes=20)
+    assert call("revise", **request, confirmed=True) == {"error": "conflict"}
+    fresh = call("preview_plan_change", operation="revise", planned_id=walk, changes=changes)
+    saved = call("revise", **(request | {"preview_version": fresh["preview_version"]}), confirmed=True)
+    assert saved == {"id": walk, "versions": version(call, *weeks)}
+    assert call("week", week="2027-W01")["active"] == [WALK | changes | {"id": walk}]
+
+
+def test_preview_version_cannot_cross_record_identity(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    changes = {"minutes": 20}
+    preview = call("preview_plan_change", operation="revise", planned_id=walk, changes=changes)
+    replacement_id = "0" * 32
+    insert(record_id, "UPDATE meta SET record_id = ?", replacement_id)
+    assert version(call, "2026-W51") == preview["versions"]
+    request = {"id": walk, "changes": changes, "preview_version": preview["preview_version"], "confirmed": True}
+    assert call("revise", **request) == {"error": "conflict"}
+    assert call("revise", **request, record_id=replacement_id) == {"error": "conflict"}
+    assert call("week", week="2026-W51")["changes"] == []
+
+
+@pytest.fixture
+def linked_commitment(call, record_id):
+    walk, = add(call, "2026-W51")["ids"]
+    move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
+    old = call("log", date="2026-12-09", type="walk", minutes=20, planned_id=walk)["id"]
+    new = call("log", date="2026-12-29", type="dance", minutes=30)["id"]
+    return {"planned_id": walk, "expected_activity_id": old, "activity_id": new}
+
+
+@pytest.mark.parametrize("existing_substitution", [False, True])
+def test_preview_replacement_applies_in_one_write(call, record_id, linked_commitment, existing_substitution):
+    pair = linked_commitment
+    walk, old, new = (pair[name] for name in ("planned_id", "expected_activity_id", "activity_id"))
+    if existing_substitution:
+        weeks = ("2026-W50", "2026-W51", "2026-W52")
+        call("decide", planned_id=walk, activity_id=old, decision="unlink", versions=version(call, *weeks),
+             confirmed=True)
+        call("decide", planned_id=walk, activity_id=old, decision="substitute", versions=version(call, *weeks),
+             confirmed=True)
+    for occurrence, (activity, day) in enumerate(((old, "2026-12-09"), (new, "2026-12-29")), start=1):
+        call("reflect", activity_id=activity, date=day, text="Enjoyed it")
+        insert(record_id, "INSERT INTO sources VALUES (?, ?, 'watch', NULL, ?, ?)",
+               f"i-{occurrence}", activity, "f" * 64, occurrence)
+    before = {section: call("read", section=section)["entries"] for section in ("completed", "reflections", "sources")}
+    preview = call("preview_plan_change", operation="replace", **pair)
+    weeks = ("2026-W50", "2026-W51", "2026-W52", "2026-W53")
+    assert preview["current"]["activity_id"] == old
+    assert [preview["current_activity"], preview["replacement_activity"]] == before["completed"]
+    assert preview["change"] == {"expected_activity_id": old, "activity_id": new}
+    assert preview["versions"] == version(call, *weeks)
+    request = pair | {"decision": "substitute", "preview_version": preview["preview_version"]}
+    assert call("decide", **request) == {"error": "unconfirmed"}
+    assert call("decide", **pair, decision="substitute", confirmed=True) == {
+        "error": "invalid_input", "field": "preview_version",
+    }
+    assert version(call, *weeks) == preview["versions"]
+    saved = call("decide", **request, confirmed=True)
+    assert saved == {"id": walk, "versions": version(call, *weeks)}
+    assert call("decide", **request, confirmed=True) == {"error": "conflict"}
+    assert all(saved["versions"][week] != preview["versions"][week] for week in weeks)
+    outcome = call("outcomes", week="2026-W52")
+    assert outcome["by_id"] == {walk: "fulfilled"}
+    assert outcome["links"] == {walk: new}
+    after = call("read", section="completed")["entries"]
+    link_fields = {"version", "planned_id", "basis", "substitution"}
+    assert [{k: v for k, v in item.items() if k not in link_fields} for item in after] == [
+        {k: v for k, v in item.items() if k not in link_fields} for item in before["completed"]
+    ]
+    assert after[1]["planned_id"] == walk and after[1]["substitution"]
+    for section in ("reflections", "sources"):
+        assert call("read", section=section)["entries"] == before[section]
+
+
+@pytest.mark.parametrize("change", ["old_week", "new_week", "occupied", "current_link", "target_id"])
+def test_stale_replacement_preserves_existing_link(call, linked_commitment, change):
+    pair = linked_commitment
+    walk, old, new = (pair[name] for name in ("planned_id", "expected_activity_id", "activity_id"))
+    another = call("log", date="2026-12-30", type="walk", minutes=30)["id"]
+    other, = add(call, "2026-W53")["ids"]
+    preview = call("preview_plan_change", operation="replace", **pair)
+    current = old
+    if change in {"old_week", "new_week"}:
+        day = "2026-12-10" if change == "old_week" else "2026-12-30"
+        call("log", date=day, type="swim", minutes=20)
+    elif change == "occupied":
+        assert call("decide", planned_id=other, activity_id=new, decision="substitute", confirmed=True,
+                    versions=version(call, "2026-W53"))["id"] == other
+        assert call("preview_plan_change", operation="replace", **pair) == {"error": "conflict"}
+    elif change == "current_link":
+        weeks = preview["versions"]
+        assert call("decide", planned_id=walk, activity_id=old, decision="unlink", confirmed=True,
+                    versions=version(call, *weeks))["id"] == walk
+        assert call("decide", planned_id=walk, activity_id=another, decision="link",
+                    versions=version(call, *weeks))["id"] == walk
+        current = another
+    else:
+        pair = pair | {"activity_id": another}
+    before = version(call, *preview["versions"])
+    result = call("decide", **pair, decision="substitute", confirmed=True, preview_version=preview["preview_version"])
+    assert result == {"error": "conflict"}
+    assert call("outcomes", week="2026-W52")["links"] == {walk: current}
+    assert version(call, *before) == before
+
+
 @pytest.mark.parametrize("change", ["incoming", "edited", "removed"])
 def test_confirm_plan_checks_incoming_moves(call, record_id, change):
     walk, = add(call, "2026-W51")["ids"]

@@ -2,8 +2,10 @@
 
 Judge each run against its [evaluation case](../docs/evals.md) and the
 [release checks](../docs/evals.md#recommended-release-checks).
-A complete review covers both pilots and 17 short cases. The reminder case
-has four independent deliveries, so the complete set has 22 runs.
+A complete Codex review covers both pilots and 24 short cases. The reminder
+case has four independent deliveries and four discovery cases run on both
+routes, for a total of 33 runs. Review the installed Claude Code handoff
+using its local transcript and receipts. [Run the same handoff in Claude Code](README.md#run-the-same-handoff-in-claude-code)
 
 ## Build the review packet
 
@@ -40,7 +42,8 @@ lists it at the end of the turn as timing unverified.
 - **Saved record.** Compare SQLite rows in `before/record.db` and
   `record/record.db`. An empty `record.lock` can remain after deletion.
 - **Delivered invitations.** Check the `reserve` receipt and the matching
-  `acknowledge` request. Delivery cases include an additional
+  `acknowledge` request. Verify the returned `reserved_until` deadline.
+  Delivery cases include an additional
   `after-delivery.json` check for repeats. Rerun older deliveries based only
   on a `due` preview to exercise the reservation.
 
@@ -53,6 +56,10 @@ missing, or evidence is insufficient, mark it untested.
 
 The runner checks only scripted expectations, so a pass leaves the human
 decisions open. An automated failure needs a cited explanation and follow-up.
+The discovery, handoff and scheduler cases list routing, arguments, command
+results, saved rows and reply findings. Start at the packet's first provable
+mismatch. Follow its turn link to the underlying evidence. Missing earlier
+evidence still needs an untested decision even if a later stage failed.
 
 Answer the case-specific questions in the packet, then work through this table.
 

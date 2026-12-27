@@ -1,6 +1,6 @@
 # Activity import commands
 
-Run these like the other [record commands](commands.md).
+Follow [Run a command](commands.md#run-a-command).
 
 Read the UTF-8 CSV wherever the host can access it. Leave it in place and
 unchanged. Use an absolute path, a path relative to the working folder or
@@ -48,6 +48,21 @@ The result groups activity IDs or lines by week.
 The import saves in one transaction. If the input or any affected week
 changes after preview, nothing saves. Follow [conflict handling](commands.md#versions-and-conflicts)
 and preview again. To undo a mistaken match, [remove the import source](commands.md#remove-one-entry).
+
+## Read from a connected tool
+
+Find a read-only activity listing tool available in the host. If none fits,
+offer a CSV or conversational logging. Before the first fetch, name the tool
+and its service, agree on activity types and dates, and explain that the
+service handles the query and the AI provider sees the returned details. If
+another service is involved, name it when known. Wait for the person's agreement.
+
+Fetch completed activities for the agreed import. Request activity type, local
+date and time, duration and stable activity ID when the tool supports field
+selection. If the tool would return broader history, routes or health
+measurements, offer a CSV containing the import fields. On a tool error, say
+what could be read and offer a retry or a CSV. Normalize the rows below and
+pass them to the import preview. Save only rows the person confirms there.
 
 ## Connected activity rows
 

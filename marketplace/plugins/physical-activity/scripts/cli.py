@@ -29,6 +29,7 @@ OPERATIONS = {
     "reflect": profile.reflect,
     "review": profile.review,
     "plan": plans.plan,
+    "preview_plan_change": plans.preview_plan_change,
     "revise": plans.revise,
     "week": plans.week,
     "decide": plans.decide,

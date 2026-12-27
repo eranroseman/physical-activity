@@ -18,9 +18,12 @@ lunch might choose this plan for a week with rain in the forecast.
 ## One decision at a time
 
 Keep **one pending proposal in the conversation only**. Remember the person's
-reason, the exact change, the affected entries, the `record_id` and
-[versions](commands.md#versions-and-conflicts) you read. Say why you are suggesting the change and what it would alter. Leave
-the current plan and goal in force while the person considers it.
+reason, the exact change, the affected entries, the `record_id` and the
+[preview version](commands.md#plan-change-preview) or
+[affected-week versions](commands.md#versions-and-conflicts). Say what the
+change would alter and what reason the person gave. If you are inferring a
+reason, offer that interpretation for correction before building a proposal on
+it. Leave the current plan and goal in force while the person considers it.
 
 - Agreement must clearly refer to that change. A request to count a named
   dance session for a specific walk is explicit agreement. Permission to

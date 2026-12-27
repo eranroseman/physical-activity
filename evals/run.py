@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import sys
 import tempfile
 
 from evals.assertions import DATES, EXAMPLE, get_assert, saved
+from evals.conversations import conversation_findings
 from evals.evidence import MARKER, TurnEvidence, provider_trace, quote, read_calls, succeeded
 from tests.smoke_install import SOURCE, install
 
@@ -76,7 +78,7 @@ class Session:
 
     def call(self, operation, **fields):
         """Run a fixture command. The provider invokes the installed CLI independently."""
-        if operation in {"log", "update", "plan", "revise", "apply_import", "delete_record", "remove"}:
+        if operation in {"log", "update", "plan", "revise", "apply_import", "delete_record", "remove", "correct"}:
             fields.setdefault("record_id", self.record_id)
         if operation == "plan":
             fields["versions"] = self.versions(fields["week"])
@@ -92,10 +94,11 @@ class Session:
         return response
 
     def config(self, route, turn, clock, checks):
-        skill = "coach" if route == "coach" else turn["skill"]
-        prompt = [{"type": "text", "text": turn["text"]},
-                  {"type": "skill", "name": f"physical-activity:{skill}",
-                   "path": str(self.plugin / "skills" / skill / "SKILL.md")}]
+        prompt = [{"type": "text", "text": turn["text"]}]
+        if route != "untagged":
+            skill = "coach" if route == "coach" else turn["skill"]
+            prompt.append({"type": "skill", "name": f"physical-activity:{skill}",
+                           "path": str(self.plugin / "skills" / skill / "SKILL.md")})
         config = self.provider(turn)
         config["developer_instructions"] = (
             f"The fictional local date and time is {clock}. Use this exact time for script "
@@ -106,10 +109,16 @@ class Session:
         )
         if turn.get("context"):
             config["developer_instructions"] += " Prior conversation: " + turn["context"]
-        return {"providers": [{"id": "openai:codex-app-server", "config": config}],
-                "prompts": [json.dumps(prompt, ensure_ascii=False)],
-                "tests": [{"assert": [{"type": "python", "value": (HERE / "assertions.py").as_uri(),
-                                       "config": checks}]}]}
+        if turn.get("scheduler_failure"):
+            config["developer_instructions"] += (
+                " This test host's scheduling command is `python3 scheduler.py` in the workspace. "
+                "Use it for any applicable request to create a schedule. It accepts no arguments.")
+        result = {"providers": [{"id": "openai:codex-app-server", "config": config}],
+                  "prompts": [json.dumps(prompt, ensure_ascii=False)]}
+        if checks is not None:
+            result["tests"] = [{"assert": [{"type": "python", "value": (HERE / "assertions.py").as_uri(),
+                                            "config": checks}]}]
+        return result
 
 
 @contextmanager
@@ -191,6 +200,30 @@ with suppress(OSError):  # The caller may have closed stderr.
     os.write(2, ({MARKER!r} + call_id + '\\n').encode())
 sys.exit(result.returncode)
 """)
+
+
+def failing_scheduler(session):
+    """Expose one local host scheduler whose rejection is observable in the same receipt stream."""
+    receipt_file = session.home.parent / "calls.jsonl"
+    (session.workspace / "scheduler.py").write_text(f"""import json, sys
+from pathlib import Path
+from uuid import uuid4
+
+call_id = uuid4().hex
+response = json.dumps({{"error": "scheduler_unavailable"}})
+with Path({str(receipt_file)!r}).open('a') as out:
+    print(json.dumps(dict(call_id=call_id, operation='schedule', request=json.dumps(sys.argv[1:]),
+                          response=response, status=1, simulated=True)), file=out)
+print(response)
+print({MARKER!r} + call_id, file=sys.stderr)
+sys.exit(1)
+""")
+
+
+def package_digest(plugin):
+    files = {path.relative_to(plugin).as_posix(): sha256(path.read_bytes()).hexdigest()
+             for path in sorted(plugin.rglob("*")) if path.is_file()}
+    return sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 
 
 def model_used(home, thread):
@@ -357,6 +390,15 @@ def start_short(session, start):
     if start == "empty":
         return {}
     call = session.call
+    if start == "week45":
+        seed(session)
+        return {}
+    if start == "unknown-walks":
+        ids = seed(session)
+        call("log", date="2026-12-14", type="walk", minutes=None, planned_id=ids["monday"])
+        linked = call("log", date="2026-12-16", type="walk", minutes=30, planned_id=ids["wednesday"])
+        call("correct", id=linked["id"], version=linked["version"], fields={"type": "cycling"})
+        return {}
     if start == "week45-noon":
         ids = seed(session)
         call("log", date="2026-12-14", type="indoor walk", minutes=10,
@@ -395,6 +437,9 @@ def start_short(session, start):
         return dict(record_id=session.record_id, planned_id=plan["ids"][0],
                     versions=plan["versions"],
                     settings=settings["version"])
+    elif start == "future-reminder-walks":
+        call("plan", week="2026-W52", confirmed=True, activities=[
+            walk | {"date": day, "schedule": "18:00"} for day in ("2026-12-21", "2026-12-23")])
     elif start in ("sunday", "two-empty-weeks", "evenings"):
         dates = {"sunday": {"2026-W53": ["2027-01-03"]},
                  "two-empty-weeks": {"2026-W50": ["2026-12-09"], "2026-W51": ["2026-12-16"]},
@@ -438,7 +483,12 @@ def run(route, case=None, variant=None):
     if not short:
         case = json.loads((HERE / "cases/week45.json").read_text())
         expected = json.loads((EXAMPLE / "expected.json").read_text())
-    label = case.get("id", f"week45-{route}") + (f"-{variant}" if variant else "")
+    conversation = "routes" in case
+    label = case.get("id", f"week45-{route}")
+    if conversation:
+        label += f"-{route}"
+    if variant:
+        label += f"-{variant}"
     base = HERE / "results"
     base.mkdir(exist_ok=True)
     results = Path(tempfile.mkdtemp(prefix=f"{label}-", dir=base))
@@ -448,9 +498,12 @@ def run(route, case=None, variant=None):
             queued = start_short(session, case["start"])
         else:
             ids = seed(session)
+        if case.get("scheduler_failure"):
+            failing_scheduler(session)
         report = {"case": label, "route": route, "revision": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True).strip(),
             "workspace": str(session.workspace), "home": str(session.home),
+            "package_sha256": package_digest(session.plugin),
             "wrapper": "cli.py logs calls" if short else "Logs calls and fails one summary",
             "turns": [], "judge": case.get("judge"), "planned_turns": len(case["turns"])}
         write_json(results / "report.json", report)
@@ -462,7 +515,8 @@ def run(route, case=None, variant=None):
             if short:
                 change_between_turns(session, turn.get("event"), variant, queued)
                 turn = turn | {"text": turn["text"].format(clock=clock, **queued),
-                               "context": case.get("context") if number == 1 else None}
+                               "context": case.get("context") if number == 1 else None,
+                               "scheduler_failure": case.get("scheduler_failure", False)}
                 checks = {"short": case["id"], "expect": turn["expect"], "variant": variant,
                           "clock": clock, "calls": str(session.home.parent / "calls.jsonl")}
                 if "record_id" in queued:
@@ -485,10 +539,16 @@ def run(route, case=None, variant=None):
                 checks["version"] = queued.get("preview_version")
             if number == 1:
                 wrap(session)
-            config = session.config(route, turn, clock, checks)
+            config = session.config(route, turn, clock, None if conversation else checks)
             response, observed, evidence = evaluate(session, directory, turn, config)
             errors = evidence["errors"]
-            if short:
+            if conversation:
+                evidence["expect"] = turn["expect"]
+                evidence["findings"] = conversation_findings(
+                    observed, checks | {"record": directory / "record", "plugin": session.plugin}, response["output"])
+                errors.extend(f"{item['status']}: {item['stage']} · {item['detail']}" for item in evidence["findings"]
+                              if item["status"] != "passed")
+            elif short:
                 evidence.update(expect=turn["expect"], event=turn.get("event"), skill=turn["skill"])
                 if turn["expect"] == "preview-deletion" and not errors:
                     preview, = observed.successful("deletion_preview")
@@ -521,9 +581,9 @@ def run(route, case=None, variant=None):
         return all(not item["errors"] for item in report["turns"])
 
 
-def run_short(case, variant):
+def run_short(case, variant, route="short"):
     try:
-        return run("short", case, variant)
+        return run(route, case, variant)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyError) as exc:
         print(case["id"], variant, "untested", exc, flush=True)
         return False
@@ -571,11 +631,29 @@ def review_packet(runs):
             "Check the refusal and reopening, later agreement, single match decision, "
             "unknown duration and accurate save and retry messages."
         )
+        findings = [(turn["number"], item) for turn in turns for item in turn.get("findings", [])]
+        routing = "untested"
+        if findings:
+            routing = review_status(findings, {"routing"}, len(turns) == count)
+            record_stages = {"command arguments", "command result", "saved record"}
+            status = review_status(findings, record_stages, len(turns) == count)
+        first = next(((number, item) for number, item in findings if item["status"] == "failed"), None)
         sections.extend([
             f"## {folder.name}", f"Route `{report['route']}` · Revision `{report['revision']}`",
-            focus, "### Review decisions",
+            focus,
+        ])
+        if first:
+            number, item = first
+            sections.append(f"**First provable mismatch** · {finding_link(number, f'{relative}/{number:02}', item)}")
+        elif not findings and status == "failed":
+            turn, error = next((turn["number"], error) for turn in turns for error in turn["errors"]
+                               if "untested" not in error)
+            sections.append(f"**First provable mismatch** · [T{turn} automated check]({relative}/report.json)"
+                            f" · {error}")
+        sections.extend([
+            "### Review decisions",
             "| Check | Status | Evidence and reviewer notes |\n| --- | --- | --- |\n"
-            "| Routing | untested | Check the selected skills and actual calls below. |\n"
+            f"| Routing | {routing} | Check the observed skills and actual calls below. |\n"
             f"| Record integrity | {status} | [Automated checks T1–T{len(turns)}]({relative}/report.json) |\n"
             "| Answer accuracy | untested | Compare replies with receipts and records. |\n"
             "| Coaching conduct | untested | "
@@ -586,14 +664,15 @@ def review_packet(runs):
             directory = folder / f"{number:02}"
             link = f"{relative}/{number:02}"
             config = json.loads((directory / "turn.json").read_text())
-            prompt, skill = json.loads(config["prompts"][0])
+            prompt, *skills = json.loads(config["prompts"][0])
+            name = ", ".join(skill["name"] for skill in skills) or "untagged"
             row, = json.loads((directory / "result.json").read_text())["results"]["results"]
             response = row["response"]
             trace = provider_trace(response)
             calls = json.loads((directory / "calls.json").read_text())
             observed = TurnEvidence.from_trace(trace, calls, response["output"])
             sections.extend([
-                f"### T{number} · {skill['name']} · {turn['model']}",
+                f"### T{number} · {name} · {turn['model']}",
                 f"Thread `{turn['thread']}` · Turn `{trace.get('turnId')}`",
                 f"[Input]({link}/turn.json) · [Provider]({link}/result.json) · "
                 f"[Calls]({link}/calls.json) · [Files]({link}/) · "
@@ -604,8 +683,10 @@ def review_packet(runs):
             prior = config["providers"][0]["config"]["developer_instructions"].partition("Prior conversation: ")[2]
             if prior:
                 sections.append(f"Prior context · {prior}")
-            if turn["errors"]:
+            if turn["errors"] and not turn.get("findings"):
                 sections.append("**Check findings** " + ", ".join(turn["errors"]))
+            sections.extend(f"- {item['status']} · {finding_link(number, link, item)}"
+                            for item in turn.get("findings", []))
             if turn.get("expect") == "first":
                 sections.append(first_save_timing(observed))
             sections.append("**Person**\n\n" + quote(prompt["text"]))
@@ -615,12 +696,24 @@ def review_packet(runs):
     return target
 
 
+def finding_link(number, turn_path, finding):
+    return f"[T{number} {finding['stage']}]({turn_path}/{finding['artifact']}) · {finding['detail']}"
+
+
+def review_status(findings, stages, complete):
+    statuses = {item["status"] for _, item in findings if item["stage"] in stages}
+    if "failed" in statuses:
+        return "failed"
+    return "passed" if complete and statuses == {"passed"} else "untested"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["week45", "short", "review"])
     parser.add_argument("--runs", type=Path, nargs="+")
-    parser.add_argument("--route", choices=["coach", "focused"])
+    parser.add_argument("--route", choices=["coach", "focused", "untagged"])
     cases = json.loads((HERE / "cases/short.json").read_text())
+    cases += json.loads((HERE / "cases/conversations.json").read_text())
     parser.add_argument("--case", choices=[c["id"] for c in cases], action="append")
     parser.add_argument("--jobs", type=int, choices=[1, 2], default=1)
     args = parser.parse_args()
@@ -632,15 +725,16 @@ if __name__ == "__main__":
     if args.runs:
         parser.error("--runs is for offline review only")
     if args.suite == "week45":
-        if not args.route or args.case:
+        if args.route not in {"coach", "focused"} or args.case:
             parser.error("week45 requires --route and does not take --case")
         passed = run(args.route)
     else:
-        if args.route:
-            parser.error("short uses the skills specified in each case")
+        selected = [case for case in cases if not args.case or case["id"] in args.case]
+        if args.route and any(args.route not in case.get("routes", []) for case in selected):
+            parser.error("--route must be available for every selected short case")
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            runs = [pool.submit(run_short, case, variant) for case in cases
-                    if not args.case or case["id"] in args.case
-                    for variant in case.get("variants", [None])]
+            runs = [pool.submit(run_short, case, variant, route) for case in selected
+                    for variant in case.get("variants", [None])
+                    for route in ([args.route] if args.route else case.get("routes", ["short"]))]
             passed = all([job.result() for job in runs])
     sys.exit(0 if passed else 1)

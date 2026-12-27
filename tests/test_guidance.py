@@ -22,7 +22,7 @@ def test_guidance_resolves(tmp_path):
         # Installers skip a skill whose header a strict parser rejects.
         fields = yaml.safe_load(header)
         assert fields["name"] == skill.parent.name
-        assert fields["description"].strip()
+        assert fields["description"].startswith("Use when ")
         assert (skill.parent / "../../scripts/cli.py").is_file()
         picker = yaml.safe_load((skill.parent / "agents/openai.yaml").read_text(encoding="utf-8"))
         assert picker["interface"]["display_name"] and picker["interface"]["short_description"]
@@ -72,6 +72,7 @@ def test_scheduled_check_example(record_id, raw_call):
     assert raw_call("read", section="preferences")["fields"] == {}
     reserved = raw_call("reserve", **request)
     assert reserved["invitations"] == [review]
+    assert reserved["reserved_until"] == "2026-12-20T18:10:00-06:00"
     assert raw_call("reserve", **request)["invitations"] == []
     assert "version" in raw_call("acknowledge", **acknowledgement)
     assert raw_call("due", **preview)["invitations"] == []
@@ -148,6 +149,32 @@ def test_record_command_examples(call, raw_call):
     undo = decisions["unskip"] | {"planned_id": skip, "versions": unlinked["versions"]}
     assert raw_call("decide", **undo)["id"] == skip
     assert run("outcomes")["by_id"][skip] == "unknown"
+
+
+def test_plan_change_preview_examples(record_id, call, raw_call):
+    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
+    section = commands.split("\n## Plan change preview\n")[1].split("\n## ")[0]
+    revision, revise, replacement, decide = [json.loads(example) for example in re.findall(r"`(\{.*?\})`", section)]
+    planned_id, = call("plan", week="2026-W53", activities=[{
+        "type": "walk", "minutes": 30, "intensity": "moderate", "date": "2027-01-03", "schedule": "after lunch",
+    }], confirmed=True, versions={"2026-W53": call("week", week="2026-W53")["version"]})["ids"]
+    revision["planned_id"] = planned_id
+    offered = raw_call("preview_plan_change", **revision)
+    assert offered["record_id"] == record_id
+    assert offered["change"] == revise["changes"]
+    revise.update(id=planned_id, record_id=offered["record_id"], preview_version=offered["preview_version"])
+    assert raw_call("revise", **revise)["id"] == planned_id
+
+    walk = call("log", date="2027-01-04", type="walk", minutes=20, planned_id=planned_id)["id"]
+    dance = call("log", date="2027-01-05", type="dance", minutes=25)["id"]
+    replacement.update(planned_id=planned_id, expected_activity_id=walk, activity_id=dance)
+    offered = raw_call("preview_plan_change", **replacement)
+    assert offered["current_activity"]["id"] == walk
+    assert offered["replacement_activity"]["id"] == dance
+    decide.update(offered["change"], planned_id=planned_id, record_id=offered["record_id"],
+                  preview_version=offered["preview_version"])
+    assert raw_call("decide", **decide)["id"] == planned_id
+    assert call("outcomes", week="2027-W01")["links"] == {planned_id: dance}
 
 
 def test_deletion_and_first_save_examples(raw_call, record_id):

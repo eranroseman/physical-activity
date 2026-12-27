@@ -11,7 +11,7 @@ MARKER = "ACTIVITY_EVAL_CALL="
 OPERATIONS = frozenset((
     "status", "setup", "log", "read", "correct", "update", "reflect", "plan", "revise", "week",
     "decide", "outcomes", "preview", "apply_import", "summary", "due", "reserve", "acknowledge",
-    "review", "remove", "deletion_preview", "delete_record",
+    "review", "remove", "deletion_preview", "delete_record", "preview_plan_change",
 ))
 
 
@@ -41,7 +41,8 @@ def label(call):
         outcome = "simulated failure"
     else:
         outcome = "failed" if call.get("status") else "outcome unknown"
-    return f"{operation if operation in OPERATIONS else 'unknown'} ({outcome})"
+    name = operation if operation in OPERATIONS or operation == "schedule" else "unknown"
+    return f"{name} ({outcome})"
 
 
 def quote(text):

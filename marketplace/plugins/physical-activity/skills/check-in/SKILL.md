@@ -1,6 +1,6 @@
 ---
 name: check-in
-description: Review the week together. Use when the person wants to reflect on their week, or a weekly review is due or postponed.
+description: Use when the person wants to reflect on how their activity week went, asks to resume a weekly review, accepts a check-in, or has a due or postponed invitation.
 ---
 
 # Review the week together
@@ -18,23 +18,25 @@ Start when the person requests or accepts a review. Follow
 [the coaching approach](../../references/coaching.md) and
 [the weekly review commands](../../references/commands.md#weekly-review).
 
-1. **Log new activity.** Call the Skill tool with "physical-activity:log" for
-   anything newly reported. Done when each report has a receipt. A quick log
-   ends there.
+1. **Log new activity.** Call the Skill tool with "physical-activity:log" to
+   save anything newly reported and return its receipt. Keep the saved IDs for
+   any plan decision and the summary. A quick log ends with its receipt.
 2. **Open the week.** Follow
    [First save](../../references/commands.md#first-save). Use the requested or
    invited Monday–Sunday week. With `read` on `reviews`, resume from
    the saved review's `answers`.
 3. **Settle open decisions.** For an explicit skip or substitution decision,
    including “keep it separate”, call the Skill tool with
-   "physical-activity:plan". For an `incompatible` link, read the paired
+   "physical-activity:plan" with any saved activity ID and known commitment.
+   For an `incompatible` link, read the paired
    completed entry. Call the Skill tool with "physical-activity:log" to resolve
    an attempt. For an entry marked `substitution: true`, call it with
    "physical-activity:plan". Leave a decision closed until the person reopens
    it. “I don't remember” leaves the outcome unknown.
 4. **Reflect the week.** Call the Skill tool with "physical-activity:progress"
-   to summarize the invited or requested week. Acknowledge linked attempts.
-   Ask what happened only when an unknown outcome has no linked attempt.
+   with the invited or requested Monday–Sunday dates and receipts from step 1.
+   Request the summary using those saved entries. Acknowledge linked attempts.
+   Ask what happened for an unknown outcome with `reason_by_id` of `no_link`.
 5. **Ask one question at a time.** For a confirmed change, ask how it worked,
    for example “How did lunchtime work for you compared with the evening?”
    Completion alone doesn't tell you whether it helped. Explore barriers

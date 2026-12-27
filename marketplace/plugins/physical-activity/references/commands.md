@@ -168,7 +168,8 @@ Keep the ID and versions captured when preparing a proposal, preview or
 scheduled check. A stale ID ends a scheduled check silently. Otherwise stop
 and revisit the intent. Never fetch a new ID to replay an old request.
 
-For each affected ISO week call `week` and put its single `version` in
+For revisions and link replacements, use [Plan change preview](#plan-change-preview).
+For calls using `versions`, call `week` for each affected ISO week and put its single `version` in
 `versions` under the week name. Find the original `week` by ID in
 `read` with section `planned`. The current week is where it appears in
 `active`. Use the completed activity's actual date for its week.
@@ -176,7 +177,7 @@ For each affected ISO week call `week` and put its single `version` in
 | Change | Weeks in `versions` |
 | --- | --- |
 | Plan or add activities | The requested week |
-| Revise a commitment | Original, current and any new destination |
+| Revise a commitment with a week-version map | Original, current and any new destination |
 | Decide, including undoing a decision | Original, current and the completed activity's week if involved |
 
 If two reads give different versions for the same week, or a save returns
@@ -204,10 +205,8 @@ receipts return updated `versions`.
 
 Create one entry per new occurrence. Use `date: null` for an open day.
 A `schedule` can be a local time like `12:30` or text like “after lunch”.
-Confirm the exact activities, any fallback and the condition for using it.
-Use `revise` for an agreed change to an existing commitment. Set `confirmed`
-to `true` only after agreement. A refusal or a correction to the reason
-for a proposal ends that proposal.
+Follow [One decision at a time](planning.md#one-decision-at-a-time) to agree on
+the activities and fallback. Use `confirmed: true` after agreement.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
@@ -215,14 +214,33 @@ for a proposal ends that proposal.
 | `plan` | `{"record_id":"0123456789abcdef0123456789abcdef","week":"2026-W53","activities":[{"type":"walk","intensity":"moderate","minutes":30,"date":"2027-01-03","schedule":"after lunch","fallback":{"condition":"rain","type":"indoor walk","minutes":10}}],"versions":{"2026-W53":"v0"},"confirmed":true}` | `{"ids":["p-123"],"versions":{"2026-W53":"v1"}}` |
 | `revise` | `{"record_id":"0123456789abcdef0123456789abcdef","id":"p-123","changes":{"date":"2027-01-04"},"versions":{"2026-W53":"v1","2027-W01":"v0"},"confirmed":true}` | `{"id":"p-123","versions":{"2026-W53":"v2","2027-W01":"v1"}}` |
 
+## Plan change preview
+
+Call `preview_plan_change` before seeking agreement to revise an existing
+commitment or replace its current activity link. The reply has `record_id`,
+`planned_id`, effective `current` fields (with `original_week` and `week`),
+the exact `change`, affected `versions` and `preview_version`. A link
+replacement also returns `current_activity` and `replacement_activity`.
+
+- **Revision.** Preview with `{"operation":"revise","planned_id":"p-123","changes":{"date":"2027-01-04"}}`.
+  After agreement, call `revise` with
+  `{"record_id":"0123456789abcdef0123456789abcdef","id":"p-123","changes":{"date":"2027-01-04"},"preview_version":"v1","confirmed":true}`.
+- **Replace a link with a different completed activity.** Preview with
+  `{"operation":"replace","planned_id":"p-123","expected_activity_id":"a-123","activity_id":"a-456"}`.
+  After agreement, call `decide` with
+  `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-123","decision":"substitute","expected_activity_id":"a-123","activity_id":"a-456","preview_version":"v2","confirmed":true}`.
+
+Use the returned record ID and preview version. Send the exact previewed fields
+with the write. A preview-based write uses `preview_version` in place of the
+week-version map. A conflict calls for a fresh preview and agreement. A failed
+replacement preserves the original link and both completed activities.
+
 ## Outcomes and decisions
 
-Log the activity right away. For a clear attempt, include `planned_id` and
-optionally `basis` in `log`. The default basis is `attempt`. Use the agreed
-fallback condition, such as `rain`, only when the person reports it applied.
-If the link is uncertain or the activity differs, log it separately. Use
-`decide` with `link` after clarifying an attempt, including an imported one.
-Include `basis` here too if the person confirms the fallback condition.
+For an attempt link, `log` accepts `planned_id` and optional `basis`.
+An existing completed activity can be linked with `decide` using `link` and both
+IDs. The default basis is `attempt`. A fallback basis is the exact agreed
+condition, such as `rain`.
 
 `outcomes` measures each link against the latest agreed plan. Each commitment
 can credit one completed activity, and each activity can credit one commitment.
@@ -234,17 +252,22 @@ can credit one completed activity, and each activity can credit one commitment.
 | `skipped` | The person explicitly reported skipping that commitment. |
 | `unknown` | The commitment has no link or skip, the linked attempt has unreported minutes, or the link is incompatible. An untimed attempt still appears in `links`. |
 
-Type and intensity match regardless of capitalization. Use the exact agreed
-fallback condition for `basis`.
+Type and intensity match regardless of capitalization. For each `unknown`
+commitment, `reason_by_id` gives `no_link` for no credited activity,
+`untimed_attempt` for an attempt with unreported minutes, or `incompatible_link`
+for a link that needs clarification. Compatible untimed attempts still appear in
+`links`. Incompatible links appear in `incompatible`.
 
-Every `decide` request needs [the versions](#versions-and-conflicts) you read.
+`decide` uses [affected-week versions](#versions-and-conflicts) for ordinary
+decisions and an exact [preview version](#plan-change-preview) for replacement.
 
 A `needs_decision` receipt means the activity was logged separately because
-the commitment was skipped or already has an attempt or substitution. To undo
-a skip, confirm the planned ID and use `unskip`. To remove an attempt or
-substitution, confirm both IDs and use `unlink`. Both require `confirmed: true`
-and preserve the completed entry. Use `unlink` before counting a different
-activity for that commitment or changing an attempt into a substitution.
+the commitment was skipped or already has an attempt or substitution. `unskip`
+takes the planned ID. `unlink` removes the link for the two supplied IDs and
+preserves the completed entry. `substitute`, `unskip` and `unlink` require
+`confirmed: true`. Use the replacement preview to switch to a different activity
+in one operation. To change an attempt into a substitution for the same activity,
+unlink the attempt first.
 
 Check `outcomes` after corrections. Its `incompatible` map
 and the correction receipt identify attempts that no longer match and
@@ -252,10 +275,7 @@ substitutions whose approved details changed. Use `read` on `completed` to
 identify the link. An attempt has `basis`. An entry with `substitution: true`
 can be approved again with a fresh `substitute` for the same pair.
 
-Save a skip only on an explicit report. Check `outcomes.declined` before
-suggesting a substitution. Leave a declined pairing closed until the person
-reopens it. Only their explicit agreement to count
-that activity for that commitment authorizes `confirmed: true`.
+`outcomes.declined` lists the declined activity and commitment pairs.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
@@ -266,7 +286,7 @@ that activity for that commitment authorizes `confirmed: true`.
 | `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-789","activity_id":"a-789","decision":"substitute","confirmed":true,"versions":{"2026-W51":"v6"}}` | `{"id":"p-789","versions":{"2026-W51":"v7"}}` |
 | `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"skip","versions":{"2026-W51":"v7"}}` | `{"id":"p-012","versions":{"2026-W51":"v8"}}` |
 | `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"unskip","confirmed":true,"versions":{"2026-W51":"v8"}}` | `{"id":"p-012","versions":{"2026-W51":"v9"}}` |
-| `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
+| `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"reason_by_id":{},"declined":[],"rescheduled":[]}` |
 
 ## Summary
 
@@ -291,7 +311,7 @@ With one 30-minute walk planned and 20 minutes completed, it returns this.
     "by_id": {"p-123": "partial"},
     "counts": {"fulfilled": 0, "partial": 1, "skipped": 0, "unknown": 0},
     "links": {"p-123": "a-123"},
-    "incompatible": {}, "declined": [], "rescheduled": []
+    "incompatible": {}, "reason_by_id": {}, "declined": [], "rescheduled": []
   }]
 }
 ```

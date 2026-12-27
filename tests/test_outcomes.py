@@ -42,7 +42,7 @@ def test_week_decisions(week45, call):
         week, = summary["weeks"]
         for name in ("activities", "known_minutes", "missing_durations"):
             assert summary[name] == week[name] == expected[name]
-        for name in ("counts", "links", "declined"):
+        for name in ("counts", "links", "declined", "reason_by_id"):
             assert week[name] == result[name]
         assert result["counts"] == expected["counts"]
         assert result["links"] == {ids[p]: ids[a] for p, a in expected["links"].items()}
@@ -50,6 +50,7 @@ def test_week_decisions(week45, call):
             {name: ids[value] for name, value in pair.items()} for pair in expected["declined"]
         ]
         assert result["by_id"][ids["friday"]] == ("fulfilled" if step == 2 else "unknown")
+        assert result["reason_by_id"] == ({} if step == 2 else {ids["friday"]: "no_link"})
         done = call("read", section="completed")["entries"]
         assert [e["id"] for e in done] == [ids["indoor"], ids["walk"], ids["dance"]]
         assert len(done) == expected["activities"]
@@ -101,7 +102,9 @@ def test_clarify_skip_and_correct(call):
     assert call("outcomes", week=WEEK)["by_id"][monday] == "partial"
     call("correct", id=done["id"], fields={"minutes": 30}, version=activity(call, done["id"])["version"])
     skip = call("decide", decision="skip", planned_id=wednesday, versions=versions(call))
-    assert call("outcomes", week=WEEK)["by_id"] == {monday: "fulfilled", wednesday: "skipped", friday: "unknown"}
+    outcomes = call("outcomes", week=WEEK)
+    assert outcomes["by_id"] == {monday: "fulfilled", wednesday: "skipped", friday: "unknown"}
+    assert outcomes["reason_by_id"] == {friday: "no_link"}
     call("revise", id=monday, changes={"minutes": 40}, confirmed=True, versions=skip["versions"])
     assert call("outcomes", week=WEEK)["by_id"][monday] == "partial"
 
@@ -309,6 +312,11 @@ def test_unknown_attempt_and_changed_substitution(week45, call):
     receipt = call("correct", id=week45["dance"], version=activity(call, week45["dance"])["version"],
                     fields={"minutes": 1})
     assert receipt["incompatible"] == {fri: week45["dance"]}
+    result = call("outcomes", week=WEEK)
+    assert result["reason_by_id"] == {wed: "untimed_attempt", fri: "incompatible_link"}
+    assert result["links"][wed] == week45["walk"]
+    assert result["incompatible"] == {fri: week45["dance"]}
+    assert result["counts"] == {"fulfilled": 1, "partial": 0, "skipped": 0, "unknown": 2}
     with record.reading() as db:
         history = PlanningHistory(db)
     walk, dance = [adherence.assess(history, key) for key in (wed, fri)]

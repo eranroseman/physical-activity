@@ -98,9 +98,8 @@ def _check(db, now, planned_id, scheduled_for, *, reserve):
         db.executemany("INSERT INTO reminders (id, planned_id, reserved_until) VALUES (?, ?, ?) "
                        "ON CONFLICT(id) DO UPDATE SET reserved_until = excluded.reserved_until",
                        [(item["id"], item.get("planned_id"), expires) for item in invitations])
-        token = "reserved"
-    else:
-        token = record.version([settings, rows])
+        return {"invitations": invitations, "version": f"reserved@{now}", "reserved_until": expires}
+    token = record.version([settings, rows])
     return {"invitations": invitations, "version": f"{token}@{now}"}
 
 

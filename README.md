@@ -158,8 +158,10 @@ passed on that system. You can also
 On Linux, Codex CLI 0.175.0 saved one fictional 20-minute walk and read it
 from another folder without a permission failure. On Claude Code 2.1.310,
 two scripted sessions saved fictional walks before and after a temporary
-plugin update using the same permission rules. The live check is tracked in
-[issue #7](https://github.com/eranroseman/physical-activity/issues/7).
+plugin update using the same permission rules. The live permission check is
+tracked in [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
+The installed coach handoff is tracked in
+[issue #8](https://github.com/eranroseman/physical-activity/issues/8).
 
 ## Find what you need
 

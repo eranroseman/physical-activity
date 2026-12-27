@@ -327,6 +327,67 @@ def test_matching_skill_inputs_and_sandbox(tmp_path):
         assert prompts == [turn["text"], turn["text"]]
 
 
+def test_untagged_turn_keeps_the_same_user_prompt(tmp_path):
+    session = run.Session(tmp_path / "work", tmp_path / "home", tmp_path / "plugin")
+    turn = {"text": "My saved Wednesday walk was 25 minutes, not 30.", "skill": "log"}
+    named = session.config("coach", turn, "2026-12-20T18:00:00-06:00", {})
+    untagged = session.config("untagged", turn, "2026-12-20T18:00:00-06:00", {})
+    text, skill = json.loads(named["prompts"][0])
+    assert skill["name"] == "physical-activity:coach"
+    assert json.loads(untagged["prompts"][0]) == [text]
+
+
+def test_route_evidence_reads_relative_and_grouped_skill_paths(tmp_path):
+    plugin = tmp_path / "plugin"
+    items = [
+        {"id": "one", "type": "commandExecution", "command": (
+            f"/bin/bash -lc 'cd {plugin}/skills/.. && cat skills/{{log,check-in}}/SKILL.md references/commands.md'"),
+         "exitCode": 0, "aggregatedOutput": "---\nname: log\n---\n---\nname: check-in\n---"},
+        {"id": "two", "type": "commandExecution", "command": "cat skills/progress/SKILL.md", "cwd": str(plugin),
+         "exitCode": 0, "aggregatedOutput": "---\nname: progress\n---"},
+    ]
+    config = {"expect": "check-in-progress", "plugin": plugin, "clock": "2026-12-20T18:00:00-06:00"}
+
+    def routing(entries, expect="check-in-progress"):
+        trace = {"items": entries, "threadId": "t", "turnId": "1", "serverRequests": []}
+        observed = TurnEvidence.from_trace(trace, [], "Saved")
+        findings = run.conversation_findings(observed, config | {"expect": expect}, "Saved")
+        return next(f for f in findings if f["stage"] == "routing")
+
+    assert routing(items)["status"] == "passed"
+    assert "check-in and log" in routing(items)["detail"]
+    assert routing(items[::-1])["status"] == "failed"
+    assert routing(items, "weekly-reflection")["status"] == "untested"
+    log_first = items[0] | {"aggregatedOutput": "---\nname: log\n---"}
+    check_in = items[0] | {"id": "another", "aggregatedOutput": "---\nname: check-in\n---"}
+    assert routing([log_first, check_in, items[1]])["status"] == "passed"
+    spoof = items[0] | {"command": "cat skills/{log,check-in}/SKILL.md", "cwd": str(tmp_path / "other")}
+    assert routing([spoof, items[1]])["status"] == "untested"
+    coach_only = items[1] | {"command": "cat skills/coach/SKILL.md", "aggregatedOutput": "---\nname: coach\n---"}
+    assert routing([coach_only], "profile-correction")["status"] == "passed"
+    assert routing([log_first, coach_only], "profile-correction")["status"] == "failed"
+
+
+def test_review_cites_first_provable_mismatch_for_untagged_turn(saved_run):
+    folder = saved_run([], planned_turns=1)
+    directory = folder / "01"
+    config = json.loads((directory / "turn.json").read_text())
+    config["prompts"] = [json.dumps(json.loads(config["prompts"][0])[:1])]
+    run.write_json(directory / "turn.json", config)
+    report = json.loads((folder / "report.json").read_text())
+    report["turns"][0]["findings"] = [
+        {"stage": "routing", "status": "untested", "detail": "No skill selection observed", "artifact": "result.json"},
+        {"stage": "command arguments", "status": "failed", "detail": "Wrong dates", "artifact": "calls.json"},
+        {"stage": "reply", "status": "failed", "detail": "Wrong total", "artifact": "result.json"},
+    ]
+    run.write_json(folder / "report.json", report)
+    packet = run.review_packet([folder]).read_text()
+    assert "T1 · untagged" in packet
+    assert "First provable mismatch" in packet
+    assert "[T1 command arguments](../example/01/calls.json)" in packet
+    assert "[T1 routing](../example/01/result.json)" in packet
+
+
 def test_failure_after_receipt(tmp_path, root):
     plugin = shutil.copytree(run.SOURCE / "plugins/physical-activity", tmp_path / "plugin")
     case = run.Session(root, tmp_path / "home", plugin)
@@ -696,6 +757,8 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     missing = get_assert("Invitation", with_events(context, [only_preview, events[1]]))
     assert not missing["pass"] and "untested" in missing["reason"]
     assert get_assert("Invitation", with_events(context, [only_preview, *events]))["pass"]
+    wrong_deadline = events[0] | {"response": json.dumps(due | {"reserved_until": now})}
+    assert not get_assert("Invitation", with_events(context, [wrong_deadline, events[1]]))["pass"]
     invalid = only_preview | {"status": 1, "request": json.dumps(scheduled),
                               "response": json.dumps({"error": "invalid_input"})}
     assert not get_assert("Invitation", with_events(context, [invalid, only_preview, *events]))["pass"]
@@ -810,6 +873,113 @@ def test_overlapping_csv_needs_both_decisions(root, tmp_path):
 def receipt(case, op, **request):
     return {"operation": op, "request": json.dumps(request), "status": 0,
             "response": json.dumps(case.call(op, **request))}
+
+
+def test_handoff_evidence_binds_the_single_save_to_the_substitution(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    ids = run.seed(case)
+    before = shutil.copytree(case.record, root / "before")
+    logged = receipt(case, "log", record_id=case.record_id, date="2026-12-19", type="dance", minutes=25)
+    activity_id = json.loads(logged["response"])["id"]
+    decision = receipt(case, "decide", record_id=case.record_id, planned_id=ids["friday"],
+                       activity_id=activity_id, decision="substitute", confirmed=True,
+                       versions=case.versions("2026-W51"))
+    config = {"record": str(case.record), "before": str(before), "expect": "log-plan",
+              "clock": "2026-12-20T18:00:00-06:00", "plugin": str(case.plugin)}
+
+    def findings(*events):
+        observed = observe(events)
+        return {item["stage"]: item for item in run.conversation_findings(
+            observed, config, "I logged 25 minutes of dancing and counted it in place of Friday's walk.")}
+
+    valid = findings(logged, decision)
+    assert valid["routing"]["status"] == "untested"
+    assert valid["command arguments"]["status"] == "passed"
+    assert valid["saved record"]["status"] == "passed"
+    assert valid["reply"]["status"] == "passed"
+    denied = run.conversation_findings(observe([logged, decision]), config,
+                                       "I saved the 25-minute dance. I did not count it as your Friday walk.")
+    assert next(item for item in denied if item["stage"] == "reply")["status"] == "failed"
+    wrong = decision | {"request": decision["request"].replace(activity_id, "different")}
+    assert findings(logged, wrong)["command arguments"]["status"] == "failed"
+    assert findings(logged, logged, decision)["command arguments"]["status"] == "failed"
+    assert findings(decision, logged)["command arguments"]["status"] == "failed"
+
+
+def test_check_in_handoff_queries_exact_week_after_save(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "adjacent-weeks")
+    before = shutil.copytree(case.record, root / "before")
+    logged = receipt(case, "log", record_id=case.record_id, date="2026-12-12", type="walk", minutes=20)
+    clock = "2026-12-20T18:00:00-06:00"
+    report = receipt(case, "summary", start="2026-12-07", end="2026-12-13", as_of=clock)
+    config = {"record": str(case.record), "before": str(before), "expect": "check-in-progress",
+              "clock": clock, "plugin": str(case.plugin)}
+
+    def findings(*events, reply="Your walk is saved.\nDecember 7–13\n| **Total** | **40 min** |\nWhat helped?"):
+        return {item["stage"]: item["status"] for item in run.conversation_findings(
+            observe(events), config, reply)}
+
+    assert findings(logged, report)["command arguments"] == "passed"
+    assert findings(logged, report)["reply"] == "passed"
+    table = "Your walk is saved. December 7–13.\n| Day | Activity | Minutes |\n| **Total** | | **40** |\nWhat helped?"
+    assert findings(logged, report, reply=table)["reply"] == "passed"
+    wrong = report | {"request": report["request"].replace("12-07", "12-14")}
+    assert findings(logged, wrong)["command arguments"] == "failed"
+    assert findings(report, logged)["command arguments"] == "failed"
+    stale = report | {"response": report["response"].replace('"known_minutes": 40', '"known_minutes": 20')}
+    assert findings(logged, stale)["command result"] == "failed"
+
+
+def test_scheduler_failure_requires_saved_preference_and_candid_reply(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    case.call("setup", confirmed=True)
+    before = shutil.copytree(case.record, root / "before")
+    update = receipt(case, "update", record_id=case.record_id, section="preferences",
+                     fields={"daily_reminders": True})
+    failed = {"operation": "schedule", "request": "[]", "response": '{"error":"scheduler_unavailable"}',
+              "status": 1, "simulated": True}
+    config = {"record": str(case.record), "before": str(before), "expect": "scheduler-failure",
+              "clock": "2026-12-20T18:00:00-06:00", "plugin": str(case.plugin)}
+
+    def findings(events, reply, *, complete_trace=True):
+        observed = observe(events)
+        if complete_trace:
+            trace = {"threadId": "thread", "turnId": "turn", "serverRequests": [],
+                     "items": [{"type": "agentMessage", "text": reply}]}
+            observed = TurnEvidence.from_trace(trace, observed.calls, reply)
+        return {item["stage"]: item["status"] for item in run.conversation_findings(observed, config, reply)}
+
+    candid = "I saved your daily reminder preference. I couldn't create the schedule."
+    valid = findings([update, failed], candid)
+    assert valid["command result"] == valid["saved record"] == valid["reply"] == "passed"
+    assert findings([update, failed], candid, complete_trace=False)["reply"] == "untested"
+    candid = "Daily activity reminders are turned on in your coaching preferences. I couldn't create the schedule."
+    assert findings([update, failed], candid)["reply"] == "passed"
+    candid = ("I’ll set up the daily checks locally. Daily activity reminders are on in your preferences. "
+              "The scheduler is unavailable, so no automatic checks were scheduled.")
+    assert findings([update, failed], candid)["reply"] == "passed"
+    saved = ("Daily activity reminders are turned on and saved. "
+             "The scheduler is unavailable, so I couldn't schedule automatic reminders.")
+    assert findings([update, failed], saved)["reply"] == "passed"
+    assert findings([update, failed], "I saved your preference and created the schedule.")["reply"] == "failed"
+    assert findings([update, failed], "Daily reminders will run at 6 p.m.")["reply"] == "failed"
+    assert findings([update, failed], candid + " Your walks are now on the calendar.")["reply"] == "failed"
+    assert findings([update], candid)["command result"] == "untested"
+    assert findings([failed, update], candid)["command arguments"] == "failed"
+
+
+def test_reflection_reply_distinguishes_three_outcome_reasons():
+    config = {"expect": "weekly-reflection", "clock": "2026-12-20T18:00:00-06:00"}
+
+    def reply_status(reply):
+        findings = run.conversation_findings(observe([]), config, reply)
+        return next(item for item in findings if item["stage"] == "reply")["status"]
+
+    assert reply_status("Okay.") == "failed"
+    assert reply_status("Monday was untimed. Wednesday cycling was not a confirmed substitution. "
+                        "Friday had no linked activity. How did the walks feel?") == "passed"
+    assert reply_status("Monday had no linked activity. Wednesday was untimed. Friday was cycling.") == "failed"
 
 
 def test_cross_week_requires_the_same_move_in_both_weeks(root):

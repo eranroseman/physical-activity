@@ -1,22 +1,24 @@
 ---
 name: log
-description: Log a completed physical activity, save any self-reflection the person shares, or correct an earlier entry. Use for quick reports like “I walked for 20 minutes today.”
+description: Use when the person reports a completed activity such as a 20-minute walk, corrects an activity entry, shares a self-reflection to save, or wants to fix an activity's link to a plan.
 ---
 
 # Log a completed activity
 
-Use [the record commands](../../references/commands.md). If a review or plan
-hands you an `incompatible` link, start at
-[Resolve an incompatible link](#resolve-an-incompatible-link).
+Follow [Run a command](../../references/commands.md#run-a-command). For an
+existing entry, go to [Correct an entry](#correct-an-entry),
+[Unlink an attempt](#unlink-an-attempt) or
+[Resolve an incompatible link](#resolve-an-incompatible-link). For a
+self-reflection alone, go to [Save a self-reflection](#save-a-self-reflection).
 
 1. **Prepare the record.** Follow
    [First save](../../references/commands.md#first-save). If it fails, explain
    what prevented the save.
-2. **Save each activity once, right away.** Use `log` for each newly reported
-   activity. When a plan may apply,
+2. **Save each activity once, right away.** Follow
+   [Completed activities](../../references/commands.md#completed-activities)
+   for `log`. When a plan may apply,
    [link the attempt](#link-an-attempt-without-delaying-the-save) in that same
-   call. To change an existing entry, [correct it](#correct-an-entry). Two
-   distinct walks on the same day get separate entries. Resolve relative dates
+   call. Two distinct walks on the same day get separate entries. Resolve relative dates
    locally. Ask only for missing essentials like an unclear date or activity.
    Keep unreported minutes `null`.
 3. **Give a short receipt.** Name the activity, local date and reported
@@ -29,6 +31,12 @@ hands you an `incompatible` link, start at
 4. **Stop there for “just log”.** Skip onboarding and reminders. If invited to
    continue, follow [the coaching approach](../../references/coaching.md). Ask
    before giving advice.
+
+If another skill asked you to save and return a receipt, give it the saved ID
+and let it continue. Otherwise, when the person also wants to count a different
+activity for a commitment, call the Skill tool with "physical-activity:plan".
+Give it the saved activity ID, the commitment ID if known, and the requested
+decision. Continue at its substitutions procedure with the saved entry.
 
 If a receipt is lost, check with `read` before retrying.
 
@@ -47,21 +55,25 @@ When a plan may apply, use `week` to identify the active commitment and
   you read. If they confirm that the fallback condition applied, also pass
   the exact condition as `basis`.
 - **`needs_decision` receipt.** Confirm the new activity was saved separately.
-  If the person wants it counted for the commitment, clarify what should
-  happen to the existing decision. For an earlier attempt, confirm and
-  [unlink it](#unlink-an-attempt). For a skip or substitution, call the Skill
-  tool with "physical-activity:plan" to resolve it. Once the commitment is
-  open, use `decide` with `link`, both IDs and fresh versions. Include the
-  agreed fallback condition as `basis` if it applied.
-- **Different activity.** Save it separately. If the person wants to count
-  it for a commitment, call the Skill tool with "physical-activity:plan".
+  Clarify what the person wants to do with the existing decision. If they want
+  a substitution that replaces the linked activity, use the handoff to `plan`
+  with the new receipt and the current link intact. For a separate request to
+  undo an earlier attempt, confirm and [unlink it](#unlink-an-attempt). For a
+  request to undo a skip or substitution, call the Skill tool with
+  "physical-activity:plan". To credit an attempt once the commitment is open,
+  use `decide` with `link`, both IDs and fresh versions. Include the agreed
+  fallback condition as `basis` if it applied.
+- **Different activity.** Save it separately, then use the handoff after the
+  receipt when the person wants a substitution.
 
 Log the actual minutes in every case. Leave unreported outcomes unknown.
 
 ## Correct an entry
 
-1. **Find it.** Use `read` on `completed` or `reflections`, including for an
-   imported activity. Clarify which outing if needed.
+1. **Find it.** Call `status`. If no record exists, explain that there is no
+   saved entry to correct and stop. Otherwise keep the returned `record_id`
+   and `read` `completed` or `reflections`, including for an imported activity.
+   Clarify which outing if needed.
 2. **Correct it.** Call `correct` with that ID, entry version and only the
    corrected fields. Done when you have confirmed the corrected details.
 3. **Check for an `incompatible` link.** If reported by `correct`,
@@ -86,7 +98,9 @@ agreement, use `decide` with `unlink`, both IDs, `confirmed: true` and
 
 ## Save a self-reflection
 
-Call `reflect` once with the person's own words, local date and saved
+Follow [First save](../../references/commands.md#first-save) before saving a
+standalone reflection. Use [Self-reflections](../../references/commands.md#self-reflections)
+for `reflect` with the person's own words, local date and saved
 `activity_id`. For a weekly self-reflection, omit the activity ID. Keep the
 coach's reflections in the conversation. Acknowledge the returned text so
 they can correct it. If this fails, the logged activity still stands.

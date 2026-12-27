@@ -103,14 +103,19 @@ def test_competing_scheduled_checks_reserve_one_combined_invitation(record_id, c
     queued = {"planned_id": walk, "scheduled_for": WEDNESDAY}
     preview = call("due", now=WEDNESDAY)
     assert call("due", now=WEDNESDAY, **queued) == preview
+    assert set(preview) == {"invitations", "version"}
     assert [item["kind"] for item in preview["invitations"]] == ["review", "daily"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = [pool.submit(call, "reserve", now=WEDNESDAY, **fields) for fields in ({}, queued)]
     results = [job.result() for job in jobs]
     assert all("invitations" in result for result in results)
     assert [result["invitations"] for result in results if result["invitations"]] == [preview["invitations"]]
-    assert call("due", now=WEDNESDAY)["invitations"] == []
+    blocked = call("due", now=WEDNESDAY)
+    assert blocked["invitations"] == []
     delivery, = [result for result in results if result["invitations"]]
+    assert delivery["reserved_until"] == "2026-12-16T18:10:00-06:00"
+    empty, = [result for result in results if not result["invitations"]]
+    assert empty == blocked
     ids = [item["id"] for item in delivery["invitations"]]
     call("log", date=WALK["date"], type="walk", minutes=30, planned_id=walk)
     assert "version" in call("acknowledge", ids=ids, version=delivery["version"])
@@ -118,13 +123,16 @@ def test_competing_scheduled_checks_reserve_one_combined_invitation(record_id, c
 
 
 def test_abandoned_delivery_can_retry_then_be_postponed(record_id, call):
-    assert call("reserve", now=WEDNESDAY).get("invitations") == []
+    empty = call("reserve", now=WEDNESDAY)
+    assert empty["invitations"] == [] and set(empty) == {"invitations", "version"}
     assert call("read", section="preferences")["fields"] == {}
     first = call("reserve", now=SUNDAY)
     review, = first["invitations"]
+    assert first["reserved_until"] == "2026-12-20T18:10:00-06:00"
     assert call("reserve", now="2026-12-20T18:09:59-06:00")["invitations"] == []
-    retry = call("reserve", now="2026-12-20T18:10:00-06:00")
+    retry = call("reserve", now=first["reserved_until"])
     assert retry["invitations"] == [review]
+    assert retry["reserved_until"] == "2026-12-20T18:20:00-06:00"
     ids = [review["id"]]
     assert call("acknowledge", ids=ids, version=first["version"])["error"] == "conflict"
     sent = call("acknowledge", ids=ids, version=retry["version"])

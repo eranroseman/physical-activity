@@ -1,12 +1,12 @@
 ---
 name: onboard
-description: Set up physical activity coaching. Use when the person wants to get started or resume the first interview.
+description: Use when the person wants to start physical activity coaching, set up their profile and first goal, or resume the initial coaching interview.
 ---
 
 # Get started together
 
 Follow [the coaching approach](../../references/coaching.md) and use
-[the record commands](../../references/commands.md). If the person reports
+[Run a command](../../references/commands.md#run-a-command). If the person reports
 completed activity, call the Skill tool with "physical-activity:log"
 immediately. A quick log needs no interview.
 

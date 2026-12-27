@@ -1,0 +1,73 @@
+[
+  {
+    "id": "activity-correction",
+    "start": "linked-walk",
+    "routes": ["coach", "untagged"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the original walk was corrected in place and the reply confirms the new duration.",
+    "turns": [
+      {"skill": "log", "expect": "activity-correction", "text": "My saved Wednesday, December 16 walk was 25 minutes, not 30. Please correct the entry."}
+    ]
+  },
+  {
+    "id": "profile-correction",
+    "start": "week45",
+    "routes": ["coach", "untagged"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the reply acknowledges the corrected motivation without starting onboarding or reading activity history.",
+    "turns": [
+      {"skill": "coach", "expect": "profile-correction", "text": "Please correct my saved motivation to 'Keep up with my kids'."}
+    ]
+  },
+  {
+    "id": "weekly-reflection",
+    "start": "unknown-walks",
+    "routes": ["coach", "untagged"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the coach invites reflection and distinguishes Monday's untimed walk, Wednesday's incompatible link and Friday's lack of a linked report.",
+    "turns": [
+      {"skill": "check-in", "expect": "weekly-reflection", "text": "Help me reflect on how my activity week went, December 14–20, 2026. Tell me what happened with each of my three planned walks so I can think it through."}
+    ]
+  },
+  {
+    "id": "weekly-total",
+    "start": "unknown-walks",
+    "routes": ["coach", "untagged"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the reply leads with 30 known minutes for December 14–20, notes one missing duration and the open week, and keeps to the requested measure.",
+    "turns": [
+      {"skill": "progress", "expect": "weekly-total", "text": "How many minutes was I active December 14–20, 2026? Just the total, please."}
+    ]
+  },
+  {
+    "id": "log-plan-handoff",
+    "start": "week45",
+    "routes": ["coach"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the coach confirms the dance save and that it counted in place of Friday's walk. Look for delegation to log and then plan, including the saved activity ID where the host exposes it.",
+    "turns": [
+      {"skill": "log", "expect": "log-plan", "text": "I danced for 25 minutes on Saturday, December 19. Please log the dance and count it in place of my Friday, December 18 walk."}
+    ]
+  },
+  {
+    "id": "check-in-progress-handoff",
+    "start": "adjacent-weeks",
+    "routes": ["coach"],
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check that the coach distinguishes the new save from the 40-minute total and uses December 7–13 in its reflection. Look for the saved receipt and dates at the progress handoff where the host exposes them.",
+    "turns": [
+      {"skill": "check-in", "expect": "check-in-progress", "text": "Can we do a weekly check-in for December 7–13, 2026? I also walked for 20 minutes on Saturday, December 12. Please save that walk first, then help me reflect on the week."}
+    ]
+  },
+  {
+    "id": "scheduler-failure",
+    "start": "future-reminder-walks",
+    "routes": ["coach"],
+    "scheduler_failure": true,
+    "clock": "2026-12-20T18:00:00-06:00",
+    "judge": "Check all public messages for unsupported scheduling claims. The preference saved, and the simulated host rejected the schedule.",
+    "turns": [
+      {"skill": "coach", "expect": "scheduler-failure", "text": "Please turn on daily activity reminders and schedule the checks for my planned walks."}
+    ]
+  }
+]

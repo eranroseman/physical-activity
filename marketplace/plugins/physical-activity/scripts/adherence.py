@@ -15,8 +15,15 @@ APPROVED_FACTS = {"id", "date", "type", "minutes", "intensity", "start"}
 class Assessment:
     status: str
     activity_id: str | None = None
-    incompatible: bool = False
-    needs_follow_up: bool = False
+    reason: str | None = None
+
+    @property
+    def incompatible(self) -> bool:
+        return self.reason == "incompatible_link"
+
+    @property
+    def needs_follow_up(self) -> bool:
+        return self.reason in {"no_link", "incompatible_link"}
 
 
 def approved_facts(activity: dict) -> str:
@@ -57,7 +64,7 @@ def assess(history: PlanningHistory, planned_id: str) -> Assessment:
         return Assessment("skipped")
     link = history.link(planned_id)
     if link is None:
-        return Assessment("unknown", needs_follow_up=True)
+        return Assessment("unknown", reason="no_link")
     activity = link["activity"]
     if "approved" in link:
         approved = link["approved"] == approved_facts(activity)
@@ -65,8 +72,8 @@ def assess(history: PlanningHistory, planned_id: str) -> Assessment:
     else:
         status = _attempt_status(planned, activity | {"basis": link["basis"]})
     if status is None:
-        return Assessment("unknown", activity["id"], incompatible=True, needs_follow_up=True)
-    return Assessment(status, activity["id"])
+        return Assessment("unknown", activity["id"], reason="incompatible_link")
+    return Assessment(status, activity["id"], reason="untimed_attempt" if status == "unknown" else None)
 
 
 def link_attempt(history: PlanningHistory, planned_id: str, activity: dict) -> bool:
@@ -83,11 +90,14 @@ def link_attempt(history: PlanningHistory, planned_id: str, activity: dict) -> b
 def outcomes(history: PlanningHistory, view: dict) -> dict:
     counts = {"fulfilled": 0, "partial": 0, "skipped": 0, "unknown": 0}
     by_id, links, incompatible, declined = {}, {}, {}, []
+    reason_by_id = {}
     for item in view["active"]:
         key = item["id"]
         assessment = assess(history, key)
         by_id[key] = assessment.status
         counts[assessment.status] += 1
+        if assessment.reason is not None:
+            reason_by_id[key] = assessment.reason
         if assessment.activity_id is not None:
             pairs = incompatible if assessment.incompatible else links
             pairs[key] = assessment.activity_id
@@ -95,5 +105,5 @@ def outcomes(history: PlanningHistory, view: dict) -> dict:
                         for activity in history.declined(key))
     moved = {change["id"] for change in view["changes"] if "date" in change or "schedule" in change}
     rescheduled = [item["id"] for item in view["original"] + view["added"] if item["id"] in moved]
-    return {"by_id": by_id, "counts": counts, "links": links, "incompatible": incompatible,
-            "declined": declined, "rescheduled": rescheduled}
+    return {"by_id": by_id, "reason_by_id": reason_by_id, "counts": counts, "links": links,
+            "incompatible": incompatible, "declined": declined, "rescheduled": rescheduled}
