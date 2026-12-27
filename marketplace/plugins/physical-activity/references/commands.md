@@ -81,11 +81,11 @@ the entry's ID and version.
 
 | Removed entry | Effect on linked facts |
 | --- | --- |
-| Completed activity | Its commitment returns to `unknown`. Its import sources and declined pairings go too, so the same CSV row is offered as new. A self-reflection about it stays, without the link. |
+| Completed activity | Its commitment returns to `unknown`. Its import sources and declined pairings go too. The next preview checks those CSV rows again against the remaining activities. A self-reflection about it stays, without the link. |
 | Planned activity | Its changes, declined pairings and pending reminders go. A linked completed activity stays, as unplanned activity. |
 | Self-reflection | Nothing else changes. |
-| Weekly review | Its invitation status stays, so the coach doesn't bring it up again unprompted. The person can still ask to review that week. |
-| Import source on an activity | The activity keeps its details and links. The CSV row is offered as new on the next import. |
+| Weekly review | A completed review gets no further invitations. An incomplete review keeps its invitation status, including any postponement. The person can still ask to review that week. |
+| Import source on an activity | The activity keeps its details and links. The next preview checks the CSV row again and may suggest the same activity as a match. |
 | Declined substitution | The pairing is open again, neither accepted nor declined. |
 
 | Operation | Request | Example result |
