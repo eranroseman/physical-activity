@@ -40,11 +40,11 @@ def _links(db: Connection, own: str, other: str) -> dict:
             for key, linked, basis, approved in db.execute(f"SELECT {own}, {other}, basis, approved FROM links")}
 
 
-def _related(db: Connection) -> dict:
+def _related(db: Connection, parent: str, *sections: str) -> dict:
     """Map each activity to the IDs of the unlinked entries that refer to it."""
     related = {}
-    for section in ("sources", "declined", "reflections"):
-        for activity, key in db.execute(f"SELECT activity_id, id FROM {section} ORDER BY rowid"):
+    for section in sections:
+        for activity, key in db.execute(f"SELECT {parent}, id FROM {section} ORDER BY rowid"):
             related.setdefault(activity, {}).setdefault(section, []).append(key)
     return related
 
@@ -55,8 +55,10 @@ def _entries(db: Connection, section: str, where: str = "1", *values) -> list[tu
     names = [column[0] for column in cursor.description][1:]
     links, related, changes = {}, {}, {}
     if section == "completed":
-        links, related = _links(db, "activity_id", "planned_id"), _related(db)
+        links = _links(db, "activity_id", "planned_id")
+        related = _related(db, "activity_id", "sources", "declined", "reflections")
     elif section == "planned":
+        related = _related(db, "planned_id", "declined")
         links, changes = _links(db, "planned_id", "activity_id"), load_changes(db)
     found = []
     for span, *row in cursor:
@@ -70,8 +72,12 @@ def _entries(db: Connection, section: str, where: str = "1", *values) -> list[tu
                  if value is not None or name == "minutes"}
         if entry.pop("approved", None):
             entry["substitution"] = True
-        # Related entries stay out of the version, so a new self-reflection doesn't make it stale.
-        found.append((spans, entry | related.get(entry["id"], {}) | {"version": record.version(facts)}))
+        references = related.get(entry["id"], {})
+        if section == "completed":
+            entry.update(references)
+        # Removal deletes sources and declined pairs but keeps reflections.
+        facts.update({name: ids for name, ids in references.items() if name != "reflections"})
+        found.append((spans, entry | {"version": record.version(facts)}))
     return found
 
 

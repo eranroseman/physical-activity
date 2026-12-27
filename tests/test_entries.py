@@ -293,6 +293,37 @@ def test_version_covers_the_link_but_not_reflections(call, linked, record_id):
     assert unlinked["version"] != before and approved_again["version"] != substitute
 
 
+@pytest.mark.parametrize("section", ["planned", "completed"])
+def test_stale_removal_preserves_a_new_decline(call, week45, section):
+    pair = {"planned_id": week45["friday"], "activity_id": week45["dance"]}
+    key = pair["planned_id" if section == "planned" else "activity_id"]
+
+    def current():
+        return next(entry for entry in rows(call, section) if entry["id"] == key)
+
+    before = current()
+    week = "2026-W51"
+    versions = {week: call("week", week=week)["version"]}
+    assert call("decide", decision="decline", versions=versions, **pair)["id"] == pair["planned_id"]
+    assert call("remove", id=key, version=before["version"], confirmed=True) == {"error": "conflict"}
+    assert call("outcomes", week=week)["declined"] == [pair]
+    assert call("remove", id=key, version=current()["version"], confirmed=True) == {"removed": key}
+    assert rows(call, "declined") == []
+
+
+def test_stale_removal_preserves_a_new_import_match(call, record_id, root):
+    walk = call("log", date="2026-12-14", type="walk", minutes=20)
+    (root / "walk.csv").write_text("date,type,duration\n2026-12-14,walk,20\n", encoding="utf-8")
+    csv = {"file": "walk.csv", "source": "watch"}
+    offer = call("preview", **csv)
+    assert call("apply_import", **csv, version=offer["version"], decisions={"2": walk["id"]})["saved"]
+    assert call("remove", id=walk["id"], version=walk["version"], confirmed=True) == {"error": "conflict"}
+    assert call("preview", **csv)["rows"][0]["status"] == "repeated"
+    current, = rows(call, "completed")
+    assert call("remove", id=walk["id"], version=current["version"], confirmed=True) == {"removed": walk["id"]}
+    assert rows(call, "sources") == []
+
+
 def test_removing_an_activity_removes_its_sources_and_pairs(call, linked):
     walk, swim = linked
     version = rows(call, "completed")[0]["version"]
@@ -313,7 +344,9 @@ def test_source_or_declined_pair_can_be_removed_but_not_corrected(call, linked, 
     assert call("remove", **change, confirmed=True) == {"removed": entry["id"]}
     assert rows(call, section) == []
     del before[section]
-    assert rows(call, "completed")[0] == before
+    after = rows(call, "completed")[0]
+    assert after.pop("version") != before.pop("version")
+    assert after == before
 
 
 def test_dates_filter_every_dated_section(call, linked):

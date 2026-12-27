@@ -1,4 +1,5 @@
 from contextlib import closing, contextmanager
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
@@ -57,6 +58,30 @@ def test_preserve_other_files_and_csv(record_id, call, record):
     assert call("delete_record", version=call("deletion_preview")["version"], confirmed=True) == {"deleted": True}
     assert csv.read_text(encoding="utf-8") == contents
     assert other.read_text(encoding="utf-8") == "mine"
+
+
+def test_malformed_text_requires_a_fresh_byte_preview(record_id, call, raw_call):
+    call("log", **LOG)
+    path = store.database()
+
+    def damage(value):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("UPDATE completed SET notes = CAST(? AS TEXT)", (value,))
+            db.commit()
+            assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        return path.read_bytes()
+
+    first = damage(b"\xff")
+    assert call("read", section="completed") == {"error": "damaged_record"}
+    preview = raw_call("deletion_preview")
+    assert preview == {"unreadable": True, "version": sha256(first).hexdigest()}
+    second = damage(b"\xfe")
+    assert raw_call("delete_record", version=preview["version"], confirmed=True) == {"error": "conflict"}
+    assert path.read_bytes() == second
+    fresh = raw_call("deletion_preview")
+    assert fresh == {"unreadable": True, "version": sha256(second).hexdigest()}
+    assert raw_call("delete_record", version=fresh["version"], confirmed=True) == {"deleted": True}
+    assert not path.exists()
 
 
 def test_delete_a_damaged_file(raw_call, record):
@@ -184,6 +209,7 @@ def test_busy_cleanup_after_commit(record_id, monkeypatch):
 
 # Signal only once SQLite itself has detected lock contention. Retry on the same handle.
 WAITER = """
+from hashlib import sha256
 import json, sqlite3, sys
 from pathlib import Path
 import cli

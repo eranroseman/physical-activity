@@ -21,9 +21,10 @@ These commands have their own references.
 Start with `status`. If `initialized` is false, explain privacy in a message
 before calling `setup`. For a quick log keep it to one short message.
 
-> I'll save this in a private folder on this computer, limited to your
-> computer account. The record isn't encrypted. Your AI provider processes
-> what we say and any saved details I read into this conversation.
+> I'll save this in a private folder on this computer. The record isn't
+> encrypted. Anyone with read access to that folder can read it. Your AI
+> provider processes what we say and any saved details I read into this
+> conversation.
 
 Only then call `setup` with `confirmed: true`. Keep the returned `record_id`.
 If already initialized, use the ID from `status` and skip setup. Include the

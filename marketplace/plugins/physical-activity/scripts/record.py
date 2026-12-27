@@ -81,10 +81,19 @@ def _errors() -> Iterator[None]:
         raise RecordError("damaged_record") from None
 
 
+def _decode_text(value: bytes) -> str:
+    # SQLite's integrity check can pass even if a TEXT value is not valid UTF-8.
+    try:
+        return value.decode("utf-8")
+    except UnicodeDecodeError:
+        raise RecordError("damaged_record") from None
+
+
 @contextmanager
 def _connection(uri: str) -> Iterator[sqlite3.Connection]:
     db = sqlite3.connect(uri, uri=True, timeout=TIMEOUT, isolation_level=None)
     try:
+        db.text_factory = _decode_text
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA secure_delete = ON")
         db.execute("PRAGMA temp_store = MEMORY")  # Keep VACUUM's copy of the record off the disk.

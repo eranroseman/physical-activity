@@ -9,7 +9,8 @@ folders in the app or uninstalling the plugin leaves the record in place.
 where supported. Anyone who can read that folder can read the record.
 Keep it out of synced folders. Syncing can copy your data elsewhere or
 damage the database by replacing files during a save. Setup adds a
-`.gitignore` for the folder, which doesn't prevent backups or syncing.
+`.gitignore` if the folder lacks one. It leaves existing rules unchanged.
+Git exclusions don't prevent backups or syncing.
 
 Your configured AI provider processes the messages and record details the
 app sends during a conversation. The app can keep its own history or

@@ -212,8 +212,10 @@ def test_changed_substitution_can_be_reconfirmed_without_relogging(week45, call)
     assert call("outcomes", week=WEEK)["incompatible"] == {friday: dance}
     pair.update(decision="substitute", versions=versions(call))
     assert call("decide", **pair)["error"] == "unconfirmed"
-    call("decide", **pair, confirmed=True)
-    call("correct", id=dance, version=activity(call, dance)["version"], fields={"notes": "A new note", "type": "Dance"})
+    assert call("decide", **pair, confirmed=True)["id"] == friday
+    fields = {"notes": "A new note", "type": "Dance"}
+    assert call("correct", id=dance, version=activity(call, dance)["version"], fields=fields)["id"] == dance
+    assert fields.items() <= activity(call, dance).items()
     assert call("outcomes", week=WEEK)["links"][friday] == dance
     extra = call("log", planned_id=friday, date="2026-12-18", minutes=20, type="walk")
     assert extra["needs_decision"] == friday

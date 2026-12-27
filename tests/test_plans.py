@@ -97,11 +97,12 @@ def test_week_version_covers_every_fact_in_it(call, record_id):
         previous, before = before, version(call, *weeks)
         return {week for week in weeks if before[week] != previous[week]}
 
-    call("reflect", date="2026-12-14", text="Good.", activity_id=done["id"])
-    call("review", week="2026-W51", answers={"helped": "Company"}, complete=True, version="new")
+    assert call("reflect", date="2026-12-14", text="Good.", activity_id=done["id"])["id"]
+    assert call("review", week="2026-W51", answers={"helped": "Company"}, complete=True, version="new")["id"]
     insert(record_id, "INSERT INTO sources VALUES ('i-1', ?, 'watch', NULL, ?, 1)", done["id"], "f" * 64)
     assert changed() == set()
-    call("correct", id=done["id"], version=done["version"], fields={"notes": "Windy"})
+    current = call("read", section="completed")["entries"][0]
+    assert call("correct", id=done["id"], version=current["version"], fields={"notes": "Windy"})["id"] == done["id"]
     assert changed() == {"2026-W51"}
     insert(record_id, "INSERT INTO declined VALUES ('d-1', ?, ?)", moved, done["id"])
     assert changed() == {"2026-W51", "2026-W52"}

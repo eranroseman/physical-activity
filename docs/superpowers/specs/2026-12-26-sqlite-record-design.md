@@ -41,7 +41,8 @@ The second was chosen because, with no installs, the commands will never be chea
 
 - The folder is `.physical-activity` in the person's home directory. The database is `record.db` inside it.
 - `PHYSICAL_ACTIVITY_HOME` replaces the folder. It exists for tests, evaluations and development.
-- `setup` creates the folder with access limited to the person's account (mode `0700` where the system supports it), and adds a `.gitignore` containing `*` in case the home directory is itself a Git repository. There are no other Git checks.
+- `setup` requests mode `0700` when creating the folder. On POSIX it also removes group and other permissions. On Windows it leaves existing access rules in place, including any inherited by a folder the person created.
+- If the folder has no `.gitignore`, setup adds one containing `*`. It preserves an existing file even if the person's rules allow Git to track the record. There are no other Git checks.
 - The host's plugin data folders are unsuitable. Each host has its own, and Claude Code normally deletes its folder on uninstall.
 - The person allows access once, following exact steps in the README for their host.
   - **Codex.** The person creates the folder themselves, then adds it to `sandbox_workspace_write.writable_roots`. The order matters, because Codex can't create a missing folder even when it is listed.
@@ -69,7 +70,7 @@ Claude Code 2.1.310 listed a versioned plugin cache directory, but the session l
 
 Use Python's `sqlite3` and support the SQLite versions that ship with Python 3.10, so avoid `STRICT` tables.
 
-- **Connections.** Turn on foreign keys and `secure_delete`. Keep the default rollback journal, so the journal disappears after a successful write. After every saved write, run `VACUUM` with temporary storage in memory. `secure_delete` alone misses copies left behind when SQLite rebalances a table, so corrected or removed text could stay readable in the file. If the rebuild fails, the change is still saved and the next write rebuilds the file. Wait a few seconds for a lock, then return `busy`.
+- **Connections.** Turn on foreign keys and `secure_delete`. Keep the default rollback journal, so the journal disappears after a successful write. After every saved write, run `VACUUM` with temporary storage in memory. `secure_delete` alone misses copies left behind when SQLite rebalances a table, so corrected or removed text could stay readable in the file. If the rebuild fails, the change is still saved and the next write rebuilds the file. A lock timeout before commit gives `busy`. After commit, the rebuild can wait another five seconds for a lock before the person gets a receipt. We accept that delay to give SQLite a chance to clear old text.
 - **Writes.** Take the write lock before the first read. Check the record ID and expected versions, make every change and commit once. Any failure leaves the record unchanged.
 - **Record ID.** A random ID is created with each record. Every write supplies it, as today. A different or missing record gives `conflict`.
 - **Schema version.** Store it in `user_version`. An unknown version gives `unsupported_record`. There is no migration framework.
@@ -112,6 +113,8 @@ Requests and responses remain one JSON object each. `record_id` is required on e
 | `delete_record` | Requires that version and `confirmed: true`. |
 | `export` | Removed. |
 
+The overview uses the same entries as a detailed read so both agree about date ranges, including moved commitments. It loads and versions whole entries. Separate aggregate queries would duplicate those rules, and we haven't observed a delay that warrants them.
+
 ### Versions
 
 A proposal must still be rejected if its facts changed after the person agreed to it.
@@ -120,6 +123,7 @@ A proposal must still be rejected if its facts changed after the person agreed t
 - `plan`, `revise` and `decide` take `versions`, a map from week name to version, for every affected week: a move needs both weeks, and a decision about an activity in another week needs that week too. The script works out which weeks are affected and rejects a request that omits one.
 - Logging a walk in an unaffected week doesn't cancel a proposal.
 - `correct`, `remove`, `update` and `review` use the version of the entry or section they change. `read` returns it.
+- An activity's entry version includes the IDs of the declined pairings that removal would delete, plus import source IDs for a completed activity. A new pairing or source therefore requires a fresh read even for a correction. Reflections survive removal. Reminder delivery state can change independently because removing a commitment cancels its pending reminders in any state. Neither affects the entry version. Week versions still follow planning and outcome facts.
 
 ### Correcting and removing
 
@@ -138,6 +142,12 @@ The coach says what a removal affects before asking for confirmation. Removing a
 
 As now, correcting the approved facts of an accepted substitution leaves the outcome unknown until the person confirms it again.
 
+### Reminder reservations
+
+The existing `reserved@now` version can be shared by simultaneous reservations. Callers acknowledge the IDs returned by their own reservation. Mixing lists could acknowledge another delivery because the timestamp alone cannot distinguish batches. We kept the existing protocol for compatibility.
+
+If one invitation disappears, acknowledgement checks every ID before writing. A check with a daily opt-out confirmed that the mixed list failed and the remaining review could still use its original version. We declined a separate test for this combination because the suite already checks reservation retries and the state immediately after opt-out.
+
 ### Imports
 
 An import saves in one transaction. `failed` disappears from the result. If the CSV or an affected week changed since the preview, nothing is saved and the coach previews again. Undecided rows are still reported as `unresolved`, and importing the same file again changes nothing.
@@ -148,7 +158,7 @@ An import saves in one transaction. `failed` disappears from the result. If the 
 
 Setup, deletion and ordinary writes share an empty `record.lock` in the private folder. All take a SQLite `BEGIN IMMEDIATE` on it and always roll back. The file stores no personal data and stays in place so later setups use the same lock. Reads, including deletion previews, use only the database. Writers must wait even when deletion closes a damaged database to verify its bytes and truncate it. Otherwise a write to an intact table could succeed just before deletion erased it. On Windows, deletion can close the database and retry removal once while setup still waits on the separate lock.
 
-Both deletion commands check the schema version and required tables and run SQLite's full integrity check. For an unreadable file, deletion checks the file identity and byte version again under the writer lock, removes any leftover rollback journal, truncates the file and then removes it. A journal or truncation failure gives `unavailable`. After the rows are committed or the file truncated, cleanup failure returns `deleted: true` and the path of any remaining file. A replacement record stays intact.
+Both deletion commands check the schema version and required tables and run SQLite's full integrity check. Invalid UTF-8 in a SQLite text value also makes the file unreadable, even if the integrity check passes. For an unreadable file, deletion checks the file identity and byte version again under the writer lock, removes any leftover rollback journal, truncates the file and then removes it. A journal or truncation failure gives `unavailable`. After the rows are committed or the file truncated, cleanup failure returns `deleted: true` and the path of any remaining file. A replacement record stays intact.
 
 If both the post-commit rebuild and file removal fail, deletion verifies that the same file is still uninitialized and truncates it under the writer lock. If the system prevents that too, the response includes `deleted: true`, `remaining` and `erasure_incomplete: true`. The record is uninitialized, but old text may still be readable in the file. An error closing a handle after commit or truncation cannot undo the deletion.
 
@@ -164,7 +174,7 @@ Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found` and `unconfirmed`. 
 ## What the person sees
 
 - “What have you saved about me?” gets a short summary, with details on request. The coach can reach every saved detail through `read`, including declined substitutions, import sources and reminder settings.
-- The privacy explanation before the first save says where the record is, that it is unencrypted and limited to their computer account, and that the AI provider processes what is said and read in the conversation.
+- The privacy explanation before the first save says where the record is, that anyone with read access to the folder can read the unencrypted record, and that the AI provider processes what is said and read in the conversation.
 - Scheduled checks can run from any local folder. They still can't run in the cloud.
 
 ## Protecting a real record during development
@@ -183,6 +193,8 @@ Keep `conflict`, `invalid_input`, `invalid_csv`, `not_found` and `unconfirmed`. 
 ## Evaluations
 
 Evaluations open the database read-only and compare its facts directly, so a calculation bug can't certify itself. They copy the database between turns as evidence. Scenarios about Markdown edits, export, Git exclusion and interrupted deletion are replaced with ones about showing, correcting, removing and deleting. Offline checks of the evaluation code are part of this work. Live runs may cost money and need separate approval.
+
+The weekly journey checks all five progress snapshots, including import replay. We declined an extra week-version comparison after the summary because SQLite enforces `query_only` for reads of the saved record and the storage tests verify that protection.
 
 ## Documents
 
