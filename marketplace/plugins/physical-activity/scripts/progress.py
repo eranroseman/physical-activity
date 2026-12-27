@@ -1,10 +1,10 @@
 """Derive adherence by agreed schedule and activity by actual date."""
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from sqlite3 import Connection
 
 import adherence
-from fields import week_dates
+from fields import calendar_day, parse, week_dates
 from history import PlanningHistory
 import record
 
@@ -48,10 +48,10 @@ def weekly_view(history: PlanningHistory, week: str, *,
 
 @record.read
 def summary(db: Connection, *, start: str, end: str, as_of: str) -> dict:
-    first, last = date.fromisoformat(start), date.fromisoformat(end)
-    if first > last or first.isoformat() != start or last.isoformat() != end:
+    first, last = calendar_day("start", start), calendar_day("end", end)
+    if first > last:
         raise ValueError
-    today = datetime.fromisoformat(as_of).date().isoformat()
+    today = parse("as_of", datetime.fromisoformat, as_of).date().isoformat()
     history = PlanningHistory(db)
     weeks, returns = [], []
     previous = None
@@ -69,6 +69,7 @@ def summary(db: Connection, *, start: str, end: str, as_of: str) -> dict:
     totals = {name: sum(w[name] for w in weeks)
               for name in ("activities", "active_days", "known_minutes", "missing_durations")}
     return totals | {
+        "initialized": bool(record.record_id_for(db)),
         "start": start, "end": end, "open": today <= end, "weeks": weeks,
         "active_weeks": sum(w["activities"] > 0 for w in weeks), "returns": returns,
     }

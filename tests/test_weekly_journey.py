@@ -44,7 +44,7 @@ def test_log_decide_import_and_summarize_a_week(week45, root, call):
 
     saved = call("log", date="2026-12-20", type="walk", minutes=None)
     assert saved["week"] == week
-    assert call("summary", **(period | {"as_of": "invalid"})) == {"error": "invalid_input"}
+    assert call("summary", **(period | {"as_of": "invalid"})) == {"error": "invalid_input", "field": "as_of"}
     report = check(5)
     assert (report["activities"], report["known_minutes"]) == (4, 45)
     assert report["missing_durations"] == 1 and report["open"] is True

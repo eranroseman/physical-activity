@@ -59,7 +59,7 @@ def test_preferences(record_id, call):
 ])
 def test_invalid_update(record_id, call, section, fields):
     version = call("read", section="profile")["version"]
-    assert call("update", section=section, fields=fields, version=version) == {"error": "invalid_input"}
+    assert call("update", section=section, fields=fields, version=version)["error"] == "invalid_input"
     overview = call("read")
     assert overview["profile"] == overview["preferences"] == []
 
@@ -84,5 +84,16 @@ def test_same_day_reflections(record_id, call):
     {"activity_id": "a-00000000-0000-4000-8000-000000000000"},
 ])
 def test_invalid_reflection(record_id, call, invalid):
-    assert call("reflect", **({"date": "2026-12-14", "text": "Fun"} | invalid)) == {"error": "invalid_input"}
+    assert call("reflect", **({"date": "2026-12-14", "text": "Fun"} | invalid))["error"] == "invalid_input"
     assert call("read", section="reflections")["entries"] == []
+
+
+def test_goal_cannot_be_skipped_but_can_be_cleared(record_id, call):
+    version = call("read", section="goals")["version"]
+    saved = call("update", section="goals", version=version, fields={"goal": "Walk"}, confirmed=True)
+    change = {"section": "goals", "version": saved["version"], "confirmed": True}
+    for value in (None, " "):
+        assert call("update", **change, fields={"goal": value}) == {"error": "invalid_input", "field": "goal"}
+    assert call("read", section="goals")["fields"] == {"goal": "Walk"}
+    call("update", **change, clear=["goal"])
+    assert call("read", section="goals")["fields"] == {}

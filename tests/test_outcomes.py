@@ -340,7 +340,7 @@ def test_invalid_basis_leaves_activity_unlinked(call):
     before = versions(call)
     for basis in (" ", 5, {}):
         assert call("decide", planned_id=monday, activity_id=walk["id"], decision="link",
-                    basis=basis, versions=before) == {"error": "invalid_input"}
+                    basis=basis, versions=before) == {"error": "invalid_input", "field": "basis"}
     assert versions(call) == before
 
 

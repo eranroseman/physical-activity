@@ -6,7 +6,7 @@ from sqlite3 import Connection
 
 import adherence
 import entries
-from fields import clock_time, local_timestamp, week_of
+from fields import FieldError, clock_time, local_timestamp, parse, week_of
 from history import PlanningHistory
 import record
 
@@ -82,10 +82,10 @@ def _invitations(db, settings, rows, now, planned_id=None, scheduled_for=None):
 
 
 def _check(db, now, planned_id, scheduled_for, *, reserve):
-    stamp = local_timestamp(now)
+    stamp = parse("now", local_timestamp, now)
     if planned_id is not None and (not isinstance(planned_id, str) or not planned_id):
-        raise ValueError
-    queued = local_timestamp(scheduled_for) if scheduled_for is not None else None
+        raise FieldError("planned_id")
+    queued = parse("scheduled_for", local_timestamp, scheduled_for) if scheduled_for is not None else None
     settings = entries.load_topics(db, "preferences")["fields"]
     rows = entries.load_reminders(db)
     invitations = _invitations(db, settings, rows, stamp, planned_id, queued)
@@ -116,13 +116,15 @@ def reserve(db: Connection, *, now: str, planned_id: str | None = None, schedule
 
 @record.write
 def acknowledge(db: Connection, *, ids: list[str], version: str, until: str | None = None) -> dict:
-    if not isinstance(version, str) or not isinstance(ids, list) or not ids:
-        raise ValueError
+    if not isinstance(version, str):
+        raise FieldError("version")
+    if not isinstance(ids, list) or not ids or not all(isinstance(key, str) for key in ids):
+        raise FieldError("ids")
     expected, _, checked_at = version.partition("@")
     reserved = expected == "reserved"
-    now = local_timestamp(checked_at)
-    if until is not None and local_timestamp(until) <= now:
-        raise ValueError
+    now = parse("version", local_timestamp, checked_at)
+    if until is not None and parse("until", local_timestamp, until) <= now:
+        raise FieldError("until")
     settings = entries.load_topics(db, "preferences")["fields"]
     rows = entries.load_reminders(db)
     if reserved:
@@ -146,7 +148,7 @@ def acknowledge(db: Connection, *, ids: list[str], version: str, until: str | No
         items = _invitations(db, settings, rows, now)
         eligible = {item["id"]: item for item in items}
         if not set(ids) <= eligible.keys():
-            raise ValueError
+            raise FieldError("ids")
     db.executemany("REPLACE INTO reminders (id, planned_id, delivered, until) VALUES (?, ?, ?, ?)",
                    [(key, eligible[key].get("planned_id"), until is None, until) for key in ids])
     saved = record.version([settings, entries.load_reminders(db)])

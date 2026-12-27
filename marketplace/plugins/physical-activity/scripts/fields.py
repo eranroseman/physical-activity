@@ -1,6 +1,7 @@
 """Say what each entry may contain, and check values before they are saved."""
 
 from datetime import date, datetime, time, timedelta
+from inspect import Parameter, signature
 import json
 import re
 from uuid import uuid4
@@ -12,7 +13,7 @@ PROFILE_FIELDS = {
     "motivation", "background", "current_activity", "past_experiences", "limitations",
     "health", "constraints", "barriers", "equipment", "surroundings", "available_time", "confidence",
 }
-SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
+SKIPPABLE = PROFILE_FIELDS | {"activities"}
 PREFERENCE_FIELDS = {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"}
 TOPICS = {"profile": PROFILE_FIELDS, "preferences": PREFERENCE_FIELDS, "goals": {"goal"}}
 REQUIRED = {
@@ -23,19 +24,54 @@ REQUIRED = {
     "review": {"answers", "complete"},
 }
 TEXT_FIELDS = (
-    (ACTIVITY_FIELDS - {"minutes"}) | SKIPPABLE | {"text", "check_in_time", "reminder_time"}
+    (ACTIVITY_FIELDS - {"minutes"}) | SKIPPABLE | {"goal", "text", "check_in_time", "reminder_time"}
     | {"planned_id", "activity_id", "schedule", "condition", "basis", "activity_version"}
 )
+
+
+class FieldError(ValueError):
+    def __init__(self, field: str):
+        self.field = field
+
+
+class UnknownField(ValueError):
+    """A request key outside the command's vocabulary. Never include it in the response."""
+
+
+def check_arguments(fn, fields: dict) -> None:
+    """Check each layer at dispatch time so a write checks record_id before its payload."""
+    if "db" in fields:
+        raise UnknownField
+    parameters = signature(fn, follow_wrapped=False).parameters
+    for param in parameters.values():
+        if param.kind == Parameter.VAR_KEYWORD:
+            return  # The wrapped command or log's optional field list checks the rest.
+        if param.kind == Parameter.KEYWORD_ONLY and param.default is Parameter.empty and param.name not in fields:
+            raise FieldError(param.name)
+    if fields.keys() - parameters.keys():
+        raise UnknownField
+
+
+def parse(field: str, parser, value):
+    try:
+        return parser(value)
+    except (TypeError, ValueError) as error:
+        raise FieldError(field) from error
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid4()}"
 
 
+def calendar_day(field: str, value: str) -> date:
+    parsed = parse(field, date.fromisoformat, value)
+    if parsed.isoformat() != value:
+        raise FieldError(field)
+    return parsed
+
+
 def week_of(day: str) -> str:
-    parsed = date.fromisoformat(day)
-    if parsed.isoformat() != day:
-        raise ValueError
+    parsed = calendar_day("date", day)
     year, week, _ = parsed.isocalendar()
     return f"{year:04d}-W{week:02d}"
 
@@ -44,8 +80,11 @@ def week_dates(week: str) -> tuple[str, str]:
     """Return Monday through Sunday, capped at the last representable date."""
     match = re.fullmatch(r"([0-9]{4})-W([0-9]{2})", week) if isinstance(week, str) else None
     if not match:
-        raise ValueError
-    monday = date.fromisocalendar(int(match[1]), int(match[2]), 1)
+        raise FieldError("week")
+    try:
+        monday = date.fromisocalendar(int(match[1]), int(match[2]), 1)
+    except ValueError as error:
+        raise FieldError("week") from error
     sunday = monday + min(timedelta(days=6), date.max - monday)
     return monday.isoformat(), sunday.isoformat()
 
@@ -70,17 +109,27 @@ def clock_time(value: str) -> time | None:
 
 
 def validate(name: str, value, kind: str = "") -> None:
+    try:
+        _validate(name, value, kind)
+    except (FieldError, UnknownField):
+        raise
+    except ValueError as error:
+        raise FieldError(name) from error
+
+
+def _validate(name: str, value, kind: str) -> None:
     if kind == "planned":
         if name == "date" and value is None:
             return
         if name == "minutes" and (type(value) is not int or value <= 0):
             raise ValueError
-        if name in {"change", "fallback"}:
+        if name in {"changes", "fallback"}:
             if not isinstance(value, dict) or not value:
                 raise ValueError
-            if name == "change" and value.keys() - PLAN_FIELDS:
-                raise ValueError
-            if name == "fallback" and value.keys() != {"condition", "type", "minutes"}:
+            allowed = PLAN_FIELDS if name == "changes" else {"condition", "type", "minutes"}
+            if value.keys() - allowed:
+                raise UnknownField
+            if name == "fallback" and value.keys() != allowed:
                 raise ValueError
             for field, detail in value.items():
                 validate(field, detail, kind)
@@ -94,8 +143,10 @@ def validate(name: str, value, kind: str = "") -> None:
         if type(value) is not bool:
             raise ValueError
     elif name == "answers":
-        if not isinstance(value, dict) or not all(key.strip() for key in value):
+        if not isinstance(value, dict):
             raise ValueError
+        if not all(key.strip() for key in value):
+            raise UnknownField
         json.dumps(value, allow_nan=False)  # NaN and Infinity aren't JSON.
     elif name in {"invitations", "reservations"}:
         if not isinstance(value, dict):

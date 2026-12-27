@@ -5,6 +5,7 @@ import sys
 
 import completed
 import entries
+from fields import FieldError, UnknownField, check_arguments
 import imports
 import plans
 import profile
@@ -42,19 +43,26 @@ OPERATIONS = {
 def dispatch(operation: str, fields: dict) -> dict:
     if operation not in OPERATIONS:
         return {"error": "invalid_input"}
-    return OPERATIONS[operation](**fields)
+    command = OPERATIONS[operation]
+    check_arguments(command, fields)
+    return command(**fields)
 
 
 def main() -> int:
     try:
         # The host's console encoding must not change what the person said.
-        fields = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
+        body = sys.stdin.buffer.read().decode("utf-8-sig")
+        fields = json.loads(body) if body.strip() else {}
         if len(sys.argv) == 2 and isinstance(fields, dict):
             result = dispatch(sys.argv[1], fields)
         else:
             result = {"error": "invalid_input"}
     except record.RecordError as error:
         result = error.response
+    except FieldError as error:
+        result = {"error": "invalid_input", "field": error.field}
+    except UnknownField:
+        result = {"error": "invalid_input", "unknown_field": True}
     except (ValueError, TypeError, OverflowError):  # SQLite can't hold very large integers.
         result = {"error": "invalid_input"}
     except OSError:

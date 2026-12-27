@@ -6,7 +6,7 @@ from sqlite3 import Connection
 import adherence
 import completed
 import entries
-from fields import PLAN_FIELDS, REQUIRED, new_id, validate, week_dates, week_of
+from fields import PLAN_FIELDS, REQUIRED, FieldError, UnknownField, new_id, validate, week_dates, week_of
 from history import PlanningHistory
 import record
 
@@ -17,14 +17,19 @@ def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[st
         return {"error": "unconfirmed"}
     week_dates(week)
     if not isinstance(activities, list) or not activities:
-        raise ValueError
+        raise FieldError("activities")
     for fields in activities:
-        if not isinstance(fields, dict) or not REQUIRED["planned"] <= fields.keys() <= PLAN_FIELDS:
-            raise ValueError
+        if not isinstance(fields, dict):
+            raise FieldError("activities")
+        if fields.keys() - PLAN_FIELDS:
+            raise UnknownField
+        missing = REQUIRED["planned"] - fields.keys()
+        if missing:
+            raise FieldError(min(missing))
         for name, value in fields.items():
             validate(name, value, "planned")
         if fields["date"] is not None and week_of(fields["date"]) != week:
-            raise ValueError
+            raise FieldError("date")
     PlanningHistory(db).check(versions, {week})
     added = db.execute("SELECT EXISTS (SELECT 1 FROM planned WHERE week = ?)", (week,)).fetchone()[0]
     ids = []
@@ -44,9 +49,9 @@ def plan(db: Connection, *, week: str, activities: list[dict], versions: dict[st
 def revise(db: Connection, *, id: str, changes: dict, versions: dict[str, str], confirmed: bool) -> dict:
     if confirmed is not True:
         return {"error": "unconfirmed"}
-    validate("change", changes, "planned")
+    validate("changes", changes, "planned")
     if not isinstance(id, str):
-        raise ValueError
+        raise FieldError("id")
     planned = db.execute("SELECT week FROM planned WHERE id = ?", (id,)).fetchone()
     if planned is None:
         return {"error": "not_found"}
@@ -96,15 +101,18 @@ def _pair(db: Connection, history: PlanningHistory, planned_id: str, decision: s
         else:
             db.execute("INSERT INTO links (planned_id, activity_id, approved) VALUES (?, ?, ?)", (*pair, approved))
     else:
-        raise ValueError
+        raise FieldError("decision")
 
 
 @record.write
 def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str, str],
            activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
+    validate("planned_id", planned_id)
+    if not isinstance(decision, str):
+        raise FieldError("decision")
     if basis is not None:
         if decision != "link":
-            raise ValueError
+            raise FieldError("basis")
         validate("basis", basis)
     if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
         return {"error": "unconfirmed"}
@@ -112,7 +120,7 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
     weeks = {history.destination(planned_id), entries.load(db, planned_id)["week"]}
     if activity_id is None:
         if decision not in {"skip", "unskip"}:
-            raise ValueError
+            raise FieldError("activity_id" if decision in {"link", "substitute", "unlink", "decline"} else "decision")
         history.check(versions, weeks)
         skip = decision == "skip"
         if history.link(planned_id) or history.current(planned_id)["skipped"] == skip:
@@ -120,7 +128,7 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
         db.execute("UPDATE planned SET skipped = ? WHERE id = ?", (skip, planned_id))
     else:
         if not isinstance(activity_id, str) or not activity_id.startswith("a-"):
-            raise ValueError
+            raise FieldError("activity_id")
         activity = entries.load(db, activity_id)
         weeks.add(week_of(activity["date"]))
         history.check(versions, weeks)

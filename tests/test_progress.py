@@ -147,3 +147,13 @@ def test_rescheduled_addition_counts_on_its_new_day(week45, call):
             assert view["rescheduled"] == [key] and view["outgoing"][0]["id"] == key
         if day == "2026-12-17":
             assert view["by_id"] == {key: "fulfilled"}
+
+
+def test_summary_distinguishes_absent_and_empty_record(record, call):
+    period = {"start": "2026-12-14", "end": "2026-12-20", "as_of": AS_OF}
+    absent = call("summary", **period)
+    assert absent["initialized"] is False
+    assert absent["activities"] == absent["active_days"] == absent["known_minutes"] == absent["missing_durations"] == 0
+    assert not record.exists()
+    call("setup", confirmed=True)
+    assert call("summary", **period) == absent | {"initialized": True}

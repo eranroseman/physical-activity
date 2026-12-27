@@ -4,7 +4,7 @@ import json
 from sqlite3 import Connection
 
 import adherence
-from fields import ACTIVITY_FIELDS, TOPICS, new_id, validate, week_dates
+from fields import ACTIVITY_FIELDS, TOPICS, FieldError, UnknownField, calendar_day, new_id, validate, week_dates
 from history import PlanningHistory, last_week, load_changes
 import record
 
@@ -77,7 +77,7 @@ def _entries(db: Connection, section: str, where: str = "1", *values) -> list[tu
 
 def _section(key: str) -> str:
     if not isinstance(key, str):
-        raise ValueError
+        raise FieldError("id")
     section = PREFIXES.get(key.partition("-")[0])
     if section is None:
         raise record.RecordError("not_found")
@@ -120,9 +120,11 @@ def _overview(db: Connection) -> dict:
 
 @record.read
 def read(db: Connection, *, section: str | None = None, start: str | None = None, end: str | None = None) -> dict:
-    for day in (start, end):
+    if section is not None and not isinstance(section, str):
+        raise FieldError("section")
+    for name, day in (("start", start), ("end", end)):
         if day is not None:
-            validate("date", day)
+            calendar_day(name, day)
     if section in SPANS:
         return {"entries": [
             entry for spans, entry in _entries(db, section)
@@ -136,7 +138,7 @@ def read(db: Connection, *, section: str | None = None, start: str | None = None
     if section == "reminders":
         return {"entries": load_reminders(db)}
     if section not in TOPICS:
-        raise ValueError
+        raise FieldError("section")
     return load_topics(db, section)
 
 
@@ -151,7 +153,7 @@ def add_activity(db: Connection, fields: dict) -> str:
 
 def check_version(current: str, expected: str) -> None:
     if not isinstance(expected, str):
-        raise ValueError
+        raise FieldError("version")
     if current != expected:
         raise record.RecordError("conflict")
 
@@ -160,15 +162,17 @@ def check_version(current: str, expected: str) -> None:
 def correct(db: Connection, *, id: str, version: str, fields: dict) -> dict:
     entry = load(db, id)
     section = _section(id)
-    if not isinstance(fields, dict) or not fields or fields.keys() - CORRECTABLE.get(section, set()):
-        raise ValueError
+    if not isinstance(fields, dict) or not fields:
+        raise FieldError("fields")
+    if fields.keys() - CORRECTABLE.get(section, set()):
+        raise UnknownField
     for name, value in fields.items():
         if value is not None or name not in CLEARABLE:
             validate(name, value)
     check_version(entry["version"], version)
     if section == "reviews":
         if not fields["answers"]:
-            raise ValueError
+            raise FieldError("answers")
         answers = entry["answers"] | fields["answers"]
         # Only the named answers go. A null saved by `review` stays.
         removed = {topic for topic, answer in fields["answers"].items() if answer is None}
@@ -186,7 +190,7 @@ def correct(db: Connection, *, id: str, version: str, fields: dict) -> dict:
 @record.write
 def remove(db: Connection, *, id: str, version: str, confirmed: bool = False) -> dict:
     if type(confirmed) is not bool:
-        raise ValueError
+        raise FieldError("confirmed")
     if not confirmed:
         return {"error": "unconfirmed"}
     entry = load(db, id)

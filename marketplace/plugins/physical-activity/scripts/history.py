@@ -6,7 +6,7 @@ import json
 import re
 from sqlite3 import Connection
 
-from fields import PLAN_FIELDS, week_dates, week_of
+from fields import PLAN_FIELDS, FieldError, parse, week_dates, week_of
 import record
 
 
@@ -104,22 +104,22 @@ class PlanningHistory:
     def check(self, versions: dict, required: set[str]) -> None:
         """Reject a proposal that omits an affected week, or whose facts have changed."""
         if not isinstance(versions, dict) or required - versions.keys():
-            raise ValueError
+            raise FieldError("versions")
         for week, version in versions.items():
-            week_dates(week)
+            parse("versions", week_dates, week)
             if not isinstance(version, str) or not re.fullmatch("[0-9a-f]{64}", version):
-                raise ValueError
+                raise FieldError("versions")
         if any(self.version(week) != version for week, version in versions.items()):
             raise record.RecordError("conflict")
 
     def current(self, planned_id: str) -> dict:
         if planned_id not in self._current:
-            raise ValueError
+            raise FieldError("planned_id")
         return deepcopy(self._current[planned_id])
 
     def destination(self, planned_id: str) -> str:
         if planned_id not in self._destinations:
-            raise ValueError
+            raise FieldError("planned_id")
         return self._destinations[planned_id]
 
     def link(self, planned_id: str) -> dict | None:

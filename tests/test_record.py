@@ -307,7 +307,7 @@ def test_missing_parent_is_unavailable(record, raw_call):
 @pytest.mark.parametrize("body, code, expected", [
     (b"\xef\xbb\xbf" + "{}".encode(), 0, {"initialized": False}),
     (b'{"x": "\xff"}', 1, {"error": "invalid_input"}),
-    ('\ufeff{"note": "Café"}'.encode(), 1, {"error": "invalid_input"}),
+    ('\ufeff{"note": "Café"}'.encode(), 1, {"error": "invalid_input", "unknown_field": True}),
 ])
 def test_request_encoding(body, code, expected, root):
     result = subprocess.run([sys.executable, "-B", CLI, "status"], cwd=root, input=body, capture_output=True,
@@ -317,7 +317,8 @@ def test_request_encoding(body, code, expected, root):
 
 @pytest.mark.parametrize("operation", ["status", "setup", "unknown"])
 def test_errors_do_not_echo_input(operation, raw_call):
-    assert raw_call(operation, unknown="private") == {"error": "invalid_input"}
+    extra = {} if operation == "unknown" else {"unknown_field": True}
+    assert raw_call(operation, unknown="private") == {"error": "invalid_input", **extra}
 
 
 def test_version_ignores_key_order():
@@ -351,4 +352,4 @@ def test_every_writer_checks_identity_before_dispatch(record_id, raw_call):
 
     for operation in WRITES - {"delete_record"}:
         assert raw_call(operation, record_id="f" * 32) == {"error": "conflict"}, operation
-        assert raw_call(operation, record_id=None) == {"error": "invalid_input"}, operation
+        assert raw_call(operation, record_id=None) == {"error": "invalid_input", "field": "record_id"}, operation

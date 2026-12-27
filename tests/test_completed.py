@@ -33,5 +33,5 @@ def test_same_day_walks_with_unknown_duration(record_id, call):
 ])
 def test_invalid_log(record_id, call, invalid):
     fields = {"date": "2026-12-14", "type": "walk", "minutes": 20}
-    assert call("log", **(fields | invalid)) == {"error": "invalid_input"}
+    assert call("log", **(fields | invalid))["error"] == "invalid_input"
     assert call("read", section="completed")["entries"] == []

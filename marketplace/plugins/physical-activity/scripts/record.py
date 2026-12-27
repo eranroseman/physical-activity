@@ -12,6 +12,8 @@ import sqlite3
 import stat
 from uuid import uuid4
 
+from fields import FieldError, check_arguments
+
 
 TIMEOUT = 5.0  # Seconds to wait for another process.
 SCHEMA_VERSION = 1
@@ -141,7 +143,7 @@ def _schema_version(db: sqlite3.Connection) -> int:
     return found
 
 
-def _record_id(db: sqlite3.Connection) -> str | None:
+def record_id_for(db: sqlite3.Connection) -> str | None:
     row = db.execute("SELECT record_id FROM meta").fetchone() if _schema_version(db) else None
     return row and row[0]
 
@@ -152,7 +154,7 @@ def reading() -> Iterator[sqlite3.Connection]:
     with _errors():
         if _file_identity():
             with _transaction(_uri("rw"), "BEGIN") as db:
-                if _record_id(db):
+                if record_id_for(db):
                     # Opening read-only instead would stop SQLite from recovering an interrupted write.
                     db.execute("PRAGMA query_only = ON")
                     yield db
@@ -191,7 +193,7 @@ def _commit(db: sqlite3.Connection) -> bool:
 
 def _validate_id(record_id: str) -> None:
     if not isinstance(record_id, str) or not re.fullmatch("[0-9a-f]{32}", record_id):
-        raise ValueError
+        raise FieldError("record_id")
 
 
 @contextmanager
@@ -203,7 +205,7 @@ def writing(record_id: str) -> Iterator[sqlite3.Connection]:
         if not identity:
             raise RecordError("conflict")
         with _current_transaction(identity, "BEGIN IMMEDIATE", guard=True) as db:
-            if _record_id(db) != record_id:
+            if record_id_for(db) != record_id:
                 raise RecordError("conflict")
             yield db
             if db.in_transaction:  # Otherwise the command undid its changes.
@@ -213,6 +215,7 @@ def writing(record_id: str) -> Iterator[sqlite3.Connection]:
 def read(fn: Callable[..., dict]) -> Callable[..., dict]:
     @wraps(fn)
     def command(**fields) -> dict:
+        check_arguments(fn, fields)
         with reading() as db:
             return fn(db, **fields)
 
@@ -223,6 +226,7 @@ def write(fn: Callable[..., dict]) -> Callable[..., dict]:
     @wraps(fn)
     def command(*, record_id: str, **fields) -> dict:
         with writing(record_id) as db:
+            check_arguments(fn, fields)
             result = fn(db, **fields)
             if "error" in result:
                 db.rollback()
@@ -233,7 +237,7 @@ def write(fn: Callable[..., dict]) -> Callable[..., dict]:
 
 @read
 def status(db: sqlite3.Connection) -> dict:
-    record_id = _record_id(db)
+    record_id = record_id_for(db)
     return {"initialized": True, "record_id": record_id} if record_id else {"initialized": False}
 
 
@@ -250,7 +254,7 @@ def _prepare_folder() -> None:
 
 def setup(*, confirmed: bool = False) -> dict:
     if type(confirmed) is not bool:
-        raise ValueError
+        raise FieldError("confirmed")
     if not confirmed:
         return {"error": "unconfirmed"}
     with _errors():
@@ -263,7 +267,7 @@ def setup(*, confirmed: bool = False) -> dict:
                 # record saved there would be lost. A file created just now is reopened to compare.
                 if before is None or _file_identity() != before:
                     continue
-                record_id = _record_id(db)
+                record_id = record_id_for(db)
                 if record_id is None:
                     if not _schema_version(db):
                         _create_schema(db)
@@ -279,7 +283,7 @@ _TABLES = ("changes", "links", "declined", "sources", "reflections", "reviews", 
 
 
 def _snapshot(db: sqlite3.Connection) -> tuple[str, dict]:
-    record_id = _record_id(db)
+    record_id = record_id_for(db)
     if not record_id:
         raise RecordError("conflict")
     tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -351,7 +355,7 @@ def _damaged(identity: tuple[int, int], expected: str | None = None) -> dict:
 def _truncate_empty(identity: tuple[int, int]) -> bool:
     """Last resort if neither VACUUM nor unlink worked. The writer lock is still held."""
     with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
-        if _record_id(db):
+        if record_id_for(db):
             return False
     with _verified_file(identity, erase=True) as file:
         file.truncate(0)
@@ -366,7 +370,7 @@ def _cleanup(identity: tuple[int, int], *, damaged: bool = False, rebuilt: bool 
             return result
         if not damaged:
             with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
-                if _record_id(db):
+                if record_id_for(db):
                     return result
                 try:
                     database().unlink()
@@ -416,8 +420,10 @@ def deletion_preview() -> dict:
 
 
 def delete_record(*, version: str, confirmed: bool = False, record_id: str | None = None) -> dict:
-    if type(confirmed) is not bool or not isinstance(version, str):
-        raise ValueError
+    if not isinstance(version, str):
+        raise FieldError("version")
+    if type(confirmed) is not bool:
+        raise FieldError("confirmed")
     if not confirmed:
         return {"error": "unconfirmed"}
     with _errors():

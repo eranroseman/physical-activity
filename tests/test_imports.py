@@ -308,9 +308,10 @@ def test_malformed_reviews_and_unoffered_decisions_are_rejected_before_saving(re
     preview = call("preview", **CSV)
     other = "a-00000000-0000-0000-0000-000000000000"
     for version in [None, {}, []]:
-        assert call("apply_import", **CSV, version=version, decisions={"3": "new"}) == {"error": "invalid_input"}
+        result = call("apply_import", **CSV, version=version, decisions={"3": "new"})
+        assert result == {"error": "invalid_input", "field": "version"}
     for decisions in [{"2": other}, {"3": walk}, {"2": None}, {"4": "new"}]:
-        assert apply(call, preview, decisions) == {"error": "invalid_input"}
+        assert apply(call, preview, decisions) == {"error": "invalid_input", "field": "decisions"}
     # A new candidate cannot be selected using the old review.
     swim = call("log", date="2026-12-28", type="swim", minutes=20)["id"]
     assert apply(call, preview, {"3": swim}) == {"error": "conflict"}

@@ -4,7 +4,7 @@ from sqlite3 import Connection
 
 import adherence
 import entries
-from fields import ACTIVITY_FIELDS, validate, week_of
+from fields import ACTIVITY_FIELDS, FieldError, UnknownField, validate, week_of
 from history import PlanningHistory
 import record
 
@@ -18,9 +18,9 @@ def save_attempt(db: Connection, activity: dict) -> None:
 def log(db: Connection, *, date: str, type: str, minutes: int | None, **optional) -> dict:
     fields = {"date": date, "type": type, "minutes": minutes, **optional}
     if fields.keys() - ACTIVITY_FIELDS - {"planned_id", "basis"}:
-        raise ValueError
+        raise UnknownField
     if "basis" in fields and "planned_id" not in fields:
-        raise ValueError
+        raise FieldError("basis")
     for name, value in fields.items():
         validate(name, value)
     key = entries.add_activity(db, fields)

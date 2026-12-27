@@ -4,7 +4,7 @@ import json
 from sqlite3 import Connection
 
 import entries
-from fields import TOPICS, new_id, validate, week_dates
+from fields import TOPICS, FieldError, UnknownField, new_id, validate, week_dates
 import record
 
 
@@ -13,10 +13,18 @@ def update(db: Connection, *, section: str, version: str, fields: dict | None = 
            clear: list[str] | None = None, confirmed: bool = False) -> dict:
     fields = {} if fields is None else fields
     clear = [] if clear is None else clear
-    if section not in TOPICS or not isinstance(fields, dict) or not isinstance(clear, list):
-        raise ValueError
+    if not isinstance(section, str) or section not in TOPICS:
+        raise FieldError("section")
+    if not isinstance(fields, dict):
+        raise FieldError("fields")
+    if not isinstance(clear, list) or not all(isinstance(name, str) for name in clear):
+        raise FieldError("clear")
+    if type(confirmed) is not bool:
+        raise FieldError("confirmed")
     changed = fields.keys() | set(clear)
-    if not changed or changed - TOPICS[section] or fields.keys() & set(clear) or type(confirmed) is not bool:
+    if changed - TOPICS[section]:
+        raise UnknownField
+    if not changed or fields.keys() & set(clear):
         raise ValueError
     for name, value in fields.items():
         validate(name, value)

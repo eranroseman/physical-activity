@@ -11,7 +11,7 @@ from sqlite3 import Connection
 import stat
 
 import entries
-from fields import new_id, validate, week_of
+from fields import FieldError, new_id, validate, week_of
 from history import PlanningHistory
 import matching
 import record
@@ -74,8 +74,10 @@ def _open_csv(path: str, flags: int) -> int:
 
 
 def _offer(db: Connection, file: str, source: str):
-    if not isinstance(file, str) or not isinstance(source, str) or not source.strip():
-        raise ValueError
+    if not isinstance(file, str) or "\0" in file:
+        raise FieldError("file")
+    if not isinstance(source, str) or not source.strip():
+        raise FieldError("source")
     try:
         with open(os.path.expanduser(file), "rb", opener=_open_csv) as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -112,10 +114,10 @@ def apply_import(db: Connection, *, file: str, source: str, version: str, decisi
     entries.check_version(offer["version"], version)
     candidates = {str(row["line"]): row["matches"] for row in rows}
     if not isinstance(decisions, dict):
-        raise ValueError
+        raise FieldError("decisions")
     for number, choice in decisions.items():
         if number not in candidates or choice != "new" and choice not in candidates[number]:
-            raise ValueError
+            raise FieldError("decisions")
 
     result = {"saved": {}, "repeated": {}, "unresolved": {}}
     resolved = {}

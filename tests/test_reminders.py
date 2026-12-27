@@ -41,7 +41,7 @@ def test_single_digit_hour_in_reminder_preferences(record_id, call):
 def test_bad_clock_is_not_a_prose_schedule(record_id, call):
     result = call("plan", week="2026-W51", activities=[WALK | {"schedule": "9:60"}],
                   confirmed=True, versions=versions(call, "2026-W51"))
-    assert result == {"error": "invalid_input"}
+    assert result == {"error": "invalid_input", "field": "schedule"}
     assert call("read", section="planned")["entries"] == []
 
 
@@ -91,7 +91,7 @@ def test_missed_review_after_an_incoming_move_and_reversal(record_id, call):
 def test_reservations_cannot_be_set_by_preference_updates(record_id, call):
     result = call("update", section="preferences", fields={"reservations": {"review/2026-W51": TUESDAY}},
                   version=preferences(call))
-    assert result == {"error": "invalid_input"}
+    assert result == {"error": "invalid_input", "unknown_field": True}
     assert call("read", section="preferences")["fields"] == {}
 
 
@@ -418,5 +418,5 @@ def test_preview_cannot_acknowledge_another_jobs_reservation(record_id, call):
     reserved = call("reserve", now=SUNDAY)
     preview = call("due", now=SUNDAY)
     ids = ["review/2026-W51"]
-    assert call("acknowledge", ids=ids, version=preview["version"]) == {"error": "invalid_input"}
+    assert call("acknowledge", ids=ids, version=preview["version"]) == {"error": "invalid_input", "field": "ids"}
     assert "version" in call("acknowledge", ids=ids, version=reserved["version"])

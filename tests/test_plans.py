@@ -62,7 +62,7 @@ def test_activity_in_another_week_keeps_the_proposal(call, record_id):
 def test_move_across_weeks_needs_both(call, record_id):
     walk, = add(call, "2026-W51")["ids"]
     for week in ("2026-W51", "2026-W52"):
-        assert move(call, walk, "2026-12-21", week) == {"error": "invalid_input"}
+        assert move(call, walk, "2026-12-21", week) == {"error": "invalid_input", "field": "versions"}
     assert call("week", week="2026-W51")["changes"] == []
     moved = move(call, walk, "2026-12-21", "2026-W51", "2026-W52")
     assert moved == {"id": walk, "versions": version(call, "2026-W51", "2026-W52")}
@@ -199,7 +199,7 @@ def test_iso_year_move(call, record_id):
     assert incoming["version"] == first["versions"]["2027-W01"]
     request = dict(id=walk, changes={"date": "2027-01-11", "schedule": "morning"}, confirmed=True)
     destinations = version(call, "2027-W01", "2027-W02")
-    assert call("revise", **request, versions=destinations) == {"error": "invalid_input"}
+    assert call("revise", **request, versions=destinations) == {"error": "invalid_input", "field": "versions"}
     assert call("revise", **request, versions=origin_before_move | destinations) == {"error": "conflict"}
     before = first["versions"] | destinations
     second = call("revise", **request, versions=before)
@@ -275,7 +275,7 @@ def test_later_changes_keep_earlier_ones(call, record_id):
     call("revise", id=walk, changes={"schedule": "13:30"}, versions=version(call, "2026-W51"), confirmed=True)
     current = version(call, "2026-W51")
     for changes in ({"date": "2026-12-32"}, {"id": "p-1"}, {"fallback": {}}, {}, {"minutes": 0}):
-        assert call("revise", id=walk, changes=changes, versions=current, confirmed=True) == {"error": "invalid_input"}
+        assert call("revise", id=walk, changes=changes, versions=current, confirmed=True)["error"] == "invalid_input"
         assert version(call, "2026-W51") == current
     call("revise", id=walk, changes={"minutes": 20}, versions=current, confirmed=True)
     view = call("week", week="2026-W51")
@@ -301,19 +301,19 @@ def test_example(call, record_id):
     {"fallback": {"type": "walk", "minutes": 10}}, {"id": "p-1"}, {"changes": []},
 ])
 def test_invalid_plan(call, record_id, fields):
-    assert add(call, "2026-W51", WALK, WALK | fields) == {"error": "invalid_input"}
+    assert add(call, "2026-W51", WALK, WALK | fields)["error"] == "invalid_input"
     assert call("read")["planned"]["count"] == 0
 
 
 @pytest.mark.parametrize("activities", [[], {}, None, ["walk"], [{"type": "walk"}]])
 def test_plan_needs_complete_activities(call, record_id, activities):
     result = call("plan", week="2026-W51", activities=activities, versions=version(call, "2026-W51"), confirmed=True)
-    assert result == {"error": "invalid_input"}
+    assert result["error"] == "invalid_input"
 
 
 def test_plan_rejects_scalar_version(call, record_id):
     result = call("plan", week="2026-W51", activities=[WALK], version="0" * 64, confirmed=True)
-    assert result == {"error": "invalid_input"}
+    assert result == {"error": "invalid_input", "field": "versions"}
 
 
 @pytest.mark.parametrize("invalid", [
@@ -322,14 +322,15 @@ def test_plan_rejects_scalar_version(call, record_id):
 def test_plan_rejects_malformed_versions(call, record_id, invalid):
     versions = invalid and version(call, "2026-W51") | invalid
     result = call("plan", week="2026-W51", activities=[WALK], versions=versions, confirmed=True)
-    assert result == {"error": "invalid_input"}
+    assert result == {"error": "invalid_input", "field": "versions"}
     assert call("read")["planned"]["count"] == 0
 
 
 def test_every_supplied_version_is_checked(call, record_id):
     request = {"week": "2026-W51", "activities": [WALK], "confirmed": True}
-    assert call("plan", **request, versions={}) == {"error": "invalid_input"}
-    assert call("plan", **request, versions=version(call, "2026-W50")) == {"error": "invalid_input"}
+    assert call("plan", **request, versions={}) == {"error": "invalid_input", "field": "versions"}
+    result = call("plan", **request, versions=version(call, "2026-W50"))
+    assert result == {"error": "invalid_input", "field": "versions"}
     versions = version(call, "2026-W50", "2026-W51")
     call("log", date="2026-12-07", type="walk", minutes=20)
     assert call("plan", **request, versions=versions) == {"error": "conflict"}
@@ -341,14 +342,14 @@ def test_revise_unknown_commitment(call, record_id):
     for key in (UNKNOWN, done):
         assert call("revise", id=key, **request) == {"error": "not_found"}
     for key in (["p-1"], None):
-        assert call("revise", id=key, **request) == {"error": "invalid_input"}
+        assert call("revise", id=key, **request) == {"error": "invalid_input", "field": "id"}
 
 
 @pytest.mark.parametrize("week", ["2026-W54", "weeks/2026-W51.md", None])
 def test_invalid_week(call, record_id, week):
-    assert call("week", week=week) == {"error": "invalid_input"}
+    assert call("week", week=week) == {"error": "invalid_input", "field": "week"}
     request = {"activities": [WALK], "versions": version(call, "2026-W51"), "confirmed": True}
-    assert call("plan", week=week, **request) == {"error": "invalid_input"}
+    assert call("plan", week=week, **request) == {"error": "invalid_input", "field": "week"}
 
 
 def test_week_without_a_record(call, record):

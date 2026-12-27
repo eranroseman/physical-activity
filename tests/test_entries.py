@@ -91,7 +91,7 @@ def test_correct_and_remove_a_reflection(call, record_id):
     assert stale["error"] == "conflict"
     for fields in ({"activity_id": UNKNOWN}, {"text": None}, {"text": " "}, {"notes": "x"}):
         result = call("correct", id=saved["id"], version=text["version"], fields=fields)
-        assert result == {"error": "invalid_input"}
+        assert result["error"] == "invalid_input"
     unlinked = call("correct", id=saved["id"], version=text["version"], fields={"activity_id": None})
     assert "reflections" not in rows(call, "completed")[0]
     moved = call("correct", id=saved["id"], version=unlinked["version"], fields={"date": "2026-12-13"})
@@ -112,7 +112,7 @@ def test_correct_and_remove_a_review(call, record_id):
                                      "answers": {"helped": "New", "next": None}, "version": changed["version"]}]
     for fields in ({"answers": {}}, {"answers": []}, {"week": "2026-W52"}):
         result = call("correct", id=saved["id"], version=changed["version"], fields=fields)
-        assert result == {"error": "invalid_input"}
+        assert result["error"] == "invalid_input"
     call("remove", id=saved["id"], version=changed["version"], confirmed=True)
     assert rows(call, "reviews") == []
 
@@ -135,11 +135,12 @@ def test_stale_review_cannot_be_corrected(call, record_id):
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), {"nested": [float("-inf")]}])
 def test_answers_that_are_not_json_are_refused(call, record_id, value):
     week = {"week": "2026-W51", "complete": True}
-    assert call("review", **week, answers={"helped": value}, version="new") == {"error": "invalid_input"}
+    result = call("review", **week, answers={"helped": value}, version="new")
+    assert result == {"error": "invalid_input", "field": "answers"}
     assert rows(call, "reviews") == []
     saved = call("review", **week, answers={"helped": "Company"}, version="new")
     change = {"id": saved["id"], "version": saved["version"], "fields": {"answers": {"helped": value}}}
-    assert call("correct", **change) == {"error": "invalid_input"}
+    assert call("correct", **change) == {"error": "invalid_input", "field": "answers"}
     review, = rows(call, "reviews")
     assert (review["answers"], review["version"]) == ({"helped": "Company"}, saved["version"])
 
@@ -205,7 +206,7 @@ def test_review_answers_merge(call, record_id):
 ])
 def test_invalid_review(call, record_id, invalid):
     fields = {"week": "2026-W51", "answers": {}, "complete": True, "version": "new"}
-    assert call("review", **(fields | invalid)) == {"error": "invalid_input"}
+    assert call("review", **(fields | invalid))["error"] == "invalid_input"
     assert rows(call, "reviews") == []
 
 
@@ -213,7 +214,7 @@ def test_unknown_id(call, record_id):
     for key in (UNKNOWN, "review/2026-W51", ""):
         assert call("correct", id=key, version="x", fields={"minutes": 5}) == {"error": "not_found"}
         assert call("remove", id=key, version="x", confirmed=True) == {"error": "not_found"}
-    assert call("remove", id=["a"], version="x", confirmed=True) == {"error": "invalid_input"}
+    assert call("remove", id=["a"], version="x", confirmed=True) == {"error": "invalid_input", "field": "id"}
     with record_module.reading() as db, pytest.raises(record_module.RecordError) as error:
         entries.load(db, UNKNOWN)
     assert error.value.response == {"error": "not_found"}
@@ -222,7 +223,7 @@ def test_unknown_id(call, record_id):
 def test_required_details_stay_and_optional_ones_can_be_cleared(call, record_id):
     walk = call("log", date="2026-12-14", type="walk", minutes=20, notes="x", start="09:00", intensity="easy")
     for fields in ({"date": None}, {"type": None}, {"minutes": -1}, {"minutes": 10**30}, {"id": "a-1"}, {}, []):
-        assert call("correct", id=walk["id"], version=walk["version"], fields=fields) == {"error": "invalid_input"}
+        assert call("correct", id=walk["id"], version=walk["version"], fields=fields)["error"] == "invalid_input"
     saved = call("correct", id=walk["id"], version=walk["version"],
                  fields={"notes": None, "start": None, "intensity": None, "minutes": None})
     assert rows(call, "completed") == [
@@ -235,7 +236,7 @@ def test_clear_an_answer(call, record_id):
     saved = call("update", section="profile", version=empty, fields={"motivation": "Friends", "equipment": None})
     for request in ({"clear": ["goal"]}, {"clear": "equipment"}, {"clear": []},
                     {"clear": ["equipment"], "fields": {"equipment": "Boots"}}):
-        assert call("update", section="profile", version=saved["version"], **request) == {"error": "invalid_input"}
+        assert call("update", section="profile", version=saved["version"], **request)["error"] == "invalid_input"
     cleared = call("update", section="profile", version=saved["version"], clear=["equipment"])
     assert call("read", section="profile") == {"fields": {"motivation": "Friends"}, "version": cleared["version"]}
 
@@ -306,7 +307,8 @@ def test_removing_an_activity_removes_its_sources_and_pairs(call, linked):
 def test_source_or_declined_pair_can_be_removed_but_not_corrected(call, linked, section):
     entry, = rows(call, section)
     change = {"id": entry["id"], "version": entry["version"]}
-    assert call("correct", **change, fields={"activity_id": linked[1]}) == {"error": "invalid_input"}
+    result = call("correct", **change, fields={"activity_id": linked[1]})
+    assert result == {"error": "invalid_input", "unknown_field": True}
     before = rows(call, "completed")[0]
     assert call("remove", **change, confirmed=True) == {"removed": entry["id"]}
     assert rows(call, section) == []
@@ -336,7 +338,7 @@ def test_dates_filter_every_dated_section(call, linked):
     {"section": "completed", "end": 5}, {"section": "profile", "start": "2026-12-14"}, {"start": "2026-12-14"},
 ])
 def test_invalid_read(call, record_id, request_fields):
-    assert call("read", **request_fields) == {"error": "invalid_input"}
+    assert call("read", **request_fields)["error"] == "invalid_input"
 
 
 def test_opting_out_deletes_postponed_daily_reminders(call, record_id):
