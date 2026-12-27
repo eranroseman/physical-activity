@@ -58,7 +58,7 @@ records the revision, route, workspace, home, thread IDs, models, timing and
 errors. For a pilot it also records the rejected incorrect activity count.
 Each numbered directory has the turn configuration, Promptfoo log and JSON
 result, wrapper calls and a snapshot of the saved record. Keep these files
-local. The temporary home and workspace are removed when the runner exits.
+local. The runner removes the temporary home and workspace when it exits.
 
 A nonzero exit indicates a failure or incomplete run. After the runs,
 [review the conversations](review.md).
@@ -69,8 +69,8 @@ A nonzero exit indicates a failure or incomplete run. After the runs,
 
 Each live run creates its own temporary Git workspace, Codex home and
 installed package. A temporary symlink lets Codex use the dedicated login.
-The runner never reads or serializes its contents. Memory generation and
-injection are disabled.
+The runner never reads or serializes the login's contents. It disables memory
+generation and injection.
 
 Each turn uses
 [Promptfoo's Codex app-server provider](https://www.promptfoo.dev/docs/providers/openai-codex-app-server/)
@@ -124,8 +124,8 @@ Throughout the pilot, the weekly review and every file other than the week's
 must stay unchanged. When a step repeats, the week's file must also match byte
 for byte.
 
-The first successful pilot snapshot is checked again with an intentionally
-wrong count. That offline check uses the saved files alone.
+The runner checks the first successful pilot snapshot again with an
+intentionally wrong count. That offline check uses the saved files alone.
 
 ### Calls and timing
 

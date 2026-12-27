@@ -152,7 +152,7 @@ different reported intensity counts as partial. Capitalization and missing
 intensity have no effect. A fallback uses its own condition, type and duration.
 
 Activity types ignore capitalization. A matching attempt with unknown
-minutes stays linked and needs no daily reminder. A type that matches neither the activity nor its
+minutes stays linked and needs no daily reminder. A type that matches neither the planned activity nor its
 fallback appears in `outcomes.incompatible` and leaves the reminder eligible.
 Confirm removal with [the unlink command](commands.md#outcomes-and-decisions)
 to clear just `planned_id` and `basis` before linking another attempt.

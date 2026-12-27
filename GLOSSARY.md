@@ -34,7 +34,7 @@ _Avoid_: Commitment
 A specific change to a weekly plan or activity goal that the person is considering, together with the reason for suggesting it. The existing plan or goal stands until the person agrees.
 
 **FITT**:
-The frequency, intensity, time and type of an activity. Time means duration, while the schedule describes when it happens.
+The frequency, intensity, time and type of an activity. Time means duration; the schedule describes when it happens.
 
 **Fallback**:
 A coping plan that specifies an alternative activity for a particular barrier, such as walking indoors if it rains. Completing the agreed alternative when that barrier arises fulfills the planned activity.
@@ -67,7 +67,7 @@ A different activity that the person agrees fulfills a planned activity, such as
 How much of the weekly plan the person fulfilled, including substitutions they accepted.
 
 **Activity follow-up**:
-A question about what happened to a planned activity. Reporting a walk without its duration can settle that question, while correcting an accepted substitution can reopen it.
+A question about what happened to a planned activity. Reporting a walk without its duration can settle that question, but correcting an accepted substitution can reopen it.
 
 **Total physical activity**:
 All physical activity the person did, including movement at work, household chores, active travel and leisure, whether planned or unplanned.

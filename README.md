@@ -43,9 +43,9 @@ To install in Claude Code without a checkout, use
 `eranroseman/physical-activity` in place of `"$(pwd -P)"`.
 
 To check the package for either host without a model call, see
-[Verify the installation](CONTRIBUTING.md#verify-the-installation). It has been
-run on Linux with Python 3.12, Git 2.43, Codex CLI 0.175.0 and Claude Code
-2.1.310.
+[Verify the installation](CONTRIBUTING.md#verify-the-installation). That check
+has been run on Linux with Python 3.12, Git 2.43, Codex CLI 0.175.0 and
+Claude Code 2.1.310.
 
 ## Open a private workspace
 

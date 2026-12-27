@@ -8,8 +8,8 @@ description: Log a completed physical activity, save any self-reflection the per
 Use [the record commands](../../references/commands.md).
 
 1. **Prepare the record.** Follow
-   [First save](../../references/commands.md#first-save). On a new record, the
-   person hears where their information goes before anything is saved. Done
+   [First save](../../references/commands.md#first-save). For a new record,
+   tell the person where their information goes before saving anything. Done
    when `setup` returns `protected: true`. If it fails, explain what
    prevented the save.
 2. **Save each activity once, right away.** Use `log` for each newly reported

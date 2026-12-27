@@ -26,11 +26,11 @@ It returns `review`, to pass on unchanged, and `rows` with these fields.
 | `repeated` | Already imported, or identical to the earlier line in `same_as`. | None |
 | `invalid` | Needs repair in the CSV. | None |
 
-Call `apply_import` with the same file and source, preview's `review` and a
+Call `apply_import` with the same file and source, the preview's `review` and a
 decision for each resolved line. An activity ID attaches the source and
 preserves all corrections and links. For example, after confirming a match, use
 `{"record_id":"0123456789abcdef0123456789abcdef","file":"imports/dance.csv","source":"watch","review":{"digest":"d1","versions":{"weeks/2026-W51.md":"v3"},"lines":{"2":{"path":"weeks/2026-W51.md","matches":{"a-789":"weeks/2026-W51.md"}}}},"decisions":{"2":"a-789"}}`.
-For two confirmed distinct walks, the decisions are `{"2":"new","3":"new"}`.
+For two walks confirmed as distinct, the decisions are `{"2":"new","3":"new"}`.
 
 The result groups activity IDs or lines by week.
 

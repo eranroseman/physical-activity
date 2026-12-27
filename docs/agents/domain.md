@@ -1,6 +1,6 @@
 # Domain docs
 
-How the engineering skills should use this repo's domain documentation. The repo has a single context.
+This page tells the engineering skills how to use this repo's domain documentation. The repo has a single context.
 
 ## Before exploring
 

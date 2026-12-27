@@ -1,6 +1,6 @@
 # How progress is counted
 
-The labels and rules behind the numbers in a weekly check-in or progress report. For the reasoning, see the [coaching approach](coaching.md#plan-changes-and-progress). For how links and decisions are saved, see the [record format](../marketplace/plugins/physical-activity/references/record-format.md#attempts-and-substitutions).
+This page explains the labels and rules behind the numbers in a weekly check-in or progress report. For the reasoning, see the [coaching approach](coaching.md#plan-changes-and-progress). For how links and decisions are saved, see the [record format](../marketplace/plugins/physical-activity/references/record-format.md#attempts-and-substitutions).
 
 ## Outcomes of a planned activity
 
@@ -11,7 +11,7 @@ The labels and rules behind the numbers in a weekly check-in or progress report.
 | Skipped | The person said they skipped it. |
 | Unknown | Nothing was reported, the duration is missing, or a linked activity no longer matches the plan. |
 
-A planned activity that moves to another week counts in the new week only. The original week shows it as rescheduled.
+A planned activity that moves to another week counts only in the new week. The original week shows it as rescheduled.
 
 ## Measures
 

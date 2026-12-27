@@ -8,7 +8,7 @@ The installed plugin uses its host (Codex or Claude Code) and the [shared Python
 
 ## Hosts
 
-Codex and Claude Code install the same package. Each host reads its own catalog: `marketplace/.agents/plugins/marketplace.json` for Codex and `.claude-plugin/marketplace.json` at the repository root for Claude Code. The Claude Code catalog lives at the root so that the plugin can also be installed directly from GitHub. The package has one `plugin.json`, which holds the version. Instructions name a host only where its scheduler differs.
+Codex and Claude Code install the same package. Each host reads its own catalog: `marketplace/.agents/plugins/marketplace.json` for Codex and `.claude-plugin/marketplace.json` at the repository root for Claude Code. The Claude Code catalog lives at the root so that people can also install the plugin directly from GitHub. The package has one `plugin.json`, which holds the version. Instructions name a host only where its scheduler differs.
 
 The [live evaluations](../evals/README.md) run on Codex only, so conversations in Claude Code have no evaluation evidence yet.
 
@@ -88,7 +88,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 **Locking.** Each `@storage.write` operation locks the workspace and verifies the captured ID before it first reads the record. It keeps the lock through replacement and rechecks the ID and Git exclusion before saving.
 
-**Conflicting edits.** The scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. A file conflict identifies the affected path and line while preserving the person's edit.
+**Conflicting edits.** The scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. When an edit conflicts, they report the affected path and line and preserve the person's edit.
 
 **Partial success.** Each save returns the identifiers actually written. If a later summary fails, the coach reports the successful save and retries only the summary. For a CSV spanning several weeks, the coach reports which weeks succeeded so a retry can safely finish the rest.
 
@@ -100,7 +100,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 The pending proposal stays in the conversation with its reason, the exact change and the plan version it concerns. A correction to that reason or a refusal clears it. If agreement is ambiguous, the coach clarifies the specific change before calling the write script.
 
-On confirmation the script rechecks the version and rejects a conflicting edit. A version check can detect a manual edit, but only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
+On confirmation, the script rechecks the version and rejects a conflicting edit. A version check can detect a manual edit, but only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
 
 ### Check reminders at delivery
 

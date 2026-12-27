@@ -24,7 +24,7 @@ When requested, use the desktop app of the host running this conversation.
 - **Codex.** Use [Scheduled](https://learn.chatgpt.com/docs/automations?surface=app).
 - **Claude Code.** Use a [local scheduled task](https://code.claude.com/docs/en/desktop-scheduled-tasks).
   Leave its **Worktree** option off. A cloud task or `/loop` can't replace it.
-  Cloud tasks can't reach the local record and `/loop` ends with its session.
+  Cloud tasks can't reach the local record, and `/loop` ends with its session.
 
 Choose the **original local project** with this plugin enabled and the
 Git-ignored `coaching/` directory. A fresh worktree omits the record. Keep
@@ -34,8 +34,8 @@ invitations.
 
 Schedule one check per distinct local date and time. Include the weekly
 check and, if enabled, the activity reminder times. Reuse the weekly
-check for an activity at the same time. Include the active `record_id`
-captured at scheduling. Replace the example ID in this task prompt. In
+check for an activity at the same time. Replace the example ID
+in this task prompt with the active `record_id` captured at scheduling. In
 Claude Code, write `/physical-activity:check-in` for the skill name.
 
 > Use $physical-activity:check-in in this local project with
@@ -47,7 +47,7 @@ Claude Code, write `/physical-activity:check-in` for the skill name.
 > covering the reserved items. Acknowledge only delivered IDs using the
 > version from `reserve` and the same scheduled `record_id`.
 
-For a queued activity check include its original `planned_id` and
+For a queued activity check, include its original `planned_id` and
 `scheduled_for` timestamp in the task. When preferences or timing change,
 update the corresponding scheduled checks, including any agreed postponement.
 Remove obsolete activity checks on opt-out and keep the weekly check.

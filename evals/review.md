@@ -34,8 +34,8 @@ and file snapshots.
 
 The packet lists each observed call once with its outcome. A call appears
 between two messages only when the provider events
-[prove that position](README.md#calls-and-timing). Otherwise it is listed at
-the end of the turn as timing unverified.
+[prove that position](README.md#calls-and-timing). Otherwise the packet
+lists it at the end of the turn as timing unverified.
 
 - **Calls.** Check exact arguments in `calls.json`. Look at `items`,
   `serverRequests`, `threadId` and `turnId` in the provider result.

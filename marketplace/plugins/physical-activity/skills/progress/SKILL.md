@@ -11,7 +11,7 @@ leave history closed.
 
 1. **Log any new report.** Call the Skill tool with "physical-activity:log".
 2. **Get the summary.** Use read-only `summary` without a `record_id`. Pass the
-   inclusive local dates `start` and `end` and current local `as_of`. Use
+   inclusive local dates `start` and `end` and the current local `as_of`. Use
    Monday–Sunday for a week and calendar boundaries for a month. Ask if the
    dates are unclear. Request each comparison period. If a summary fails
    after a save, confirm the save and retry only `summary`.
@@ -26,7 +26,7 @@ leave history closed.
 
 - **Recorded total physical activity** includes movement at work, household
   chores, active travel and leisure by actual date. Show activities, active
-  days, known minutes and the count with missing durations.
+  days, known minutes and the number of activities with missing durations.
   An untimed walk still counts. Keep empty weeks visible as “no activity
   recorded.” Actual activity during a gap is unknown.
 - **Plan adherence** comes from each week's `counts` and `by_id`. Show the

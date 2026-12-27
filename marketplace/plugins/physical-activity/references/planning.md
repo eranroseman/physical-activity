@@ -20,8 +20,8 @@ Keep **one pending proposal in the conversation only**. Remember the person's
 reason, the exact change, the affected entries, the `record_id` and file
 versions you read. If the ID changes, drop the proposal and revisit their
 intent.
-Say why you are suggesting it and what would change. Leave the current plan
-and goal in force while the person considers it.
+Say why you are suggesting the change and what it would alter. Leave the
+current plan and goal in force while the person considers it.
 
 - Agreement must clearly refer to that change. A request to count a named
   dance session for a specific walk is explicit agreement. Permission to

@@ -15,8 +15,8 @@ These commands have their own references.
 ## First save
 
 Start new record work with `status`. Before the first save, even a quick log,
-explain that the editable Markdown stays in this workspace, setup excludes
-it from Git and the configured AI provider processes information shared in
+explain that the editable Markdown stays in this workspace, that setup excludes
+it from Git, and that the configured AI provider processes information shared in
 this conversation, including any record details used. Send this explanation
 as a message before calling `log` or any other write. For a revoked record,
 follow [restart](lifecycle.md#restart-after-deletion) even if `initialized`
@@ -62,7 +62,7 @@ Read the relevant section (`profile.md`, `preferences.md` or `goals.md`) to
 resume. An absent file returns `{"entries":[],"version":"missing"}`. Supply
 the current version and only the [fields](record-format.md) the person
 provided. A missing topic is unanswered. Use `null` for a skipped text topic
-and let the person return to it later. Only set `confirmed` to `true` after
+and let the person return to it later. Set `confirmed` to `true` only after
 agreement on the specific activity goal. Otherwise a goal update returns
 `unconfirmed`.
 
@@ -145,7 +145,7 @@ substitutions whose approved details changed or are unavailable. These
 give no credit and leave reminders eligible. For a substitution, the
 person can also confirm the current details with a fresh `substitute`.
 
-An `unknown` outcome needs follow-up only without an entry in `links`.
+An `unknown` outcome needs follow-up only when it has no entry in `links`.
 A linked attempt with unreported minutes is already answered. Partial
 attempts, accepted substitutions and skips also end daily reminders.
 

@@ -52,7 +52,7 @@ Consider three planned 30-minute walks. On Monday the person takes the agreed 10
 | Total physical activity | The two walks and the dance session total 45 minutes either way. |
 | Consistency | One week says little. Over four or twelve weeks, the coach can point to weeks with recorded activity and returns after interruptions. |
 
-The coach describes consistency through these observations. A streak or composite score would hide the return after a hard week, which is what this coaching is meant to support.
+The coach describes consistency through these observations. A streak or composite score would hide the very return after a hard week that this coaching is meant to support.
 
 If a CSV also contains Wednesday’s 10-minute walk, confirming it was the same outing leaves Wednesday with one walk, 10 minutes and a partial completion. The agreed rainy-day fallback applied only on Monday.
 
@@ -66,7 +66,7 @@ Suppose the person planned two evening walks, moved Wednesday’s walk to lunch 
 
 > **Coach** — You got both walks in this week, including Wednesday’s at lunch. How did lunchtime work for you compared with the evening?
 
-The person can say whether the change helped and decide whether to keep it next week. Completing the walk alone cannot explain why it worked.
+The person can say whether the change helped and decide whether to keep it next week. The completed walk cannot by itself explain why the change worked.
 
 ## Between conversations
 

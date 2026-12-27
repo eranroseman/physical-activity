@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations, run from inside the clone so that it infers the repo.
+Issues and specs for this repo live as GitHub issues. For all operations, use the `gh` CLI from inside the clone so that it infers the repo.
 
 ## Requests from skills
 

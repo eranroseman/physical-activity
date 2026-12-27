@@ -21,8 +21,8 @@ Explain that the command leaves unrelated files and Git exclusion
 in place. It cannot remove copies elsewhere, backups, Git history,
 conversations, provider records or scheduled tasks.
 
-Only the person can authorize deleting those files. After explicit confirmation
-of the displayed list, call `delete_record` with the ID captured before the
+Only the person can authorize deleting those files. After they explicitly
+confirm the displayed list, call `delete_record` with the ID captured before the
 preview, its exact version and confirmation. For example, use
 `{"record_id":"0123456789abcdef0123456789abcdef","version":"v1","confirmed":true}`.
 Report `deleted` and `remaining`. A confirmed deletion changes the ID and
@@ -41,7 +41,7 @@ the person before either kind of restart.
   still want deletion, get fresh confirmation of the new preview and use
   its version with the current revoked ID for `delete_record`. If they want
   to resume instead, explain privacy again and ask for explicit agreement
-  to keep the remaining files. Removed files cannot be restored by setup.
+  to keep the remaining files. Setup cannot restore removed files.
 
 Only after fresh agreement, call `setup` with the current revoked ID, for
 example `{"record_id":"fedcba9876543210fedcba9876543210","restart":true}`.
