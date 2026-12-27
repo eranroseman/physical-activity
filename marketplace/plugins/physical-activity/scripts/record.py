@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 from uuid import uuid4
 
 
@@ -79,18 +80,32 @@ def _errors() -> Iterator[None]:
 
 
 @contextmanager
-def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
+def _connection(uri: str) -> Iterator[sqlite3.Connection]:
     db = sqlite3.connect(uri, uri=True, timeout=TIMEOUT, isolation_level=None)
     try:
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA secure_delete = ON")
         db.execute("PRAGMA temp_store = MEMORY")  # Keep VACUUM's copy of the record off the disk.
-        db.execute(begin)
         yield db
-        db.commit()
     finally:
         db.rollback()  # Does nothing after a commit.
         db.close()
+
+
+@contextmanager
+def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
+    with _connection(uri) as db:
+        db.execute(begin)
+        yield db
+        db.commit()
+
+
+@contextmanager
+def _lifecycle() -> Iterator[None]:
+    """Serialize setup and deletion even while record.db is closed or missing."""
+    with _connection((folder() / "record.lock").as_uri()) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        yield  # Always roll back, leaving the same empty file for the next setup.
 
 
 def _file_identity() -> tuple[int, int] | None:
@@ -146,23 +161,48 @@ def reading() -> Iterator[sqlite3.Connection]:
 
 
 @contextmanager
-def writing(record_id: str) -> Iterator[sqlite3.Connection]:
-    """Hold the write lock from the first read to the commit. Any exception undoes everything."""
+def _current_transaction(identity: tuple[int, int], begin: str) -> Iterator[sqlite3.Connection]:
+    opened = False
+    try:
+        with _connection(_uri("rw")) as db:
+            db.execute(begin)
+            opened = True
+            if _file_identity() != identity:
+                raise RecordError("conflict")
+            yield db
+    except (sqlite3.Error, OSError):
+        if not opened and _file_identity() != identity:
+            raise RecordError("conflict") from None
+        raise
+
+
+def _commit(db: sqlite3.Connection) -> None:
+    db.commit()
+    # secure_delete misses copies left behind when SQLite rebalances a table, so rebuild the file.
+    # The change is already saved. If this fails, the next write rebuilds it.
+    with suppress(sqlite3.Error, MemoryError):
+        db.execute("VACUUM")
+
+
+def _validate_id(record_id: str) -> None:
     if not isinstance(record_id, str) or not re.fullmatch("[0-9a-f]{32}", record_id):
         raise ValueError
+
+
+@contextmanager
+def writing(record_id: str) -> Iterator[sqlite3.Connection]:
+    """Hold the write lock from the first read to the commit. Any exception undoes everything."""
+    _validate_id(record_id)
     with _errors():
-        if not _file_identity():
+        identity = _file_identity()
+        if not identity:
             raise RecordError("conflict")
-        with _transaction(_uri("rw"), "BEGIN IMMEDIATE") as db:
+        with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
             if _record_id(db) != record_id:
                 raise RecordError("conflict")
             yield db
             if db.in_transaction:  # Otherwise the command undid its changes.
-                db.commit()
-                # secure_delete misses copies left behind when SQLite rebalances a table, so rebuild the file.
-                # The change is already saved: if this fails, the next write rebuilds it.
-                with suppress(sqlite3.Error, MemoryError):
-                    db.execute("VACUUM")
+                _commit(db)
 
 
 def read(fn: Callable[..., dict]) -> Callable[..., dict]:
@@ -210,6 +250,7 @@ def setup(*, confirmed: bool = False) -> dict:
         return {"error": "unconfirmed"}
     with _errors():
         _prepare_folder()
+    with _errors(), _lifecycle():
         for _ in range(10):
             before = _file_identity()
             with _transaction(_uri("rwc"), "BEGIN IMMEDIATE") as db:
@@ -225,3 +266,118 @@ def setup(*, confirmed: bool = False) -> dict:
                     db.execute("INSERT INTO meta VALUES (?)", (record_id,))
             return {"record_id": record_id}
         raise RecordError("busy")
+
+
+# Dependants first, so even orphaned rows are removed.
+_TABLES = ("changes", "links", "declined", "sources", "reflections", "reviews", "reminders",
+           "planned", "completed", "topics", "meta")
+
+
+def _snapshot(db: sqlite3.Connection) -> tuple[str, dict]:
+    record_id = _record_id(db)
+    if not record_id:
+        raise RecordError("conflict")
+    if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+        raise RecordError("damaged_record")
+    facts = {name: db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in _TABLES}
+    counts = {
+        "completed": len(facts["completed"]),
+        "weeks_planned": len({row[1] for row in facts["planned"]}),
+        "reflections": len(facts["reflections"]),
+        "reviews": len(facts["reviews"]),
+        "answers": len(facts["topics"]),
+    }
+    return record_id, {"counts": counts, "version": version(facts)}
+
+
+def _deletion_identity() -> tuple[int, int]:
+    identity = _file_identity()
+    if identity is None:
+        raise RecordError("conflict")
+    found = database().lstat()
+    if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1 or (found.st_dev, found.st_ino) != identity:
+        raise RecordError("unavailable")
+    return identity
+
+
+def _damaged(identity: tuple[int, int], expected: str | None = None) -> dict:
+    """Recheck the open file before erasing anything. Never open with implicit truncation."""
+    path = database()
+    with path.open("rb" if expected is None else "r+b") as file:
+        found = os.fstat(file.fileno())
+        if (found.st_dev, found.st_ino) != identity or _deletion_identity() != identity:
+            raise RecordError("conflict")
+        digest = sha256()
+        for chunk in iter(lambda: file.read(65536), b""):
+            digest.update(chunk)
+        if expected is None:
+            return {"unreadable": True, "version": digest.hexdigest()}
+        if digest.hexdigest() != expected or _deletion_identity() != identity:
+            raise RecordError("conflict")
+        path.with_name("record.db-journal").unlink(missing_ok=True)
+        file.truncate(0)
+    return _cleanup(identity, damaged=True)
+
+
+def _cleanup(identity: tuple[int, int], *, damaged: bool = False) -> dict:
+    """The deletion is committed. Only the empty file may remain."""
+    result = {"deleted": True}
+    try:
+        if _file_identity() != identity:
+            return result
+        if not damaged:
+            with _current_transaction(identity, "BEGIN IMMEDIATE") as db:
+                if _record_id(db):
+                    return result
+                try:
+                    database().unlink()
+                    return result
+                except PermissionError:
+                    pass  # Windows requires a closed file. Setup still waits on record.lock.
+        if _deletion_identity() == identity:
+            database().unlink()
+    except (OSError, sqlite3.Error, RecordError):
+        with suppress(OSError):
+            if database().exists():
+                result["remaining"] = str(database())
+    return result
+
+
+def _inspect_record(identity: tuple[int, int], *, expected: str | None = None, record_id: str | None = None) -> dict:
+    deleting = expected is not None
+    checked = False
+    try:
+        begin = "BEGIN IMMEDIATE" if deleting else "BEGIN"
+        with _errors(), _current_transaction(identity, begin) as db:
+            current_id, preview = _snapshot(db)
+            checked = True
+            if not deleting:
+                return preview
+            _validate_id(record_id)
+            if current_id != record_id or preview["version"] != expected or _deletion_identity() != identity:
+                raise RecordError("conflict")
+            for table in _TABLES:
+                db.execute(f"DELETE FROM {table}")
+            _commit(db)
+    except RecordError as error:
+        if checked or error.response["error"] != "damaged_record":
+            raise
+        return _damaged(identity, expected)
+    return _cleanup(identity)
+
+
+def deletion_preview() -> dict:
+    with _errors():
+        return _inspect_record(_deletion_identity())
+
+
+def delete_record(*, version: str, confirmed: bool = False, record_id: str | None = None) -> dict:
+    if type(confirmed) is not bool or not isinstance(version, str):
+        raise ValueError
+    if not confirmed:
+        return {"error": "unconfirmed"}
+    with _errors():
+        if not _file_identity():
+            raise RecordError("conflict")
+        with _lifecycle():
+            return _inspect_record(_deletion_identity(), expected=version, record_id=record_id)

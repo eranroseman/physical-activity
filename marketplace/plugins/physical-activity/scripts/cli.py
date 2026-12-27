@@ -16,6 +16,8 @@ import reminders
 OPERATIONS = {
     "status": record.status,
     "setup": record.setup,
+    "deletion_preview": record.deletion_preview,
+    "delete_record": record.delete_record,
     "log": completed.log,
     "preview": imports.preview,
     "apply_import": imports.apply_import,
