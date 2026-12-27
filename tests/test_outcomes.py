@@ -342,3 +342,19 @@ def test_invalid_basis_leaves_activity_unlinked(call):
         assert call("decide", planned_id=monday, activity_id=walk["id"], decision="link",
                     basis=basis, versions=before) == {"error": "invalid_input"}
     assert versions(call) == before
+
+
+@pytest.mark.parametrize("change", ["skip", "unskip", "link"])
+def test_stale_skip_decision_checks_versions_before_current_state(call, change):
+    plan = plan_week(call)
+    monday = plan["ids"][0]
+    before = plan["versions"]
+    if change == "unskip":
+        before = call("decide", planned_id=monday, decision="skip", versions=before)["versions"]
+    request = dict(planned_id=monday, decision="unskip" if change == "unskip" else "skip", confirmed=True)
+    if change == "link":
+        assert "id" in call("log", date="2026-12-14", type="walk", minutes=30, planned_id=monday)
+    else:
+        assert call("decide", **request, versions=before)["id"] == monday
+    assert call("decide", **request, versions=before) == {"error": "conflict"}
+    assert call("decide", **request, versions=versions(call)) == {"error": "invalid_input"}

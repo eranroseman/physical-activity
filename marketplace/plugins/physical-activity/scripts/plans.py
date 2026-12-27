@@ -111,12 +111,12 @@ def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str
     history = PlanningHistory(db)
     weeks = {history.destination(planned_id), entries.load(db, planned_id)["week"]}
     if activity_id is None:
-        if decision not in {"skip", "unskip"} or history.link(planned_id):
-            raise ValueError
-        skip = decision == "skip"
-        if history.current(planned_id)["skipped"] == skip:
+        if decision not in {"skip", "unskip"}:
             raise ValueError
         history.check(versions, weeks)
+        skip = decision == "skip"
+        if history.link(planned_id) or history.current(planned_id)["skipped"] == skip:
+            raise ValueError
         db.execute("UPDATE planned SET skipped = ? WHERE id = ?", (skip, planned_id))
     else:
         if not isinstance(activity_id, str) or not activity_id.startswith("a-"):
