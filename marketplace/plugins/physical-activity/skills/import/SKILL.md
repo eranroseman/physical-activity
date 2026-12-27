@@ -34,7 +34,7 @@ Use [the record commands](../../references/commands.md) and
      the saved ID. Replay skips both lines.
 5. **Report `saved`, `repeated` and `unresolved` by week.** Follow
    [import commands](../../references/imports.md) for conflicts or to undo
-   a wrong match. If a later summary fails, retry only the summary.
+   a wrong match.
 
 ## After the import
 

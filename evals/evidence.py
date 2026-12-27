@@ -140,7 +140,7 @@ class TurnEvidence:
                 lines.append(f"**Coach · message {number}**\n\n" + quote(messages[number - 1]["text"]))
             if calls:
                 lines.append(f"*Activity calls · {', '.join(calls)}*")
-        if not messages or messages[-1]["text"].strip() != self.reply.strip():
+        if self.reply.strip() and (not messages or messages[-1]["text"].strip() != self.reply.strip()):
             lines.append("**Reply**\n\n" + quote(self.reply))
         if self.calls is None:
             lines.append("*Activity calls · untested, missing receipts*")

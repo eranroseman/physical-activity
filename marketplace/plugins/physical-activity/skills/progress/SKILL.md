@@ -10,13 +10,12 @@ about a barrier alone, follow [coaching](../../references/coaching.md) and
 leave history closed.
 
 1. **Log any new report.** Call the Skill tool with "physical-activity:log".
-2. **Get the summary.** Use read-only `summary` without a `record_id`. Pass the
-   inclusive local dates `start` and `end` and the current local `as_of`. Use
-   Monday–Sunday for a week and calendar boundaries for a month. Ask if the
-   dates are unclear. Request each comparison period. If a summary fails
-   after a save, confirm the save and retry only `summary`. With
-   `initialized: false`, say nothing has been set up and stop. Activity is
-   unknown.
+2. **Get the summary.** Follow [Summary](../../references/commands.md#summary)
+   for the read-only request. Use Monday–Sunday for a week and calendar
+   boundaries for a month. Ask if the dates are unclear. Request each
+   comparison period. If a summary fails after a save, confirm the save and
+   retry only `summary`. With `initialized: false`, say nothing has been set
+   up and stop. Activity is unknown.
 3. **Answer the question.** Label results with the returned dates and say
    “so far” when `open` is true, including Sunday evening. For a fuller
    report, use a simple Markdown table by week and a small bar chart of known
@@ -31,14 +30,14 @@ leave history closed.
   days, known minutes and the number of activities with missing durations.
   An untimed walk still counts. Keep empty weeks visible as “no activity
   recorded.” Actual activity during a gap is unknown.
-- **Plan adherence** comes from each week's `counts` and `by_id`. Show the
-  original commitments, activities added later, confirmed changes and
-  latest agreed schedule. Distinguish fulfilled, partial, skipped and unknown.
+- **Plan adherence** comes from each week's `counts` and `by_id`. See
+  [how attempts are credited](../../references/commands.md#outcomes-and-decisions).
+  Show the original commitments, activities added later, confirmed changes
+  and latest agreed schedule. Distinguish fulfilled, partial, skipped and unknown.
   Count a move only in its destination week and show the reschedule at its
-  origin. List `undated` commitments separately in a partial week. An
-  applicable fallback or accepted substitution can fulfill a commitment.
-  An `unknown` commitment in `links` was attempted without a reported
-  duration. One in `incompatible` needs its link clarified.
+  origin. List `undated` commitments separately in a partial week. An `unknown`
+  commitment in `links` was attempted without a reported duration. One in
+  `incompatible` needs its link clarified.
   Respect declined pairs across conversations.
 - **Consistency** describes patterns in active days, duration and adherence.
   For four or twelve weeks, show `active_weeks` and `returns` after gaps

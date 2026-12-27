@@ -77,7 +77,7 @@ For weekly, monthly and custom date ranges, the scripts calculate the [progress 
 
 **Concurrent changes.** Setup, writes and deletion take turns using an empty `record.lock` file. Each write checks the ID and relevant versions before saving changes in one transaction. Moving a walk checks both weeks. Logging an activity in an unrelated week leaves the proposal valid.
 
-**Imports and receipts.** A changed CSV or affected week calls for a fresh preview. Otherwise the script saves all resolved rows together and reports unresolved rows separately. If a later summary fails, the coach reports the successful save and retries only the summary.
+**Imports and receipts.** A changed CSV or affected week calls for a fresh preview. Otherwise the script saves all resolved rows together and reports unresolved rows separately.
 
 **Deletion.** The coach asks for confirmation of a specific preview. Deletion clears the record, including its ID, before removing the database. The [deletion guide](../marketplace/plugins/physical-activity/references/deletion.md) covers unreadable records, remaining files and fresh consent to start again.
 
@@ -93,9 +93,6 @@ On confirmation, the script rechecks the version and rejects a conflicting edit.
 
 A plan or preference can change after a reminder is scheduled. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. The same check applies when the coach offers a missed check-in in conversation.
 
-- **Activity reminder.** The script looks up the planned activity by identifier. It suppresses the old reminder if the activity is complete, its scheduled time has changed or the person has opted out.
-- **Weekly check-in.** The script checks separately whether a check-in is due, already held or postponed.
-
-The coach combines only the invitations still due into one message.
+The coach combines the [invitations still due](../marketplace/plugins/physical-activity/references/reminders.md#what-can-be-due) into one message.
 
 A scheduled check carries the active record ID captured at scheduling through reservation and acknowledgement. A check with a stale ID ends without sending anything. The read-only `due` preview needs no ID.

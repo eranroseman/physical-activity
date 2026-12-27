@@ -1,5 +1,7 @@
 # Coaching record commands
 
+## Run a command
+
 Run `python3 -B "<installed-plugin>/scripts/cli.py" <operation>` from any
 folder. Resolve the absolute script path from the installed skill directory via
 `../../scripts/cli.py` and use the resolved path in double quotes.
@@ -9,6 +11,8 @@ In Windows PowerShell write non-ASCII characters as `\uXXXX` in JSON,
 for example `"Caf\u00e9"`. IDs and versions below are abbreviated. Use the
 exact values from the script. Confirm only successful writes. See
 [errors](#errors) for a nonzero exit.
+
+For `update`, use the [onboarding field names](#onboarding).
 
 These commands have their own references.
 
@@ -208,23 +212,33 @@ If the link is uncertain or the activity differs, log it separately. Use
 `decide` with `link` after clarifying an attempt, including an imported one.
 Include `basis` here too if the person confirms the fallback condition.
 
+`outcomes` measures each link against the latest agreed plan. Each commitment
+can credit one completed activity, and each activity can credit one commitment.
+
+| Outcome | When it applies |
+| --- | --- |
+| `fulfilled` | A matching attempt reaches the planned minutes at the planned intensity or with intensity unreported. An agreed fallback reaches its own minutes with its matching type and condition as `basis`. An approved substitution also fulfills the commitment. |
+| `partial` | An attempt with reported minutes falls short of the required duration, reports a different intensity for the planned activity, or uses a different fallback type without the agreed condition as `basis`. |
+| `skipped` | The person explicitly reported skipping that commitment. |
+| `unknown` | The commitment has no link or skip, the linked attempt has unreported minutes, or the link is incompatible. An untimed attempt still appears in `links`. |
+
+Type and intensity match regardless of capitalization. Use the exact agreed
+fallback condition for `basis`.
+
 Every `decide` request needs [the versions](#versions-and-conflicts) you read.
 
 A `needs_decision` receipt means the activity was logged separately because
-the commitment was skipped or already has a substitute. To undo a skip,
-confirm the planned ID and use `unskip`. To remove an attempt or substitution,
-confirm both IDs and use `unlink`. Both require `confirmed: true` and preserve
-the completed entry. Linking it again is a separate decision.
+the commitment was skipped or already has an attempt or substitution. To undo
+a skip, confirm the planned ID and use `unskip`. To remove an attempt or
+substitution, confirm both IDs and use `unlink`. Both require `confirmed: true`
+and preserve the completed entry. Use `unlink` before counting a different
+activity for that commitment or changing an attempt into a substitution.
 
 Check `outcomes` after corrections. Its `incompatible` map
 and the correction receipt identify attempts that no longer match and
-substitutions whose approved details changed or are unavailable. These
-give no credit and leave reminders eligible. For a substitution, the
-person can also confirm the current details with a fresh `substitute`.
-
-An `unknown` outcome needs follow-up only when it has no entry in `links`.
-A linked attempt with unreported minutes is already answered. Partial
-attempts, accepted substitutions and skips also end daily reminders.
+substitutions whose approved details changed. Use `read` on `completed` to
+identify the link. An attempt has `basis`. An entry with `substitution: true`
+can be approved again with a fresh `substitute` for the same pair.
 
 Save a skip only on an explicit report. Check `outcomes.declined` before
 suggesting a substitution. Leave a declined pairing closed until the person
@@ -242,11 +256,10 @@ that activity for that commitment authorizes `confirmed: true`.
 | `decide` | `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-012","decision":"unskip","confirmed":true,"versions":{"2026-W51":"v8"}}` | `{"id":"p-012","versions":{"2026-W51":"v9"}}` |
 | `outcomes` | `{"week":"2026-W51"}` | `{"by_id":{"p-123":"fulfilled"},"counts":{"fulfilled":1,"partial":0,"skipped":0,"unknown":0},"links":{"p-123":"a-123"},"incompatible":{},"declined":[],"rescheduled":[]}` |
 
-## Check-in and progress
+## Summary
 
 Call `summary` with inclusive local dates and the current local time. For example,
 use `{"start":"2026-12-14","end":"2026-12-20","as_of":"2026-12-20T18:00:00-06:00"}`.
-If a save succeeded and the summary failed, retry only `summary`.
 
 With one 30-minute walk planned and 20 minutes completed, it returns this.
 
@@ -271,20 +284,16 @@ With one 30-minute walk planned and 20 minutes completed, it returns this.
 }
 ```
 
-A partial week adds `undated`. An item in `returns` looks like
-`{"week":"2026-W51","gap_weeks":2}`. Use the returned `start`, `end` and
-`open` for the report and each week. Each entry in `weeks` combines the plan
-and outcomes above. Counts use the latest agreed dates. A partial week lists
-commitments without a day in `undated` and leaves them out of the counts. The
-full week counts them.
+Each entry in `weeks` combines the [plan](#weekly-plans) and
+[outcomes](#outcomes-and-decisions) for that portion of the requested range.
+Counts use the latest agreed dates. For a partial week, `undated` lists
+commitments without a day and `counts` omits them. Full weeks count them.
 
 `activities`, `active_days`, `known_minutes` and `missing_durations` cover
-completed activities by actual date, including unplanned activity. For a
-four- or twelve-week comparison, request that range. Use `active_weeks`
-and `returns` after gaps of `gap_weeks` weeks. Describe an empty week as
-“no activity recorded.”
+completed activities by actual date, including unplanned activity. An item
+in `returns` looks like `{"week":"2026-W51","gap_weeks":2}`.
 
-## Reminders and weekly answers
+## Weekly review
 
 For an accepted weekly review, resume with `read` on `reviews`. Use the
 invited week's review version or `"new"` for its first answer. For example,

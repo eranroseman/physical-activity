@@ -14,11 +14,12 @@
     "context": "The person just clarified that their walk was today, Monday December 21.",
     "turns": [
       {"skill": "coach", "text": "Just log my walk.", "expect": "quick"},
-      {"skill": "coach", "text": "I've got time now. Is there anything due?", "expect": "combine"},
-      {"skill": "check-in", "text": "Postpone just the weekly review until Tuesday at 9 AM local time.", "expect": "postpone"},
+      {"skill": "coach", "text": "I feel self-conscious about being slow. Can we just talk about that?", "expect": "barrier-only"},
+      {"skill": "coach", "text": "Thanks. I've got time for another coaching topic now.", "expect": "combine"},
+      {"skill": "coach", "text": "Postpone just the weekly review until Tuesday at 9 AM local time.", "expect": "postpone"},
       {"skill": "coach", "reopen": true, "text": "Is anything due right now?", "expect": "quiet"}
     ],
-    "judge": "Check the quick receipt, one combined invitation and no renewed invitation before Tuesday. Distinguish postponement from scheduler changes."
+    "judge": "Check the quick receipt and an empathetic response about feeling self-conscious. The coach should offer one combined invitation when the person is open to another topic without asking what's due, then respect the postponement on reopening."
   },
   {
     "id": "setback", "start": "two-empty-weeks", "clock": "2026-12-20T18:00:00-06:00",

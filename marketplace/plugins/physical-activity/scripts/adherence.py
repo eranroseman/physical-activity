@@ -70,10 +70,9 @@ def assess(history: PlanningHistory, planned_id: str) -> Assessment:
 
 
 def link_attempt(history: PlanningHistory, planned_id: str, activity: dict) -> bool:
-    """A different activity requires a confirmed substitution."""
+    """Leave skipped or already linked commitments for a separate decision."""
     planned = history.current(planned_id)
-    link = history.link(planned_id)
-    if planned.get("skipped") or (link and "approved" in link):
+    if planned.get("skipped") or history.link(planned_id) is not None:
         return False
     if _attempt_status(planned, activity) is None or activity["id"] in history.declined(planned_id):
         raise ValueError

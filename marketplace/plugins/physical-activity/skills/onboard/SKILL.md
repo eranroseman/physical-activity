@@ -20,17 +20,18 @@ immediately. A quick log needs no interview.
    Explore preferred activities, equipment, surroundings, available time and
    likely barriers. Invite relevant limitations and health considerations.
 4. **Save each answer as they give it.** `update` only the
-   [fields](../../references/commands.md#onboarding) they confirm, using that
-   section's version. Acknowledge the returned fields and keep the new
-   version. They may skip any topic. Save a deliberately skipped text topic
-   as `null` and let the person revisit it when ready.
+   [onboarding fields](../../references/commands.md#onboarding) they confirm,
+   using that section's version. Acknowledge the returned fields and keep the
+   new version. They may skip any topic. Save a deliberately skipped text
+   topic as `null` and let the person revisit it when ready.
 5. **Offer the weekly check-in.** Suggest Sunday at 6 PM local time and let
-   them choose another. Daily reminders start off and require opt-in. A saved
-   preference alone doesn't schedule a notification.
+   them choose another. If they want notifications, follow
+   [Schedule the check](../../references/reminders.md#schedule-the-check)
+   after saving their preferences.
 6. **Agree on an activity goal.** Follow
-   [the agreement process](../../references/planning.md), then use `update`
-   with `section` set to `goals` and `confirmed: true`. Done when the save
-   succeeds and you have confirmed it.
+   [One decision at a time](../../references/planning.md#one-decision-at-a-time),
+   then use `update` with `section` set to `goals` and `confirmed: true`. Done
+   when the save succeeds and you have confirmed it.
 7. **Plan the first week when they're ready.** Call the Skill tool with
    "physical-activity:plan" and check their confidence in that plan.
 

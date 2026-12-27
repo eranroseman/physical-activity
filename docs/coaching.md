@@ -74,7 +74,7 @@ The [coaching record](../GLOSSARY.md) carries useful context into the next conve
 
 The person can start a conversation at any time. They choose when to check in and opt into daily reminders, starting from the [defaults](progress.md#defaults). The plugin uses the host's scheduling capabilities when available.
 
-If the person already took Wednesday’s walk or moved it to Thursday, the coach skips Wednesday’s reminder for that walk. A weekly check-in due at the same time still goes ahead unless the person has completed or postponed it.
+The coach checks which invitations are still due before sending. See [what can be due](../marketplace/plugins/physical-activity/references/reminders.md#what-can-be-due).
 
 ### Log first, then offer a review
 
@@ -84,7 +84,7 @@ Suppose the person missed Sunday's check-in and returns on Monday.
 >
 > **Coach** — Saved your 20-minute walk for Monday morning.
 
-That completes the request. At the next suitable interaction, the coach can offer the missed check-in once, respecting any postponement. If a daily reminder for another activity is still due, the coach combines the two into one invitation. Postponing the conversation changes only the reminder time.
+That completes the request. When the person is open to a broader coaching conversation, the coach offers any overdue check-in, respecting postponements. If a daily reminder for another activity is also due, the coach combines the two into one invitation. Postponing the conversation changes only the reminder time.
 
 ## Design decisions
 

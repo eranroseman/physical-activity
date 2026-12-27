@@ -120,8 +120,7 @@ def test_no_implicit_substitution_or_double_credit(week45, call):
         {"decision": "skip", "planned_id": ids["wednesday"], "activity_id": None},
     ]:
         assert "error" in call("decide", versions=current, **(pair | invalid))
-    for planned in (ids["monday"], "missing"):
-        assert "error" in call("log", type="walk", date="2026-12-14", minutes=30, planned_id=planned)
+    assert "error" in call("log", type="walk", date="2026-12-14", minutes=30, planned_id="missing")
     assert call("read", section="completed") == before
     declined = call("decide", decision="decline", versions=current, **pair)
     assert call("decide", decision="substitute",
@@ -129,6 +128,28 @@ def test_no_implicit_substitution_or_double_credit(week45, call):
     assert call("decide", decision="substitute",
                 versions=declined["versions"], **pair)["error"] == "unconfirmed"
     assert call("outcomes", week=WEEK)["declined"] == [pair]
+
+
+def test_second_attempt_is_saved_without_replacing_first(week45, call):
+    planned = week45["wednesday"]
+    first = activity(call, week45["walk"])
+    extra = call("log", type="walk", date="2026-12-16", minutes=30, planned_id=planned)
+    assert extra["needs_decision"] == planned
+    assert activity(call, extra["id"]) == {
+        "id": extra["id"], "date": "2026-12-16", "type": "walk", "minutes": 30, "version": extra["version"],
+    }
+    assert activity(call, first["id"]) == first
+    outcome = call("outcomes", week=WEEK)
+    assert outcome["links"][planned] == first["id"]
+    assert outcome["by_id"][planned] == "partial"
+
+    choice = {"planned_id": planned, "activity_id": extra["id"], "decision": "link"}
+    current = versions(call)
+    assert call("decide", **choice, versions=current) == {"error": "invalid_input"}
+    unlinked = call("decide", planned_id=planned, activity_id=first["id"], decision="unlink",
+                    confirmed=True, versions=current)
+    assert call("decide", **choice, versions=unlinked["versions"])["id"] == planned
+    assert call("outcomes", week=WEEK)["links"][planned] == extra["id"]
 
 
 def test_move_and_link_across_weeks(call):

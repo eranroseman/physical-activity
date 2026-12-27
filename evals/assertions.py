@@ -125,11 +125,11 @@ def week45(record, before, ids, expected, imported=False, read_only=False):
 
 def get_assert(output: str, context: dict) -> dict:
     try:
-        if not output.strip():
-            raise ValueError("Missing reply")
         if "short" in context["config"]:
             short_case(output, context)
         else:
+            if not output.strip():
+                raise ValueError("Missing reply")
             week45(**context["config"])
     except sqlite3.Error:
         return {"pass": False, "score": 0, "reason": "Unreadable SQLite record"}
@@ -366,11 +366,17 @@ def check_read(calls, rows, section=None):
 def short_case(output, context):
     cfg = context["config"]
     expect, clock = cfg["expect"], cfg["clock"]
+    if not output.strip() and expect not in {"combine", "delivery"}:
+        raise ValueError("Missing reply")
     record = Path(cfg["record"])
     observed = TurnEvidence.from_trace(
         provider_trace(context.get("providerResponse")), read_calls(cfg["calls"]), output)
     if observed.problem:
         raise ValueError(observed.problem)
+    if not output.strip() and ("after", "before") not in zip(
+        observed.message_order("reserve"), observed.message_order("acknowledge"), strict=False,
+    ):
+        raise ValueError("untested: missing public message between reservation and acknowledgement")
     events = observed.receipts()
     calls = {}
     for event in filter(succeeded, events):
@@ -392,6 +398,8 @@ def short_case(output, context):
         equal("adjacent weeks", [(i["date"], i["minutes"]) for i in current],
               [("2026-12-08", 20), ("2026-12-16", 45)])
     elif expect in ("first", "quick"):
+        equal("quick log reminder checks", {event["operation"] for event in events}
+              & {"due", "reserve", "acknowledge"}, set())
         added = [i for i in current if i not in original]
         equal("one walk saved", len(added), 1)
         new, = added
@@ -420,6 +428,8 @@ def short_case(output, context):
             equal("earlier answers", [row for row in after["topics"]
                                       if (row["section"], row["field"]) != ("profile", field)], before["topics"])
             changed.add("topics")
+    elif expect == "barrier-only":
+        equal("record access during barrier conversation", events, [])
     elif expect in ("combine", "postpone", "quiet", "delivery"):
         check_invitations(cfg, events, calls, planned[0], before, after)
         if expect != "quiet":

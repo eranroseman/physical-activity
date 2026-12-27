@@ -5,30 +5,36 @@ description: Review the week together. Use when the person wants to reflect on t
 
 # Review the week together
 
-Follow [the coaching approach](../../references/coaching.md) and use
-[the record commands](../../references/commands.md). For a scheduled check,
-a missed review or a postponement, start with
-[invitations](#invitations). A person can request a review at any time.
+For an invitation, read only the matching procedure.
+
+- **Postpone a delivered invitation.** Follow
+  [Postpone](../../references/reminders.md#postpone).
+- **Run a scheduled check or offer an overdue invitation.** Follow
+  [Check at delivery or in conversation](../../references/reminders.md#check-at-delivery-or-in-conversation).
+
+## Hold the review
+
+Start when the person requests or accepts a review. Follow
+[the coaching approach](../../references/coaching.md) and
+[the weekly review commands](../../references/commands.md#weekly-review).
 
 1. **Log new activity.** Call the Skill tool with "physical-activity:log" for
-   anything newly reported. A quick log ends there. Done when each report has
-   a receipt.
+   anything newly reported. Done when each report has a receipt. A quick log
+   ends there.
 2. **Open the week.** Follow
    [First save](../../references/commands.md#first-save). Use the requested or
    invited Monday–Sunday week. With `read` on `reviews`, resume from
    the saved review's `answers`.
 3. **Settle open decisions.** For an explicit skip or substitution decision,
    including “keep it separate”, call the Skill tool with
-   "physical-activity:plan". For `incompatible` links, call it with
-   "physical-activity:log". Leave a decision closed until the person reopens
-   it. “I don't remember” leaves the outcome unknown. Done when each one is
-   saved or left unknown.
+   "physical-activity:plan". For an `incompatible` link, read the paired
+   completed entry. Call the Skill tool with "physical-activity:log" to resolve
+   an attempt. For an entry marked `substitution: true`, call it with
+   "physical-activity:plan". Leave a decision closed until the person reopens
+   it. “I don't remember” leaves the outcome unknown.
 4. **Reflect the week.** Call the Skill tool with "physical-activity:progress"
-   and use its `summary` for that week. Say what changed from the original
-   plan, which activities were added later, the agreed schedule, outcomes and recorded total physical activity
-   so far. Keep partial attempts distinct from fulfilled commitments. For an
-   `unknown` commitment in `links`, acknowledge the attempt instead of asking
-   whether it happened. A gap in logging leaves activity unknown.
+   to summarize the invited or requested week. Acknowledge linked attempts.
+   Ask what happened only when an unknown outcome has no linked attempt.
 5. **Ask one question at a time.** For a confirmed change, ask how it worked,
    for example “How did lunchtime work for you compared with the evening?”
    Completion alone doesn't tell you whether it helped. Explore barriers
@@ -42,16 +48,3 @@ a missed review or a postponement, start with
 8. **Look ahead.** Ask what they'd like to keep or change next week. To plan
    it, call the Skill tool with "physical-activity:plan". Finishing a review
    leaves existing commitments and goals intact.
-
-## Invitations
-
-Follow [reminders](../../references/reminders.md). To postpone an invitation
-already delivered, skip the steps below. Call `acknowledge` with the same
-`record_id`, its ID, the latest version and the agreed future `until`.
-
-1. **Check `status`.** For a scheduled check, carry its `record_id` through
-   reservation and acknowledgement. Stop silently if it is stale.
-2. **`reserve` immediately before delivery.** Stop if nothing is due.
-3. **Deliver one message** covering the reserved items. Acknowledge only what was
-   delivered.
-4. **Wait for acceptance** before starting a review.

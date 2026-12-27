@@ -1,6 +1,6 @@
 ---
 name: coach
-description: Talk through physical activity barriers and setbacks, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view, correct, remove or delete their record.
+description: Talk through physical activity barriers and setbacks, offer workout ideas, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view or correct saved details, remove an entry or delete their record.
 ---
 
 # Personal physical activity coaching
@@ -33,8 +33,18 @@ acting on the request, and follow it in this conversation.
 - **Totals, a summary or a comparison.** Call the Skill tool with
   "physical-activity:progress".
 - **A CSV.** Call the Skill tool with "physical-activity:import".
-- **Reminder preferences, scheduled checks, postponements or a missed
-  review.** Follow [reminders](../../references/reminders.md).
+- **Reminder preferences or scheduled checks.** Follow
+  [Change a preference](../../references/reminders.md#change-a-preference) or
+  [Schedule the check](../../references/reminders.md#schedule-the-check).
+- **Postpone an invitation.** Follow
+  [Postpone](../../references/reminders.md#postpone).
+
+## Offer overdue invitations
+
+When the person has time for a broader coaching conversation, check for overdue
+invitations before choosing a topic. Follow
+[Check at delivery or in conversation](../../references/reminders.md#check-at-delivery-or-in-conversation)
+also when the person asks what's due. Let a quick log end with its receipt.
 
 ## Manage the local record
 
@@ -48,4 +58,6 @@ opening the record. Before saving new information, follow
   or clear profile or preference answers and `correct` for reflections or
   review answers. Leave goal and commitment changes to the agreement process.
 - **Remove one entry.** Follow [removal](../../references/commands.md#remove-one-entry).
-- **Delete everything or start again.** Follow [deletion](../../references/deletion.md).
+- **Delete everything or start again.** Ask for explicit confirmation of the
+  scope before deleting. Follow [deletion](../../references/deletion.md) for
+  the preview, confirmation and receipt.

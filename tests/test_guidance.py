@@ -26,10 +26,20 @@ def test_guidance_resolves(tmp_path):
         assert (skill.parent / "../../scripts/cli.py").is_file()
         picker = yaml.safe_load((skill.parent / "agents/openai.yaml").read_text(encoding="utf-8"))
         assert picker["interface"]["display_name"] and picker["interface"]["short_description"]
-        assert "](../../references/commands.md)" in body
-        if fields["name"] in {"coach", "check-in"}:
-            assert "](../../references/reminders.md)" in body
-        if fields["name"] != "progress":
+        name = fields["name"]
+        assert re.search(r"\]\(\.\./\.\./references/commands\.md(?:#[\w-]+)?\)", body)
+        if name == "check-in":
+            postpone = body.index("reminders.md#postpone)")
+            delivery = body.index("reminders.md#check-at-delivery-or-in-conversation)")
+            assert postpone < delivery < body.index("references/coaching.md)")
+            assert delivery < body.index("commands.md#weekly-review)")
+        if name in {"coach", "onboard", "plan"}:
+            assert "](../../references/reminders.md#schedule-the-check)" in body
+        if name in {"log", "progress"}:
+            assert "](../../references/commands.md#outcomes-and-decisions)" in body
+        if name == "progress":
+            assert "](../../references/commands.md#summary)" in body
+        else:
             assert "](../../references/commands.md#first-save)" in body
 
 
@@ -50,10 +60,11 @@ def test_broken_guidance_is_rejected(tmp_path, old, new):
 
 
 def test_scheduled_check_example(record_id, raw_call):
-    guide = (PLUGIN / "references/reminders.md").read_text(encoding="utf-8").split("\n## Reminder commands\n")[0]
+    guide = (PLUGIN / "references/reminders.md").read_text(encoding="utf-8")
+    delivery = guide.split("\n## Check at delivery or in conversation\n")[1].split("\n## ")[0]
     preview, request, acknowledgement = [
         json.loads(text.replace("0123456789abcdef0123456789abcdef", record_id))
-        for text in re.findall(r"`(\{.*?\})`", guide)
+        for text in re.findall(r"`(\{.*?\})`", delivery)
     ]
     due = raw_call("due", **preview)
     review, = due["invitations"]
@@ -166,9 +177,10 @@ def test_csv_match_example(root, record_id, call, raw_call):
 
 
 def test_summary_example(call):
-    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8").split("## Check-in and progress")[1]
-    request = json.loads(re.search(r"`(\{\"start\":.*?\})`", commands)[1])
-    example = re.search(r"```json\n(.*?)```", commands, re.S)[1]
+    commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
+    summary = commands.split("\n## Summary\n")[1].split("\n## ")[0]
+    request = json.loads(re.search(r"`(\{\"start\":.*?\})`", summary)[1])
+    example = re.search(r"```json\n(.*?)```", summary, re.S)[1]
     planned = json.loads(example)["weeks"][0]["original"][0]
     activity = {key: value for key, value in planned.items() if key != "id"}
     call("setup", confirmed=True)
@@ -183,7 +195,7 @@ def test_summary_example(call):
 
 @pytest.mark.parametrize("kind, section", [
     ("completed", "Completed activities"), ("goals", "Onboarding"), ("preferences", "Onboarding"),
-    ("reflection", "Self-reflections"), ("planned", "Weekly plans"), ("review", "Reminders and weekly answers"),
+    ("reflection", "Self-reflections"), ("planned", "Weekly plans"), ("review", "Weekly review"),
 ])
 def test_record_field_tables(kind, section):
     commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")

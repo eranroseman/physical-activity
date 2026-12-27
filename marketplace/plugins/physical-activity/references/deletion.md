@@ -6,8 +6,8 @@ Use [the record commands](commands.md). Check `status` and keep the active
 Call `deletion_preview` with `{}`. Show the counts of completed activities,
 weeks planned, self-reflections, reviews and onboarding answers. Explain
 that deletion covers the entire local record, including links, import
-sources and reminder status. It leaves the original CSVs, external copies,
-backups, conversations, provider records and scheduled tasks in place.
+sources and reminder status. Original CSVs, external copies, backups, Git
+history, conversations, provider records and scheduled tasks stay in place.
 
 Ask for explicit confirmation of that scope. Only then call `delete_record`
 with the captured ID and the preview's exact version. For example, use

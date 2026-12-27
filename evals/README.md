@@ -146,6 +146,8 @@ The order of messages and calls comes from the raw notifications in the
 provider's `response.raw`. A message counts as before a call only if it ended
 before the command that echoed the ID started. It counts as after only if it
 began once that command finished. Anything else leaves the timing unverified.
+An invitation delivered in commentary can stand as the entire reply when the
+trace places the message after `reserve` and before `acknowledge`.
 
 A marker identifies the command that printed it, so stderr redirected to a
 file and printed later can misplace a call. The reviewer should check for

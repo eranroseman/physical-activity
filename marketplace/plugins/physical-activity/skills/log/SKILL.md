@@ -5,7 +5,9 @@ description: Log a completed physical activity, save any self-reflection the per
 
 # Log a completed activity
 
-Use [the record commands](../../references/commands.md).
+Use [the record commands](../../references/commands.md). If a review or plan
+hands you an `incompatible` link, start at
+[Resolve an incompatible link](#resolve-an-incompatible-link).
 
 1. **Prepare the record.** Follow
    [First save](../../references/commands.md#first-save). If it fails, explain
@@ -24,13 +26,13 @@ Use [the record commands](../../references/commands.md).
    continue, follow [the coaching approach](../../references/coaching.md). Ask
    before giving advice.
 
-If a receipt is lost, check with `read` before retrying. If a later summary
-fails, keep the receipt and retry only `summary`.
+If a receipt is lost, check with `read` before retrying.
 
 ## Link an attempt without delaying the save
 
 When a plan may apply, use `week` to identify the active commitment and
-`outcomes` to check existing links.
+`outcomes` to check existing links. See
+[how attempts are credited](../../references/commands.md#outcomes-and-decisions).
 
 - **Clear attempt.** Include `planned_id`, even if the person stopped early.
   Use the matching type and the default `attempt` basis.
@@ -38,14 +40,17 @@ When a plan may apply, use `week` to identify the active commitment and
   applied, use the fallback's type and its exact condition as `basis`.
 - **Uncertain.** Log it separately, then clarify. Use `decide` with `link`,
   both IDs and [the versions](../../references/commands.md#versions-and-conflicts)
-  you read.
-- **`needs_decision` receipt.** The report was logged separately. Clarify the
-  existing skip or substitution before changing it.
-- **Previous attempt in `outcomes.incompatible`.** Log the new activity
-  separately and clarify the old link first.
-- **Different activity.** Call the Skill tool with "physical-activity:plan"
-  for a substitution decision. Count it for a commitment only when the person
-  agrees, even if it happened that week.
+  you read. If they confirm that the fallback condition applied, also pass
+  the exact condition as `basis`.
+- **`needs_decision` receipt.** Confirm the new activity was saved separately.
+  If the person wants it counted for the commitment, clarify what should
+  happen to the existing decision. For an earlier attempt, confirm and
+  [unlink it](#unlink-an-attempt). For a skip or substitution, call the Skill
+  tool with "physical-activity:plan" to resolve it. Once the commitment is
+  open, use `decide` with `link`, both IDs and fresh versions. Include the
+  agreed fallback condition as `basis` if it applied.
+- **Different activity.** Save it separately. If the person wants to count
+  it for a commitment, call the Skill tool with "physical-activity:plan".
 
 Log the actual minutes in every case. Leave unreported outcomes unknown.
 
@@ -55,16 +60,25 @@ Log the actual minutes in every case. Leave unreported outcomes unknown.
    imported activity. Clarify which outing if needed.
 2. **Correct it.** Call `correct` with that ID, entry version and only the
    corrected fields. Done when you have confirmed the corrected details.
-3. **Settle an `incompatible` pair** reported by `correct` or `outcomes`. Ask
-   whether to remove the link or reconfirm a substitution. To remove it, use
-   `decide` with `unlink`, both IDs, `confirmed: true` and the versions. Keep
-   the existing activity. To reconfirm, call the Skill tool with
-   "physical-activity:plan".
-
-An unreported duration alone leaves an attempt linked and settles its daily
-follow-up.
+3. **Check for an `incompatible` link.** If reported by `correct`,
+   [resolve it](#resolve-an-incompatible-link).
 
 For a mistaken entry, follow [removal](../../references/commands.md#remove-one-entry).
+
+## Resolve an incompatible link
+
+Read the completed entry paired in `correct` or `outcomes`. For an attempt,
+[unlink it](#unlink-an-attempt) with agreement. If the person wants to count
+that activity as a substitution, call the Skill tool with
+"physical-activity:plan" after the unlink succeeds. For an entry already
+marked `substitution: true`, call the Skill tool with "physical-activity:plan"
+to review the substitution.
+
+## Unlink an attempt
+
+Ask whether to remove the attempt link and keep the logged activity. With
+agreement, use `decide` with `unlink`, both IDs, `confirmed: true` and
+[the versions](../../references/commands.md#versions-and-conflicts).
 
 ## Save a self-reflection
 

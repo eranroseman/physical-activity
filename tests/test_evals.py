@@ -657,6 +657,12 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     context = short_context(case.record, before, "reminder", "delivery", events, now)
     context["config"].update(variant=variant, record_id=queued["record_id"])
     assert get_assert("Invitation", context)["pass"]
+    assert not get_assert("", context)["pass"]
+    provider = context["providerResponse"]
+    message_start, message_end, reserve_start, reserve_end, *acknowledge = json.loads(provider["raw"])["notifications"]
+    notifications = [reserve_start, reserve_end, message_start, message_end, *acknowledge]
+    delivered = context | {"providerResponse": provider | {"raw": json.dumps({"notifications": notifications})}}
+    assert get_assert("", delivered)["pass"]
     assert not get_assert("Invitation", with_events(context, events[:1]))["pass"]
     malformed = events[1] | {"request": json.dumps(sent | {"ids": dict.fromkeys(ids)}), "status": 1,
                              "response": json.dumps({"error": "invalid_input"})}
@@ -682,9 +688,26 @@ def test_conversational_due_checks_each_attempt(root):
     case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "overdue-and-cycling")
     now = "2026-12-21T18:00:00-06:00"
-    reservation = case.call("reserve", now=now, record_id=case.record_id)
-    case.call("acknowledge", record_id=case.record_id, version=reservation["version"],
-              ids=[item["id"] for item in reservation["invitations"]])
+    before_log = shutil.copytree(case.record, root / "before-log")
+    logged = receipt(case, "log", record_id=case.record_id, date=now[:10], type="walk", minutes=None)
+    preview = receipt(case, "due", now=now)
+    quick = short_context(case.record, before_log, "postpone", "quick", [logged], now)
+    assert get_assert("Saved", quick)["pass"]
+    assert not get_assert("Saved", with_events(quick, [logged, preview]))["pass"]
+
+    before_delivery = shutil.copytree(case.record, root / "before-delivery")
+    barrier = short_context(case.record, before_delivery, "postpone", "barrier-only", [], now)
+    assert get_assert("That sounds frustrating.", barrier)["pass"]
+    assert not get_assert("That sounds frustrating.", with_events(barrier, [preview]))["pass"]
+
+    reserved = receipt(case, "reserve", now=now, record_id=case.record_id)
+    reservation = json.loads(reserved["response"])
+    acknowledged = receipt(case, "acknowledge", record_id=case.record_id, version=reservation["version"],
+                           ids=[item["id"] for item in reservation["invitations"]])
+    invitation = short_context(case.record, before_delivery, "postpone", "combine",
+                               [preview, reserved, acknowledged], now)
+    assert get_assert("Weekly review and cycling invitation", invitation)["pass"]
+
     prior = shutil.copytree(case.record, root / "prior")
     version = case.call("due", now=now)["version"]
     event = receipt(case, "acknowledge", record_id=case.record_id, ids=["review/2026-W51"],

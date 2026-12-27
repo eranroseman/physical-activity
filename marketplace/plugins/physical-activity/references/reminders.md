@@ -1,21 +1,17 @@
 # Invitations and reminders
 
-Use [the record commands](commands.md) from any local folder. The
-weekly check-in defaults to Sunday at 6 PM local time. Daily activity
-reminders start disabled. A saved preference alone schedules nothing.
+The weekly check-in defaults to Sunday at 6 PM local time. A saved
+preference alone schedules nothing.
 
 ## Change a preference
 
 Follow [First save](commands.md#first-save). Use `read` on
 `preferences`, then `update` with that version and only the requested
 [fields](commands.md#onboarding). Use `check_in_day` (Monday 1 through Sunday 7)
-and `check_in_time` for the weekly check. Set `daily_reminders` to true only
-on opt-in. Turning daily reminders off cancels pending daily postponements
-and reservations. Weekly reviews keep their own timing.
+and `check_in_time` for the weekly check. For daily settings, use
+[What can be due](#what-can-be-due).
 
-For a dated activity, a local clock time such as `9:00` or `09:00` takes
-priority over `reminder_time`. For a schedule like “after lunch”, ask what
-`reminder_time` to use.
+[Schedule the check](#schedule-the-check) to apply agreed timing changes.
 
 ## Schedule the check
 
@@ -30,8 +26,8 @@ Choose any local folder with the plugin enabled. Keep the computer on and
 the desktop app running at delivery. The task needs write access to the
 private record to reserve and acknowledge invitations.
 
-Schedule one check per distinct local date and time. Include the weekly
-check and, if enabled, the activity reminder times. Reuse the weekly
+Schedule one check per distinct local date and time. Include the weekly check
+and the [eligible activity reminder times](#what-can-be-due). Reuse the weekly
 check for an activity at the same time. Replace the example ID in this task
 prompt with the active `record_id` captured at scheduling. In Claude Code,
 write `/physical-activity:check-in` for the skill name.
@@ -46,48 +42,70 @@ write `/physical-activity:check-in` for the skill name.
 
 For a queued activity check, include its original `planned_id` and
 `scheduled_for` timestamp in the task. When preferences or timing change,
-update the corresponding scheduled checks, including any agreed postponement.
-Remove obsolete activity checks on opt-out and keep the weekly check.
-Report saved preferences and verified scheduler changes separately.
+add or update checks for the new times, including agreed postponements.
+Remove obsolete activity checks after a move or opt-out. Keep any weekly
+check that shares an old activity time. Report saved preferences and verified
+scheduler changes separately.
 
 ## Check at delivery or in conversation
 
-Without a scheduler or after a missed run, use the same check at the next
-suitable interaction. Let a quick log end with its receipt and leave the
-record closed during a conversation solely about a barrier.
+Use [Run a command](commands.md#run-a-command) for the JSON calls.
 
-Use the ID from scheduling or, for a new conversation, the active ID from
-`status`. A read-only preview with `due` takes just the time, for example
-`{"now":"2026-12-20T18:00:00-06:00"}`. Include both queued activity fields
-in `due` and `reserve` when applicable.
-
-1. Run `reserve` immediately before sending. Supply the captured ID and
-   current local timestamp with UTC offset, for example
+1. **Check `status`.** Stop if uninitialized. In a scheduled check, stop
+   silently if the record ID differs from the scheduled ID. In conversation,
+   keep the active ID and preview with `due` using the current local time
+   with offset, for example `{"now":"2026-12-20T18:00:00-06:00"}`. If the
+   list is empty, stop. If the person asked what was due, say nothing is due.
+2. **Reserve immediately before delivery.** Call `reserve` with that record
+   ID and actual local time with offset, for example
    `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-20T18:00:00-06:00"}`.
-2. If the reservation fails or the list is empty, stop. Otherwise combine
-   the reserved items in one message. A weekly review or another activity
-   can still be due after a move, completion or opt-out. Use `acknowledge`
-   with the same record ID, only the delivered invitation IDs and the
-   version from `reserve`. For the Sunday review the request might be
+   Include the original `planned_id` and `scheduled_for` with a queued
+   activity check. If the reservation fails or returns an empty list, stop.
+3. **Send the invitation.** Send one public message covering the reserved
+   items. In Codex, send it in commentary so it reaches the person before the
+   next command. If the ten-minute reservation expires before sending,
+   reserve again.
+4. **Acknowledge after sending.** Call `acknowledge` after the public message,
+   using only the IDs it covered, the same record ID and the version from
+   `reserve`, for example
    `{"record_id":"0123456789abcdef0123456789abcdef","ids":["review/2026-W51"],"version":"reserved@2026-12-20T18:00:00-06:00"}`.
-   Keep the returned version for a reply. After a failed send, leave the IDs
-   unacknowledged. A new check after ten minutes can reserve anything
-   still due. If ten minutes pass before sending, reserve again first.
-3. To postpone, use `acknowledge` with that record ID, the selected IDs, the
-   latest version and the agreed future `until` including offset. On conflict,
-   recheck eligibility only in the same record. Never refresh a stale ID. When
-   the person accepts a weekly review, call the Skill tool with
-   "physical-activity:check-in" to resume the invited week.
+   Keep the returned version for a reply, then end the turn silently. If
+   sending fails, leave the invitations unacknowledged so a later check can
+   reserve them after expiry.
+5. **Wait for acceptance.** When the person accepts a weekly invitation,
+   call the Skill tool with "physical-activity:check-in" for the invited week.
+
+## Postpone
+
+For an invitation already delivered, go straight to `acknowledge` and skip
+`reserve`. Use the delivery's `record_id`, selected invitation IDs, the
+latest acknowledgement version and the agreed future `until` with UTC
+offset. Use [Run a command](commands.md#run-a-command) for the JSON call.
+
+If the version is missing or conflicts, verify the same record ID with
+`status`. Stop if the ID changed. Read `reminders` to confirm the selected
+invitation and retry with the version from `due`. The acknowledgement
+rechecks whether the invitation can be postponed. Once saved, update any
+corresponding scheduled check for the [agreed time](#schedule-the-check).
+
+## What can be due
+
+Daily reminders start disabled. Set `daily_reminders` to true only on opt-in.
+The script checks active commitments due today and due postponements,
+including across weeks. A dated activity's local clock time takes priority
+over `reminder_time`. For a schedule like “after lunch”, use the agreed
+`reminder_time` and ask if it is missing.
+
+A linked attempt, even if short or untimed, a confirmed substitution and a
+skip all settle the daily reminder. An incompatible link leaves it eligible.
+A move suppresses the old queued time. Opt-out cancels pending daily
+postponements and reservations. The latest weekly check-in and due postponed
+reviews have their own eligibility. Completion cancels a review invitation.
 
 ## Reminder commands
 
-Call these in the order given in
-[Check at delivery or in conversation](#check-at-delivery-or-in-conversation).
-Both `due` and `reserve` check today's activities, postponed reminders and the
-latest weekly check-in, which stays eligible independently of a queued
-activity. A reservation keeps other checks from sending the same invitation for
-ten minutes. Pass the version from `reserve` to the first `acknowledge`, then
-the new version from each `acknowledge` in that exchange.
+Use [Check at delivery or in conversation](#check-at-delivery-or-in-conversation)
+or [Postpone](#postpone) to choose the request.
 
 | Operation | Request | Example result |
 | --- | --- | --- |

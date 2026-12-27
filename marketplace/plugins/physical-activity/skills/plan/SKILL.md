@@ -37,15 +37,19 @@ existing entry when discussing an activity already logged.
      `week` to see the outgoing move and the same ID active in the new week.
    - **Activity goal.** Agree separately. Call `update` on `goals` using the
      version from `read` of `goals`. Leave the weekly plan intact.
-6. **Confirm only what the successful receipt identifies.** If a summary
-   fails, retry only `summary`.
+6. **Confirm the save and check the schedule.** For a first plan, added
+   activities or a confirmed timing change, follow
+   [Schedule the check](../../references/reminders.md#schedule-the-check).
+   Create checks when requested and update existing checks affected by the
+   change.
 
 ## Substitutions and skips
 
 Check `outcomes` for existing links and declined pairs before suggesting a
-substitution. Respect a refusal until the person explicitly reopens it. For
-an incompatible attempt, call the Skill tool with "physical-activity:log" to
-clarify it first.
+substitution. Respect a refusal until the person explicitly reopens it. If a
+commitment still has an attempt, call the Skill tool with "physical-activity:log"
+and follow its **Unlink an attempt** procedure. Continue from the updated
+record once the unlink succeeds.
 
 Use `read` to identify the completed activity. Send every `decide` call with
 [the versions](../../references/commands.md#versions-and-conflicts) you read.
@@ -60,6 +64,7 @@ Use `read` to identify the completed activity. Send every `decide` call with
 
 To undo a mistaken refusal, [remove the declined pair](../../references/commands.md#remove-one-entry).
 Use `skip` only when the person explicitly reports skipping. If approved
-details changed or are missing, ask whether the current activity still counts.
-Fresh agreement allows `substitute` for that same pair. Report the decision
-after success and keep the single logged activity.
+substitution details changed, ask whether the current activity still counts.
+Use `substitute` for the same pair with fresh agreement, or `unlink` if the
+person wants to remove the substitution. Report the decision after success and
+keep the single logged activity.
