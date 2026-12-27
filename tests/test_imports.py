@@ -201,7 +201,7 @@ def test_invalid_rows_and_normalized_replay(record_id, root, call):
                     '2026-12-16,walk,12:00,easy,"Park, then\nhome",010\n'
                     "2026-12-17,walk,24:60,easy,,20\n"
                     "2026-12-31,walk,12:00,easy,,-3\n"
-                    "2026-12-32,walk,12:00,easy,,10\n", encoding="utf-8")
+                    "2026-12-32,walk,12:00,easy,,10\n", encoding="utf-8", newline="")
     preview = call("preview", **CSV)
     assert [(r["line"], r["status"]) for r in preview["rows"]] == [
         (2, "new"), (4, "invalid"), (5, "invalid"), (6, "invalid"),
@@ -211,7 +211,7 @@ def test_invalid_rows_and_normalized_replay(record_id, root, call):
     entry, = call("read", section="completed")["entries"]
     assert entry["notes"] == "Park, then\nhome" and entry["intensity"] == "easy"
     file.write_text('duration,notes,start,date,type,intensity\n'
-                    '10,"Park, then\nhome",12:00,2026-12-16, walk ,easy\n', encoding="utf-8")
+                    '10,"Park, then\nhome",12:00,2026-12-16, walk ,easy\n', encoding="utf-8", newline="")
     replay(call, [entry["id"]])
 
 
