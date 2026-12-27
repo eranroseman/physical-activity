@@ -1,62 +1,66 @@
-"""Save onboarding answers and the person's self-reflections."""
+"""Save onboarding answers, self-reflections and weekly reviews."""
 
-from pathlib import Path
+import json
+from sqlite3 import Connection
 
-import storage
-import workspace
+import entries
+from fields import TOPICS, new_id, validate, week_dates
+import record
 
 
-@storage.write
-def update(root: Path, *, section: str, fields: dict, version: str, confirmed: bool = False) -> dict:
-    path = f"{section}.md"
-    if path not in workspace.RECORDS or not isinstance(fields, dict) or not fields:
+@record.write
+def update(db: Connection, *, section: str, version: str, fields: dict | None = None,
+           clear: list[str] | None = None, confirmed: bool = False) -> dict:
+    fields = {} if fields is None else fields
+    clear = [] if clear is None else clear
+    if section not in TOPICS or not isinstance(fields, dict) or not isinstance(clear, list):
         raise ValueError
-    if fields.keys() - storage.FIELDS[section] or fields.keys() & {"invitations", "reservations"}:
+    changed = fields.keys() | set(clear)
+    if not changed or changed - TOPICS[section] or fields.keys() & set(clear) or type(confirmed) is not bool:
         raise ValueError
-    if not isinstance(version, str) or type(confirmed) is not bool:
-        raise ValueError
+    for name, value in fields.items():
+        validate(name, value)
     if section == "goals" and not confirmed:
         return {"error": "unconfirmed"}
-    document = storage.load(root, path)
-    if not document.entries:
-        document.entries.append(storage.entry(section))
-    settings = document.entries[0]
-    # Older records may still hold postponements from before the opt-out.
-    if "daily_reminders" in fields and (not fields["daily_reminders"] or not settings.get("daily_reminders")):
-        for field in ("invitations", "reservations"):
-            history = settings.get(field, {})
-            for key in list(history):
-                if key.startswith("daily/") and history[key] is not None:
-                    del history[key]
-    settings.update(fields)
-    saved = storage.save(root, document, version)
-    return {"path": path, "version": saved, "fields": fields}
+    current = entries.load_topics(db, section)
+    entries.check_version(current["version"], version)
+    if "daily_reminders" in changed and not (
+        fields.get("daily_reminders") and current["fields"].get("daily_reminders")
+    ):
+        _cancel_daily_reminders(db)
+    db.executemany("DELETE FROM topics WHERE section = ? AND field = ?", [(section, name) for name in changed])
+    db.executemany("INSERT INTO topics (section, field, value) VALUES (?, ?, ?)",
+                   [(section, name, json.dumps(value)) for name, value in fields.items()])
+    return {"section": section, "version": entries.load_topics(db, section)["version"], "fields": fields}
 
 
-@storage.write
-def reflect(root: Path, *, date: str, text: str, activity_id: str | None = None) -> dict:
-    storage.validate("date", date)
-    path = f"reflections/{date}.md"
-    document = storage.load(root, path)
+def _cancel_daily_reminders(db: Connection) -> None:
+    """Drop postponements and reservations. A delivered reminder stays, so it isn't sent again."""
+    db.execute("DELETE FROM reminders WHERE id LIKE 'daily/%' AND (until IS NOT NULL OR NOT delivered)")
+    db.execute("UPDATE reminders SET reserved_until = NULL WHERE id LIKE 'daily/%'")
+
+
+@record.write
+def reflect(db: Connection, *, date: str, text: str, activity_id: str | None = None) -> dict:
     fields = {"date": date, "text": text}
     if activity_id is not None:
         fields["activity_id"] = activity_id
-    reflection = storage.entry("reflection", **fields)
-    document.entries.append(reflection)
-    version = storage.save(root, document, document.version)
-    return {"id": reflection["id"], "path": path, "version": version, "fields": fields}
+    for name, value in fields.items():
+        validate(name, value)
+    key = new_id("f")
+    db.execute("INSERT INTO reflections (id, date, text, activity_id) VALUES (?, ?, ?, ?)",
+               (key, date, text, activity_id))
+    return {"id": key, "version": entries.load(db, key)["version"], "fields": fields}
 
 
-@storage.write
-def review(root: Path, *, week: str, answers: dict, complete: bool, version: str) -> dict:
-    storage.validate("answers", answers)
-    if not isinstance(version, str):
-        raise ValueError
-    document = storage.load(root, f"weeks/{week}.md")
-    item = next((i for i in document.entries if i["kind"] == "review"), None)
-    if item is None:
-        item = storage.entry("review", answers={})
-        document.entries.append(item)
-    item["answers"].update(answers)
-    item["complete"] = complete
-    return {"path": document.path, "version": storage.save(root, document, version)}
+@record.write
+def review(db: Connection, *, week: str, answers: dict, complete: bool, version: str) -> dict:
+    week_dates(week)
+    validate("answers", answers)
+    validate("complete", complete)
+    found = db.execute("SELECT id FROM reviews WHERE week = ?", (week,)).fetchone()
+    saved = entries.load(db, found[0]) if found else {"id": new_id("r"), "answers": {}, "version": "new"}
+    entries.check_version(saved["version"], version)
+    db.execute("REPLACE INTO reviews (id, week, answers, complete) VALUES (?, ?, ?, ?)",
+               (saved["id"], week, json.dumps(saved["answers"] | answers), complete))
+    return {"id": saved["id"], "version": entries.load(db, saved["id"])["version"]}

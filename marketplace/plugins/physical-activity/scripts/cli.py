@@ -3,12 +3,22 @@
 import json
 import sys
 
+import completed
+import entries
+import profile
 import record
 
 
 OPERATIONS = {
     "status": record.status,
     "setup": record.setup,
+    "log": completed.log,
+    "read": entries.read,
+    "correct": entries.correct,
+    "remove": entries.remove,
+    "update": profile.update,
+    "reflect": profile.reflect,
+    "review": profile.review,
 }
 
 

@@ -13,6 +13,7 @@ PROFILE_FIELDS = {
 }
 SKIPPABLE = PROFILE_FIELDS | {"activities", "goal"}
 PREFERENCE_FIELDS = {"activities", "check_in_day", "check_in_time", "daily_reminders", "reminder_time"}
+TOPICS = {"profile": PROFILE_FIELDS, "preferences": PREFERENCE_FIELDS, "goals": {"goal"}}
 REQUIRED = {
     "completed": {"date", "type", "minutes"},
     "planned": PLAN_FIELDS - {"fallback"},
