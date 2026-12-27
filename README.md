@@ -115,9 +115,10 @@ folder from the installation step in both rules.
 
 The `Read` rule uses `//` for an absolute path. The Bash rule uses the
 regular absolute path in escaped quotes and ends with ` *` for arguments.
-For Windows Bash use forward slashes in the path and `py -3 -B` if `python3`
-is missing. The rules keep working when you update the plugin in the same
-folder. If Claude loads a new folder, update both paths.
+On Windows, write `C:\Users\Sam\...` as `//c/Users/Sam/...` in the `Read`
+rule. For Bash, use forward slashes and `py -3 -B` if `python3` is missing.
+The rules keep working when you update the plugin in the same folder. If
+Claude loads a new folder, update both paths.
 
 ## Choose a skill
 

@@ -46,7 +46,7 @@ The second was chosen because, with no installs, the commands will never be chea
 - The host's plugin data folders are unsuitable. Each host has its own, and Claude Code normally deletes its folder on uninstall.
 - The person allows access once, following exact steps in the README for their host.
   - **Codex.** The person creates the folder themselves, then adds it to `sandbox_workspace_write.writable_roots`. The order matters, because Codex can't create a missing folder even when it is listed.
-  - **Claude Code.** The person adds an allow rule for the script. `setup` can create the folder.
+  - **Claude Code.** The person allows reference reads and runs of the script using the plugin's loaded folder. `setup` can create the record folder.
 
 ### Permission check on Linux, 2026-12-26
 
@@ -64,7 +64,7 @@ A throwaway script that wrote one row to SQLite gave these results with Codex CL
 
 With plugin 0.1.0, Codex CLI 0.175.0 saved one fictional 20-minute walk. A new session in another folder read the same walk without a permission failure.
 
-Claude Code 2.1.310 listed a versioned plugin cache directory, but the session loaded the marketplace source directory. The configured script rule targeted the listed cache directory. Claude denied a reference-file read and directory listings before the record CLI ran. The script rule and the check after a version update remain unverified. The owner deferred both checks to [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
+Claude Code 2.1.310 listed the versioned cache as `installPath` and loaded the marketplace source in `readFromFolder`. The initial rules targeted the cache and omitted reference reads. Claude denied the reference before the record CLI ran. With the revised rules for `readFromFolder`, two scripted Manual-mode sessions from another folder opened the reference and saved fictional walks, including after a temporary update from 0.1.0 to 0.1.1. The same rules applied to both sessions. The live check remains tracked in [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
 
 ## Storage
 
