@@ -3,7 +3,7 @@
 Keep `coaching/.physical-activity-state` intact. The script manages this
 file to stop old requests after deletion, including scheduled reminders.
 It contains only the record ID and state. It stays out of exports. Use
-[the restart steps](commands.md#restart-after-deletion) to resume.
+[the restart steps](lifecycle.md#restart-after-deletion) to resume.
 
 ## Completed activities
 

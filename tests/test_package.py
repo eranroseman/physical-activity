@@ -12,11 +12,9 @@ def test_seven_installed_skills(tmp_path):
     plugin = shutil.copytree(MARKETPLACE / "plugins/physical-activity", tmp_path / "plugin")
     names = {skill.parent.name for skill in plugin.rglob("SKILL.md")}
     assert names == {"coach", "onboard", "plan", "log", "check-in", "progress", "import"}
-    coach = plugin / "skills/coach/SKILL.md"
+    coach = " ".join((plugin / "skills/coach/SKILL.md").read_text().split())
     for name in names - {"coach"}:
-        sibling = f"../{name}/SKILL.md"
-        assert f"]({sibling})" in coach.read_text()
-        assert (coach.parent / sibling).is_file()
+        assert f'Call the Skill tool with "physical-activity:{name}"' in coach
 
     assert not (plugin / "coaching").exists()
     assert {p.name for p in plugin.iterdir()} == {"plugin.json", "references", "scripts", "skills"}
@@ -44,7 +42,7 @@ def test_portable_log_skill():
     skill_dir = plugin / "skills/log"
     skill = (skill_dir / "SKILL.md").read_text()
     assert skill.startswith("---\nname: log\ndescription: ")
-    assert "../../scripts/cli.py" in skill
+    assert "../../scripts/cli.py" in (skill_dir / "../../references/commands.md").read_text()
     assert (skill_dir / "../../scripts/cli.py").resolve() == plugin / "scripts/cli.py"
     assert (plugin / "scripts/cli.py").is_file()
     assert (skill_dir / "../../references/commands.md").is_file()

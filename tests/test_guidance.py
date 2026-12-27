@@ -22,13 +22,33 @@ def test_guidance_resolves(tmp_path):
         assert fields["name"] == skill.parent.name
         assert fields["description"].strip()
         assert (skill.parent / "../../scripts/cli.py").is_file()
+        picker = (skill.parent / "agents/openai.yaml").read_text()
+        assert re.fullmatch(r'interface:\n  display_name: "[^"\n]+"\n  short_description: "[^"\n]+"\n', picker)
         assert "](../../references/commands.md)" in body
         if fields["name"] in {"coach", "check-in"}:
             assert "](../../references/reminders.md)" in body
+        if fields["name"] != "progress":
+            assert "](../../references/commands.md#first-save)" in body
+
+
+@pytest.mark.parametrize("old, new", [
+    ("commands.md#first-save", "commands.md#missing"),
+    ('"physical-activity:log"', '"physical-activity:logs"'),
+    ('"physical-activity:log"', "[log](../log/SKILL.md)"),
+    ('call the Skill tool with\n   "physical-activity:plan"', 'see\n   "physical-activity:plan"'),
+])
+def test_broken_guidance_is_rejected(tmp_path, old, new):
+    installed = shutil.copytree(PLUGIN, tmp_path / "plugin")
+    skill = installed / "skills/check-in/SKILL.md"
+    text = skill.read_text()
+    assert old in text
+    skill.write_text(text.replace(old, new))
+    with pytest.raises(RuntimeError):
+        check_skills(installed)
 
 
 def test_scheduled_check_example(record, record_id, raw_call):
-    guide = (PLUGIN / "references/reminders.md").read_text()
+    guide = (PLUGIN / "references/reminders.md").read_text().split("\n## Reminder commands\n")[0]
     preview, request, acknowledgement = [
         json.loads(text.replace("0123456789abcdef0123456789abcdef", record_id))
         for text in re.findall(r"`(\{.*?\})`", guide)
@@ -116,7 +136,7 @@ def test_record_command_examples(call, raw_call):
 
 
 def test_restart_examples(raw_call):
-    commands = (PLUGIN / "references/commands.md").read_text()
+    commands = (PLUGIN / "references/lifecycle.md").read_text()
     active = raw_call("setup", record_id="new")["record_id"]
     preview = raw_call("deletion_preview")
     request, = re.findall(r'`(\{"record_id":"[0-9a-f]{32}","version":"v1","confirmed":true\})`', commands)
@@ -131,8 +151,8 @@ def test_restart_examples(raw_call):
 
 
 def test_csv_match_example(record, record_id, call, raw_call):
-    commands = (PLUGIN / "references/commands.md").read_text().split("## CSV imports")[1]
-    preview, request, _ = [json.loads(text) for text in re.findall(r"\x60(\{.*?\})\x60", commands.split("\n## ")[0])]
+    commands = (PLUGIN / "references/imports.md").read_text()
+    preview, request, _ = [json.loads(text) for text in re.findall(r"\x60(\{.*?\})\x60", commands)]
     (record / preview["file"]).write_text("date,type,duration\n2026-12-19,dance,25\n")
     dance = call("log", date="2026-12-19", type="dance", minutes=25)
     offered = raw_call("preview", **preview)["review"]

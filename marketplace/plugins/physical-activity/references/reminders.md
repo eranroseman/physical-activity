@@ -6,7 +6,7 @@ reminders start disabled. A saved preference alone schedules nothing.
 
 ## Change a preference
 
-Follow the first-save steps in the command reference. Use `read` on
+Follow [First save](commands.md#first-save). Use `read` on
 `preferences.md`, then `update` with that version and only the requested
 [fields](record-format.md). Use `check_in_day` (Monday 1 through Sunday 7)
 and `check_in_time` for the weekly check. Set `daily_reminders` to true only
@@ -79,4 +79,29 @@ in `due` and `reserve` when applicable.
 3. To postpone, use `acknowledge` with that record ID, the selected IDs, the latest
    version and the agreed future `until` including offset. On conflict,
    recheck eligibility only in the same record. Never refresh a stale ID. When the
-   person accepts a weekly review, [resume the invited week](../skills/check-in/SKILL.md).
+   person accepts a weekly review, call the Skill tool with
+   "physical-activity:check-in" to resume the invited week.
+
+## Reminder commands
+
+Use local timestamps with UTC offsets. Use `due` for a read-only preview.
+Call `reserve` immediately before delivery. Both check today's activities,
+postponed reminders and the latest weekly check-in. A queued activity
+check includes the original `planned_id` and `scheduled_for`. Use the ID
+captured at scheduling for both `reserve` and `acknowledge`. The weekly
+check remains eligible independently.
+
+Offer the reserved `invitations` together in one message. Stop if none
+are due. A reservation keeps other checks from sending the same invitation
+for ten minutes. Reserve again if that time elapses before delivery.
+Acknowledge only the IDs actually delivered. To postpone some of them,
+pass their IDs and the agreed future `until`. Use the version from `reserve`,
+then the new version from each `acknowledge` in that exchange. Recheck
+eligibility after a conflict.
+
+| Operation | Request | Example result |
+| --- | --- | --- |
+| `due` | `{"now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v0"}` |
+| `reserve` | `{"record_id":"0123456789abcdef0123456789abcdef","now":"2026-12-21T18:00:00-06:00","planned_id":"p-123","scheduled_for":"2026-12-21T18:00:00-06:00"}` | `{"invitations":[{"kind":"review","id":"i1","week":"2026-W51"},{"kind":"daily","id":"i2","planned_id":"p-123"}],"version":"v1"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1","i2"],"version":"v1"}` | `{"version":"v2"}` |
+| `acknowledge` | `{"record_id":"0123456789abcdef0123456789abcdef","ids":["i1"],"version":"v2","until":"2026-12-22T09:00:00-06:00"}` | `{"version":"v3"}` |

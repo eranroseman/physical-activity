@@ -20,8 +20,6 @@ Keep **one pending proposal in the conversation only**. Remember the person's
 reason, the exact change, the affected entries, the `record_id` and file
 versions you read. If the ID changes, drop the proposal and revisit their
 intent.
-For a move across weeks, include both weeks and their incoming commitments.
-For a substitution, include the completed activity's file.
 Say why you are suggesting it and what would change. Leave the current plan
 and goal in force while the person considers it.
 
@@ -34,9 +32,9 @@ and goal in force while the person considers it.
   late shifts and they explain the concern is darkness, drop Saturday.
   “So walking in daylight matters to you.” A “yes” confirms that preference.
   Ask what time they'd prefer before proposing a new move.
-- If any version changes or a move enters or leaves the week, show the
-  current details and ask again.
-  A new conversation starts with the agreed record and no pending proposal.
+- If a version changes or a move enters or leaves the week,
+  [start the proposal over](commands.md#versions-and-conflicts).
+- A new conversation starts with the agreed record and no pending proposal.
 
 ## Outcomes
 

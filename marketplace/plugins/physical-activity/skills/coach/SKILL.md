@@ -1,6 +1,6 @@
 ---
 name: coach
-description: Talk through a physical activity barrier or setback, get help starting or returning to activity, log or review a week, or manage a coaching record and reminders.
+description: Talk through physical activity barriers and setbacks, or manage the coaching record. Use when the person wants to talk, isn't sure what they need, wants to change reminders, or asks to view, export or delete their record.
 ---
 
 # Personal physical activity coaching
@@ -18,46 +18,49 @@ local help.
 
 ## Follow the request
 
-Read and follow the relevant installed skill in this conversation. Resolve
-its links from its own directory. The person can speak naturally.
+The person can speak naturally. Bring in the focused skill that fits and
+follow it in this conversation.
 
-- [Log](../log/SKILL.md) newly reported activity immediately, including a
-  short attempt or an outing without a duration. Also use it for corrections
-  and self-reflections. For a quick log, end with the receipt. Leave a missed
-  review until the person is open to a follow-up.
-- [Onboard](../onboard/SKILL.md) when they want to get started or resume
-  the interview.
-- [Plan](../plan/SKILL.md) for an activity goal, weekly plan, move, skip
-  or substitution. If they correct your reason, drop the proposal. Save
-  a refusal to count one activity for another and respect it on reopening.
-- [Check in](../check-in/SKILL.md) to talk through the week and decide
-  together what comes next.
-- [Report progress](../progress/SKILL.md) for totals, a summary or a
-  comparison. Use the requested dates. Gaps alone say nothing about effort.
-- [Import](../import/SKILL.md) a CSV, including when it overlaps with
-  earlier reports.
-- Follow [reminders](../../references/reminders.md) for preferences,
-  scheduled checks, postponements or a suitable chance to offer a missed review.
+- **Newly reported activity.** Call the Skill tool with
+  "physical-activity:log" immediately, including for a short attempt, an
+  outing without a duration, a correction or a self-reflection. For a quick
+  log, end with the receipt. Leave a missed review until the person is open
+  to a follow-up.
+- **Getting started.** Call the Skill tool with "physical-activity:onboard",
+  also to resume the interview.
+- **Goals and plans.** Call the Skill tool with "physical-activity:plan" for
+  an activity goal, weekly plan, move, skip or substitution. If they correct
+  your reason, drop the proposal. Save a refusal to count one activity for
+  another and respect it on reopening.
+- **The week together.** Call the Skill tool with
+  "physical-activity:check-in" to talk it through and decide what comes next.
+- **Totals and comparisons.** Call the Skill tool with
+  "physical-activity:progress" for the requested dates. Gaps alone say
+  nothing about effort.
+- **A CSV.** Call the Skill tool with "physical-activity:import", including
+  when it overlaps with earlier reports.
+- **Reminders.** Follow [reminders](../../references/reminders.md) for
+  preferences, scheduled checks, postponements or a suitable chance to offer
+  a missed review.
 
 ## Manage the local record
 
-Use [the record commands](../../references/commands.md) from the person's
-workspace root. Resolve `../../scripts/cli.py` from this skill directory.
-For new work, run `status` before accessing the record. Follow the first-save
-instructions. Pass its `record_id` to `setup` and require `protected: true`.
-Keep the returned ID for every write, including export and deletion. If it
-becomes stale, revisit the person's intent. Never replay an old request
-with a new ID.
+Use [the record commands](../../references/commands.md). Run `status` before
+opening the record. Before any write, including an export, follow
+[First save](../../references/commands.md#first-save).
 
-- Use `read` for the requested section and show the person what is saved.
-  Use `update` with its version and only confirmed profile or preference
-  corrections. Leave goal and commitment changes to the agreement process.
-- For an export, run `export` and give the local ZIP path and scope.
-- To delete, show the exact `deletion_preview` paths and explain what
-  remains, including external copies and scheduled tasks. Only after the
-  person explicitly confirms that list, call `delete_record` with its version
-  and `confirmed: true`. Report what was deleted and what remains.
-- A revoked record blocks writes even after an interruption. Review a fresh
-  preview with the person. Confirm any further deletion separately. Before
-  [restarting](../../references/commands.md#restart-after-deletion), explain
-  privacy again and ask for fresh agreement to start over or keep what remains.
+- **View or correct.** Use `read` for the requested section and show the
+  person what is saved. Use `update` with its version and only confirmed
+  profile or preference corrections. Leave goal and commitment changes to
+  the agreement process.
+- **Export.** Run [`export`](../../references/lifecycle.md#export-and-deletion)
+  and give the local ZIP path and scope.
+- **Delete.** Show the exact
+  [`deletion_preview`](../../references/lifecycle.md#export-and-deletion) paths
+  and explain what remains, including external copies and scheduled tasks.
+  Only after the person explicitly confirms that list, call `delete_record`
+  with its version and `confirmed: true`. Report what was deleted and what
+  remains.
+- **Start again.** A revoked record blocks writes even after an interruption.
+  Follow [restart](../../references/lifecycle.md#restart-after-deletion).
+  Confirm any further deletion separately.
