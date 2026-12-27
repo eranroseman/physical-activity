@@ -146,8 +146,13 @@ and logged a walk on that system. You can also
 
 | Host | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Codex | Untested | Untested | Untested |
+| Codex | Tested | Untested | Untested |
 | Claude Code | Untested | Untested | Untested |
+
+On Linux, Codex CLI 0.175.0 saved one fictional 20-minute walk and read it
+from another folder without a permission failure. The Claude Code 2.1.310
+check stopped before the record script ran. Follow the remaining checks in
+[issue #7](https://github.com/eranroseman/physical-activity/issues/7).
 
 ## Find what you need
 

@@ -59,7 +59,11 @@ A throwaway script that wrote one row to SQLite gave these results with Codex CL
 | Claude Code, live | No allow rule | Asked for approval |
 | Claude Code, live | Allow rule | Saved without asking |
 
-Still to check with the installed plugin: a live Codex save, and a Claude Code rule that still matches after a plugin update changes the version in the script's path.
+### Installed plugin check on Linux, 2026-12-27
+
+With plugin 0.1.0, Codex CLI 0.175.0 saved one fictional 20-minute walk. A new session in another folder read the same walk without a permission failure.
+
+Claude Code 2.1.310 listed a versioned plugin cache directory, but the session loaded the marketplace source directory. The configured script rule targeted the listed cache directory. Claude denied a reference-file read and directory listings before the record CLI ran. The script rule and the check after a version update remain unverified. The owner deferred both checks to [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
 
 ## Storage
 
