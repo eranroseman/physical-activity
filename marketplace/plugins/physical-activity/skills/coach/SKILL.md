@@ -18,30 +18,23 @@ local help.
 
 ## Follow the request
 
-The person can speak naturally. Bring in the focused skill that fits and
-follow it in this conversation.
+The person can speak naturally. Open the focused skill that fits before
+acting on the request, and follow it in this conversation.
 
-- **Newly reported activity.** Call the Skill tool with
-  "physical-activity:log" immediately, including for a short attempt, an
-  outing without a duration, a correction or a self-reflection. For a quick
-  log, end with the receipt. Leave a missed review until the person is open
-  to a follow-up.
-- **Getting started.** Call the Skill tool with "physical-activity:onboard",
-  also to resume the interview.
-- **Goals and plans.** Call the Skill tool with "physical-activity:plan" for
-  an activity goal, weekly plan, move, skip or substitution. If they correct
-  your reason, drop the proposal. Save a refusal to count one activity for
-  another and respect it on reopening.
-- **The week together.** Call the Skill tool with
-  "physical-activity:check-in" to talk it through and decide what comes next.
-- **Totals and comparisons.** Call the Skill tool with
-  "physical-activity:progress" for the requested dates. Gaps alone say
-  nothing about effort.
-- **A CSV.** Call the Skill tool with "physical-activity:import", including
-  when it overlaps with earlier reports.
-- **Reminders.** Follow [reminders](../../references/reminders.md) for
-  preferences, scheduled checks, postponements or a suitable chance to offer
-  a missed review.
+- **Newly reported activity, a correction or a self-reflection.** Call the
+  Skill tool with "physical-activity:log" immediately, including for a short
+  attempt or an outing without a duration.
+- **Getting started or resuming the interview.** Call the Skill tool with
+  "physical-activity:onboard".
+- **An activity goal, weekly plan, move, skip or substitution.** Call the
+  Skill tool with "physical-activity:plan".
+- **Talking through the week.** Call the Skill tool with
+  "physical-activity:check-in".
+- **Totals, a summary or a comparison.** Call the Skill tool with
+  "physical-activity:progress".
+- **A CSV.** Call the Skill tool with "physical-activity:import".
+- **Reminder preferences, scheduled checks, postponements or a missed
+  review.** Follow [reminders](../../references/reminders.md).
 
 ## Manage the local record
 

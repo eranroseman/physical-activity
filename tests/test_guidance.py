@@ -4,6 +4,7 @@ import re
 import shutil
 
 import pytest
+import yaml
 
 import storage
 from tests.smoke_install import check_skills
@@ -18,12 +19,13 @@ def test_guidance_resolves(tmp_path):
     for skill in installed.glob("skills/*/SKILL.md"):
         start, header, body = skill.read_text().split("---\n", 2)
         assert not start and body.strip()
-        fields = dict(line.split(": ", 1) for line in header.splitlines())
+        # Installers skip a skill whose header a strict parser rejects.
+        fields = yaml.safe_load(header)
         assert fields["name"] == skill.parent.name
         assert fields["description"].strip()
         assert (skill.parent / "../../scripts/cli.py").is_file()
-        picker = (skill.parent / "agents/openai.yaml").read_text()
-        assert re.fullmatch(r'interface:\n  display_name: "[^"\n]+"\n  short_description: "[^"\n]+"\n', picker)
+        picker = yaml.safe_load((skill.parent / "agents/openai.yaml").read_text())
+        assert picker["interface"]["display_name"] and picker["interface"]["short_description"]
         assert "](../../references/commands.md)" in body
         if fields["name"] in {"coach", "check-in"}:
             assert "](../../references/reminders.md)" in body

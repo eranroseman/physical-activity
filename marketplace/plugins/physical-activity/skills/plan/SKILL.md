@@ -21,7 +21,9 @@ existing entry when discussing an activity already logged.
    schedule and fallback for the affected activities. Keep the exact proposal
    and [its versions](../../references/commands.md#versions-and-conflicts) in
    this conversation.
-4. **Ask for agreement.** Clarify an ambiguous “yes” before writing. Drop the
+4. **Ask one question that “yes” fully answers,** naming the exact change, for
+   example “Shall I move Wednesday's walk to 12:00?” Clarify an ambiguous
+   “yes” before writing. Drop the
    proposal on refusal or correction. Done when the person has clearly agreed
    to the specific change.
 5. **Save it** with the proposal's `record_id` and versions and

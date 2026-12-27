@@ -1,7 +1,7 @@
 # Test, lint and development settings. Nothing here is packaged: the plugin installs from marketplace/.
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist", "ruff"]
+dev = ["pytest>=8", "pytest-xdist", "pyyaml", "ruff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
