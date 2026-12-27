@@ -24,39 +24,9 @@ The [live evaluations](../evals/README.md) run on Codex only, so conversations i
 | `progress` | “How does this month compare with last month?” | Present trends and personalized observations. |
 | `import` | “Here’s my activity CSV.” | Read documented CSV rows, identify duplicates and resolve uncertain matches with the person. |
 
-## How the coach chooses a response
+### Skill behavior
 
-The shared coaching references draw on [GPTCoach, section 4](https://doi.org/10.1145/3706598.3713819) for three decisions in each conversation. What topic matters now? Which motivational interviewing technique fits the person's last message? Would activity data help? [Bloom, sections 3.2 and 3.4](https://doi.org/10.1145/3772318.3790506) informs the weekly planning cycle and how the coach uses context across conversations.
-
-The coach can discuss a barrier using the person's words alone. It loads activity history on demand. For a progress question, the coach passes the requested period to the shared script and uses the period returned with the results in its answer.
-
-The [Bloom and GPTCoach research note](research/bloom-and-gptcoach.md) distinguishes study findings from our design choices and connects all seven skills to evaluation cases.
-
-The references use original guidance on motivational interviewing, goal setting, barriers, action planning, self-efficacy, returning after setbacks and coaching boundaries. An activity count alone cannot tell the coach what a setback meant to the person. Conversation evaluations check whether the coach listens and adapts before offering advice.
-
-## The coaching record
-
-The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. Git exclusion takes effect before anything personal is saved. The person can review, correct, export and delete their record. The plugin adds no telemetry, external storage or fitness-service connections. Before the first save, even during a quick log, the coach explains local storage and how the configured AI provider processes information shared in the conversation.
-
-| Path under `coaching/` | Contents |
-| --- | --- |
-| `profile.md` | Motivation, background, constraints and barriers |
-| `goals.md` | Activity goals |
-| `preferences.md` | Activity preferences, weekly check-in schedule and reminder choices |
-| `weeks/2026-W51.md` | An example week containing its agreed plan, subsequent changes, completed activities and weekly review |
-| `reflections/` | Self-reflections and lessons the person wants to carry forward |
-| `imports/` | Files for importing activity data |
-| `.physical-activity-state` | Internal record ID and state, excluded from exports |
-
-The [shared scripts](adr/0004-shared-record-operations.md) validate the record, preserve manual edits and detect conflicting changes. Each CSV row supplies the activity date, type and duration. Intensity, start time, notes and a source identifier are optional. The scripts compare rows with earlier imports and self-reported activities, skip exact duplicates and preserve personal corrections and self-reflections. When a match is ambiguous, the coach asks the person whether the entries refer to the same activity. Importing the same file again leaves the record unchanged.
-
-For weekly, monthly and custom date ranges, scripts calculate plan adherence, summarize recorded physical activity and show patterns of consistency. The coach presents the results in Markdown tables and simple charts, then connects the observations to the person's activity goals.
-
-Both `check-in` and `progress` use one weekly summary derived from the original commitments, confirmed changes and completed activities. It shows what changed, the latest agreed schedule, each outcome and the activity totals. The scripts resolve [moves across weeks](adr/0005-rescheduled-activities.md) before counting commitments. A pending or declined proposal contributes nothing to the summary. The coach can [ask how a change worked](coaching.md#learn-from-a-change-to-the-plan) using the same facts it reports in `progress`.
-
-## Skill behavior
-
-The [comparison of coaching plugins](research/similar-plugins.md) and [review of Bloom and GPTCoach](research/bloom-and-gptcoach.md#what-the-published-code-does) informed this behavior and the [coaching examples](coaching.md#coaching-conversations). The [skill checks](evals.md#skill-checks) verify it.
+The [comparison of coaching plugins](research/similar-plugins.md) and [review of Bloom and GPTCoach](research/bloom-and-gptcoach.md#what-the-published-code-does) informed this behavior and the [coaching examples](coaching.md#coaching-conversations). The [short cases](evals.md#short-cases) and [skill checks](evals.md#skill-checks) verify it.
 
 | Skills | Behavior |
 | --- | --- |
@@ -67,21 +37,36 @@ The [comparison of coaching plugins](research/similar-plugins.md) and [review of
 | `import` | Preview new, repeated, conflicting and invalid rows. Retain the match decision for ambiguous entries. |
 | `progress` | Show the reporting period, days with recorded activity, known minutes, missing durations and whether the period is still open. |
 
-### Confirm the current proposal
+## How the coach chooses a response
 
-Keep the pending proposal in the conversation with its reason, the exact change and the plan version it concerns. A correction to that reason or a refusal clears the proposal. If agreement is ambiguous, clarify the specific change before calling the write script. On confirmation the script rechecks the version and rejects a conflicting edit. A version check can detect a manual edit, but only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
+The shared coaching references draw on [GPTCoach, section 4](https://doi.org/10.1145/3706598.3713819) for three decisions in each conversation. What topic matters now? Which motivational interviewing technique fits the person's last message? Would activity data help? [Bloom, sections 3.2 and 3.4](https://doi.org/10.1145/3772318.3790506) informs the weekly planning cycle and how the coach uses context across conversations. The [Bloom and GPTCoach research note](research/bloom-and-gptcoach.md) distinguishes the study findings from our design choices.
 
-### Check reminders at delivery
+The coach can discuss a barrier using the person's words alone. It loads activity history on demand. For a progress question, the coach passes the requested period to the shared script and uses the period returned with the results in its answer.
 
-Capture the active record ID when scheduling. Pass it through reservation and acknowledgement. A stale check ends without sending anything. The read-only `due` preview needs no ID. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. For an activity reminder, look up the planned activity by identifier. Suppress the old reminder if the activity is complete, its scheduled time has changed or the person has opted out. Check separately whether a weekly review is due, already held or postponed. Combine only the invitations still due. Use the same check when offering a missed review in conversation.
+The references use original guidance on motivational interviewing, goal setting, barriers, action planning, self-efficacy, returning after setbacks and coaching boundaries.
+
+## The coaching record
+
+The authoritative coaching record lives in editable Markdown under `coaching/` in the workspace, separate from the installed plugin. [Where your data goes](privacy.md) covers Git exclusion, what the AI provider receives and what deletion leaves behind. The [record format](../marketplace/plugins/physical-activity/references/record-format.md) defines the fields in each file.
+
+| Path under `coaching/` | Contents |
+| --- | --- |
+| `profile.md` | Motivation, background, constraints and barriers |
+| `goals.md` | Activity goals |
+| `preferences.md` | Activity preferences, weekly check-in schedule and reminder choices |
+| `weeks/2026-W51.md` | An example week containing its agreed plan, subsequent changes, completed activities and weekly review |
+| `reflections/` | Self-reflections and lessons the person wants to carry forward |
+| `imports/` | Files for importing activity data |
+| `exports/` | ZIP files created when the person exports the record |
+| `.physical-activity-state` | Internal record ID and state, excluded from exports |
 
 ### Keep each fact in one place
 
 The shared scripts apply three findings from the [record-keeping research](research/similar-plugins.md#record-keeping-and-imports).
 
-1. **Link a substitution.** Give planned and completed activities stable identifiers. Accepting a substitution links the existing dance session to Friday’s walk. Plan adherence uses that link. Each completed activity contributes once to the recorded total, so two separate walks on the same day both count.
-2. **Move a commitment once.** Keep the planned activity in its original weekly file and append the confirmed date change there. Derive each weekly view from the latest agreed date across files. Moving Sunday’s walk to Monday then needs one file update. The [weekly view and export](adr/0005-rescheduled-activities.md) include incoming moves with a reference to the original entry.
-3. **Remember the source of an import.** Keep the source and optional source ID with a fingerprint of the original row, separate from editable values. Replaying a known import skips the previously matched row. Changed data under the same ID or an uncertain match to a manual entry goes back to the person for review. A date alone cannot identify an activity.
+1. **Link a substitution.** Planned and completed activities have stable identifiers. Accepting the substitution in the [45-minute week](coaching.md#the-45-minute-week) links the existing dance session to Friday’s walk, and plan adherence uses that link. Each completed activity contributes once to the recorded total, so two separate walks on the same day both count.
+2. **Move a commitment once.** A planned activity stays in its [original weekly file](adr/0005-rescheduled-activities.md), where the script appends each confirmed date change. Moving Sunday’s walk to Monday then needs one file update. The weekly view and export find the latest agreed date across files and include incoming moves with a reference to the original entry.
+3. **Remember the source of an import.** The record keeps the source and optional source ID with a fingerprint of the original row, separate from editable values. Importing the same file again skips the rows already matched and leaves the record unchanged. Changed data under the same ID or an uncertain match to a manual entry goes back to the person for review. A date alone cannot identify an activity.
 
 ### Separate import matching from plan adherence
 
@@ -91,10 +76,39 @@ The shared scripts apply three findings from the [record-keeping research](resea
 | Which planned activity, if any, does it relate to? | Resolve the link separately. Ask about an ambiguous match and require agreement for a substitution. An unlinked activity still counts toward total physical activity. |
 | Did it fulfill the commitment? | Evaluate the linked activity against the agreed plan, applicable fallback or accepted substitution. A matching time and type alone cannot turn a partial completion into a fulfilled commitment. |
 
+### Use one weekly summary
+
+Both `check-in` and `progress` use one weekly summary derived from the original commitments, confirmed changes and completed activities. It shows what changed, the latest agreed schedule, each outcome and the activity totals. A pending or declined proposal contributes nothing to the summary. The coach can [ask how a change worked](coaching.md#learn-from-a-change-to-the-plan) using the same facts it reports in `progress`.
+
+For weekly, monthly and custom date ranges, the scripts calculate the [progress measures](progress.md#measures). The coach presents the results in Markdown tables and simple charts, then connects the observations to the person's activity goals.
+
 ### Make writes recoverable
 
-Read-only `status` returns `state` and `record_id` alongside protection and initialization. Both new values start as `new`. Initial setup checks Git exclusion and issues an active ID. Each `@storage.write` operation locks the workspace and verifies its captured ID before the first domain read. It keeps the lock through replacement and rechecks identity and Git exclusion before saving. A stale ID stops the operation even if the files are identical. Revisit the original intent before starting any new work.
+**Stale requests.** Each record has an ID, which `status` reports as `new` until setup checks Git exclusion and issues an active one. Every request to write carries the ID captured when the work began. A stale ID stops the operation even if the files are identical, and the coach revisits the original intent before starting any new work.
 
-Confirmed deletion checks the exact preview, revokes writes and rotates the ID before removing any file. A new preview and confirmation allow another attempt after interruption. To resume with any remaining files or start over after complete deletion, `setup` requires the current revoked ID and `restart: true`. It issues a fresh active ID. The script enforces the flag but cannot hear the person's decision. The coach explains privacy again, reviews remaining files and asks for fresh agreement. Human reviewers check that exchange.
+**Locking.** Each `@storage.write` operation locks the workspace and verifies the captured ID before it first reads the record. It keeps the lock through replacement and rechecks the ID and Git exclusion before saving.
 
-The shared scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. A file conflict identifies the affected path and line while preserving the person's edit. Each save returns the identifiers actually written. If a later summary fails, report the successful save and retry only the summary. For a CSV spanning several weeks, report which weeks succeeded so a retry can safely finish the rest.
+**Conflicting edits.** The scripts check for conflicting edits, validate the proposed Markdown and replace one file atomically. A file conflict identifies the affected path and line while preserving the person's edit.
+
+**Partial success.** Each save returns the identifiers actually written. If a later summary fails, the coach reports the successful save and retries only the summary. For a CSV spanning several weeks, the coach reports which weeks succeeded so a retry can safely finish the rest.
+
+**Deletion and restart.** Confirmed deletion checks the exact preview, revokes writes and rotates the ID before removing any file. After an interruption, a new preview and confirmation allow another attempt. To resume with any remaining files or start over after complete deletion, `setup` requires the current revoked ID and `restart: true`, then issues a fresh active ID. The script enforces the flag but cannot hear the person's decision. The coach explains privacy again, reviews remaining files and asks for fresh agreement. Human reviewers check that exchange.
+
+## Proposals and reminders
+
+### Confirm the current proposal
+
+The pending proposal stays in the conversation with its reason, the exact change and the plan version it concerns. A correction to that reason or a refusal clears it. If agreement is ambiguous, the coach clarifies the specific change before calling the write script.
+
+On confirmation the script rechecks the version and rejects a conflicting edit. A version check can detect a manual edit, but only the conversation reveals [what the person meant by “yes”](coaching.md#let-the-person-correct-the-reason-for-a-change).
+
+### Check reminders at delivery
+
+A plan or preference can change after a reminder is scheduled. Immediately before delivery, the shared script reads current preferences, postponements, the agreed schedule and outcomes. The same check applies when the coach offers a missed review in conversation.
+
+- **Activity reminder.** The script looks up the planned activity by identifier. It suppresses the old reminder if the activity is complete, its scheduled time has changed or the person has opted out.
+- **Weekly review.** The script checks separately whether a review is due, already held or postponed.
+
+The coach combines only the invitations still due into one message.
+
+A scheduled check carries the active record ID captured at scheduling through reservation and acknowledgement. A check with a stale ID ends without sending anything. The read-only `due` preview needs no ID.

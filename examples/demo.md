@@ -12,7 +12,8 @@ so use fictional data throughout. To see the numbers without a model, skip to
 the [scripted check](#check-the-numbers-without-a-model).
 
 Start in the checkout root and open a **new** temporary project with a copy
-of Sam's answers.
+of Sam's [profile](coaching/profile.md) and
+[preferences](coaching/preferences.md).
 
 ```sh
 script="$(pwd -P)/marketplace/plugins/physical-activity/scripts/cli.py"
@@ -86,9 +87,11 @@ Ask for the same summary again. Check both summaries against this table.
 | Accept the substitution | 2 | 1 | 0 | 3 | 3 | 45 |
 
 Friday's planned entry now links to the same Saturday dance as a
-[substitution](../GLOSSARY.md#activity-and-progress). Plan adherence changed. The recorded total is still 10 + 10 + 25 minutes. To explore
-consistency, ask about active days across several weeks. A week without
-entries tells you only that no activity was recorded.
+[substitution](../GLOSSARY.md#activity-and-progress). Plan adherence changed.
+The recorded total is still 10 + 10 + 25 minutes.
+
+To explore consistency, ask about active days across several weeks. A week
+without entries tells you only that no activity was recorded.
 
 ### Finish the check-in and choose next week
 
@@ -101,9 +104,7 @@ entries tells you only that no activity was recorded.
 
 Confirm the new plan separately. The completed review stays in
 `weeks/2026-W51.md` under `coaching/`. The two new commitments belong in
-`weeks/2026-W52.md`. The original example stays unchanged. The
-[live evaluations](../docs/evals.md#the-45-minute-week) also exercise
-a CSV replay and a walk without a recorded duration.
+`weeks/2026-W52.md`. The original example stays unchanged.
 
 To use the coach for yourself, open a
 [private workspace](../README.md#open-a-private-workspace), then
@@ -118,13 +119,10 @@ From the [repository root](../README.md#install-locally), run this command.
 python3 tests/smoke_install.py codex
 ```
 
-For Claude Code, use `claude` instead of `codex`. The check installs the local
-plugin in a temporary home. It tests
-a 20-minute quick log in one new Git workspace, then runs Sam's week in
-another. It verifies Git exclusion before copying the fictional
-[profile](coaching/profile.md) and [preferences](coaching/preferences.md).
-It uses the installed commands with the agreements above, makes no model
-calls and schedules nothing. Both workspaces disappear on exit.
+For Claude Code, use `claude` instead of `codex`. The
+[installation check](../CONTRIBUTING.md#verify-the-installation) replays Sam's
+week with the agreements above in a temporary workspace that disappears on
+exit. It makes no model calls and schedules nothing.
 
 Expect these two lines in the output.
 

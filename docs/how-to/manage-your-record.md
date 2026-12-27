@@ -2,6 +2,7 @@
 
 Use this guide to correct, import, export or delete what the coach has
 saved. Work in the workspace that holds your `coaching/` directory.
+In Claude Code, type `/` instead of `$` before a skill name.
 
 ## Correct an activity
 

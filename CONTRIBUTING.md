@@ -4,10 +4,11 @@ Run these checks from the root of the repository. Neither makes model calls.
 
 ## Verify the installation
 
-This check needs no development packages. For each host, it
-uses a disposable home and two temporary Git workspaces. It checks skill discovery, reopens the
-quick log and runs the [45-minute demonstration](examples/demo.md) through
-the installed scripts.
+This check needs no development packages. For each host, it installs the local
+plugin in a disposable home and uses two temporary Git workspaces. It checks
+skill discovery and Git exclusion, reopens a 20-minute quick log in one
+workspace and runs the [45-minute demonstration](examples/demo.md) in the other
+through the installed scripts.
 
 ```sh
 python3 tests/smoke_install.py codex
