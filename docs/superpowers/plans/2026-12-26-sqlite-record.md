@@ -501,18 +501,23 @@ def test_delete_a_damaged_file(raw_call, record):
 
 ### Task 7b: Clearer answers to bad and empty requests
 
+This covers the three script gaps in issue #6.
+
 **Files:**
 - Modify: `scripts/fields.py`, `scripts/cli.py`, `scripts/progress.py`, and command modules where they check a request
 - Test: `tests/test_requests.py` (new), `tests/test_profile.py`, `tests/test_progress.py`
 
 **Interfaces:**
 - `class FieldError(ValueError)` in `fields.py` with `field: str`. `cli.py` turns it into `{"error": "invalid_input", "field": field}`.
-- `field` is always a name the command itself defines, such as `minutes`, `versions` or `fallback`. It is never text from the request, because an unknown field name or review topic could be something the person said. When the problem is an unknown name, the answer has no `field`.
+- `field` is always a name the command itself defines, such as `minutes`, `versions` or `fallback`. It is never text from the request, because an unknown field name or review topic could be something the person said. When the problem is an unknown name, the answer has `"unknown_field": true` instead.
+- Empty standard input counts as `{}`. In live runs the first `status` call had no input and failed (issue #2).
 - `summary` returns `initialized`, as `status` does.
 
 - [ ] **Step 1: Write failing tests**
   - **An empty goal is refused.** `update` on `goals` with `{"goal": None}` gives `invalid_input` with `field` `goal` and saves nothing. Blank text already fails. `clear=["goal"]` with `confirmed` still removes a goal. Other topics can still be skipped with `null`.
-  - **A bad field is named.** At least one case for each command that takes fields: `log` with `minutes` of `-1`, `plan` with a bad `date` in one activity, `revise` with a bad change, `correct`, `update`, `reflect`, `review`, `decide` with a bad `basis`, `week`, `summary` with a bad `start`, and a missing required argument.
+  - **A bad field is named.** At least one case for each command that takes fields: `log` with `minutes` of `-1`, `plan` with a bad `date` in one activity, `revise` with a bad change, `correct`, `update`, `reflect`, `review`, `decide` with a bad `basis`, `week`, `summary` with a bad `start`, and a missing required argument, such as `log` without `minutes`.
+  - **An unknown field is reported.** `log` with `minute` in addition to its required fields gives `unknown_field` without the name.
+  - **`status` with no input works,** and a command that needs fields names the first one missing.
   - **Nothing entered is repeated.** An unknown field name, an unknown review topic and a bad value, each containing `"private"`, never put that word in the response.
   - **`summary` with no record** returns `"initialized": False` with its usual empty totals and creates nothing. With an empty record it returns `True`.
 - [ ] **Step 2: Implement.** Raise `FieldError` in `validate` and where commands check their own arguments. Keep plain `ValueError` where no single field is at fault.
@@ -533,7 +538,7 @@ def test_delete_a_damaged_file(raw_call, record):
 - Consumes every command from Tasks 1–7.
 - `examples/week/onboarding.json` is `{"profile": {...}, "preferences": {...}}` with the values now in `examples/coaching/`.
 
-- [ ] **Step 0: Merge `main`.** Fetch, merge `main` into `sqlite-record`, and run the suite. `main` rewrote the skills, split `commands.md` into `imports.md` and `lifecycle.md`, and extended `check_skills` and `test_guidance.py`. Keep that structure and wording wherever the design doesn't change the behavior, including “each procedure has one home”. Resolve product code in favor of this branch.
+- [ ] **Step 0: Merge `main`.** Fetch, merge `main` into `sqlite-record`, and run the suite. `main` rewrote the skills, split `commands.md` into `imports.md` and `lifecycle.md`, and extended `check_skills` and `test_guidance.py`. Keep that structure and wording wherever the design doesn't change the behavior, including “each procedure has one home”. First save and version conflicts stay only in `commands.md`, and skills keep `Call the Skill tool with ...`. If issue #5 has results by then, follow them. Resolve product code in favor of this branch.
 
 - [ ] **Step 1: Port both test files.** The command examples in `commands.md`, `imports.md` and `deletion.md` are still executed. Point the field table tests at `commands.md`, add `remove` and `delete_record` examples, and replace `test_restart_examples` with one that runs the documented deletion and first save. Add:
 
@@ -550,6 +555,7 @@ def test_guidance_has_no_trace_of_files(path):
   - **First save.** Before `setup`, explain that the record is in a private folder on this computer, is not encrypted, is limited to their computer account, and that the AI provider processes what is said and read in the conversation. Call `setup` with `confirmed: true` only after that. A quick log keeps this to one short message.
   - **“What have you saved about me?”** `read` with no section, a short summary, then the sections they ask for.
   - **Removing.** Use the entry's links from `read` to say what else changes, then ask. For a planned activity, offer a skip or move first unless it was a mistake.
+  - **No record yet.** When `summary` returns `initialized: false`, the `progress` skill says that nothing has been set up, not that there was no activity.
   - **Undoing.** Remove an import source for a wrong match, or a declined pair for a mistaken refusal.
   - **Errors.** `invalid_input` can name a `field`, which the coach uses to ask again about that detail. One row per error. `unavailable` gives the one-time steps: in Codex, the person creates the folder and lists it as writable; in Claude Code, they allow the script. `damaged_record` mentions a backup before offering deletion. `unsupported_record` asks for a plugin update and never offers deletion. `busy` retries once.
   - **Reminders.** Run from any local folder. A worktree is fine. Cloud tasks still can't reach the record.
@@ -635,5 +641,5 @@ This task makes live model calls. **Ask the owner before starting it.** Use a te
 - [ ] **Step 1: Codex.** Follow the README steps with the dedicated evaluation login. Log one walk in one folder, then ask for it from another. Expected: no permission failure, and one walk found.
 - [ ] **Step 2: Claude Code.** Install the plugin and add the README's allow rule. Log one walk. Then raise the version in a temporary copy of the plugin, update it and log again. Expected: neither session asks for approval, although the script's path changed.
 - [ ] **Step 3: If either host still asks,** stop and bring the choice back to the owner, as the spec requires. Otherwise mark Linux as tested in the README, with the versions used, and commit.
-- [ ] **Step 4: Push the branch and open a pull request** once the owner agrees. Expected: CI passes on all three systems. List the Mac and Windows installs as the owner's follow-up, and note that live evaluations haven't been run.
+- [ ] **Step 4: Push the branch and open a pull request** once the owner agrees. Expected: CI passes on all three systems. List the Mac and Windows installs as the owner's follow-up, and note that live evaluations haven't been run. The pull request closes #6. With the owner's agreement, update #1, #2 and #5 with the new case names, run counts and file names.
 - [ ] **Step 5: Before merging,** delete the finished plan and any `.superpowers/sdd/` reports, after every open concern has a home.
