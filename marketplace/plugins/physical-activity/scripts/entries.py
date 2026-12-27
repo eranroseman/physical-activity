@@ -3,8 +3,9 @@
 import json
 from sqlite3 import Connection
 
+import adherence
 from fields import ACTIVITY_FIELDS, TOPICS, validate, week_dates
-from history import last_week, load_changes
+from history import PlanningHistory, last_week, load_changes
 import record
 
 
@@ -157,7 +158,12 @@ def correct(db: Connection, *, id: str, version: str, fields: dict) -> dict:
         fields = {"answers": json.dumps({k: v for k, v in answers.items() if k not in removed})}
     for name, value in fields.items():
         db.execute(f"UPDATE {section} SET {name} = ? WHERE id = ?", (value, id))
-    return {"id": id, "version": load(db, id)["version"]}
+    result = {"id": id, "version": load(db, id)["version"]}
+    if section == "completed" and "planned_id" in entry:
+        planned_id = entry["planned_id"]
+        if adherence.assess(PlanningHistory(db), planned_id).incompatible:
+            result["incompatible"] = {planned_id: id}
+    return result
 
 
 @record.write

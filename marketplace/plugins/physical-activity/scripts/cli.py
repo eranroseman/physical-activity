@@ -7,6 +7,7 @@ import completed
 import entries
 import plans
 import profile
+import progress
 import record
 
 
@@ -23,6 +24,9 @@ OPERATIONS = {
     "plan": plans.plan,
     "revise": plans.revise,
     "week": plans.week,
+    "decide": plans.decide,
+    "outcomes": plans.outcomes,
+    "summary": progress.summary,
 }
 
 

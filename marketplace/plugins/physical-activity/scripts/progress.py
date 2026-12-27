@@ -1,11 +1,11 @@
 """Derive adherence by agreed schedule and activity by actual date."""
 
 from datetime import date, datetime, timedelta
-from pathlib import Path
+from sqlite3 import Connection
 
 import adherence
 from history import PlanningHistory
-import storage
+import record
 
 
 def _clip(plan: dict, start: str, end: str) -> None:
@@ -16,14 +16,14 @@ def _clip(plan: dict, start: str, end: str) -> None:
     plan["undated"] = [item for item in plan["active"] if item["date"] is None]
     active = [item for item in plan["active"] if in_range(item)]
     included = {item["id"] for item in active + plan["undated"]}
-    plan["original"] = [item for item in plan["original"] if in_range(item) or item["id"] in included]
-    moved_out = {item["id"] for item in plan["original"]} - included
+    moved_out = set()
+    for name in ("original", "added"):
+        plan[name] = [item for item in plan[name] if in_range(item) or item["id"] in included]
+        moved_out.update(item["id"] for item in plan[name] if item["id"] not in included)
     plan["outgoing"] = [item for item in plan["outgoing"] + plan["active"] if item["id"] in moved_out]
     plan["active"] = active
     included.update(moved_out)
     plan["changes"] = [item for item in plan["changes"] if item["id"] in included]
-    paths = {storage.week_path(start)} | {item["path"] for item in active + plan["undated"]}
-    plan["versions"] = {path: plan["versions"][path] for path in paths}
 
 
 def weekly_view(history: PlanningHistory, week: str, *,
@@ -46,12 +46,13 @@ def weekly_view(history: PlanningHistory, week: str, *,
     }
 
 
-def summary(root: Path, *, start: str, end: str, as_of: str) -> dict:
+@record.read
+def summary(db: Connection, *, start: str, end: str, as_of: str) -> dict:
     first, last = date.fromisoformat(start), date.fromisoformat(end)
     if first > last or first.isoformat() != start or last.isoformat() != end:
         raise ValueError
     today = datetime.fromisoformat(as_of).date().isoformat()
-    history = PlanningHistory(storage.weeks(root))
+    history = PlanningHistory(db)
     weeks, returns = [], []
     previous = None
     monday = first - timedelta(days=first.weekday())

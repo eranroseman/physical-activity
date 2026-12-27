@@ -5,15 +5,15 @@ AS_OF = "2026-12-20T18:00:00-06:00"
 WALK = {"type": "walk", "minutes": 30, "intensity": "moderate", "schedule": "evening"}
 
 
-def test_revised_week(record, call):
+def test_revised_week(record_id, call):
     days = ["2026-12-16", "2026-12-18"]
     plan = call("plan", week="2026-W51", activities=[WALK | {"date": day} for day in days],
-                versions={"weeks/2026-W51.md": "missing"}, confirmed=True)
+                versions={"2026-W51": call("week", week="2026-W51")["version"]}, confirmed=True)
     wed, fri = plan["ids"]
     moved = call("revise", id=wed, changes={"schedule": "lunch"}, confirmed=True,
-                 versions={"weeks/2026-W51.md": plan["version"]})
+                 versions=plan["versions"])
     assert call("revise", id=fri, changes={"schedule": "lunch"}, confirmed=False,
-                versions={"weeks/2026-W51.md": moved["version"]}) == {"error": "unconfirmed"}
+                versions=moved["versions"]) == {"error": "unconfirmed"}
     for key, day, start in zip(plan["ids"], days, ["12:00", "18:00"], strict=True):
         call("log", date=day, type="walk", start=start, minutes=30, planned_id=key)
     revised = call("summary", start="2026-12-14", end="2026-12-20", as_of=AS_OF)
@@ -22,7 +22,7 @@ def test_revised_week(record, call):
     assert [item["schedule"] for item in week["original"]] == ["evening", "evening"]
     assert [item["schedule"] for item in week["active"]] == ["lunch", "evening"]
     assert week["by_id"] == {wed: "fulfilled", fri: "fulfilled"}
-    assert week["versions"] == call("week", week="2026-W51")["versions"]
+    assert week["version"] == call("week", week="2026-W51")["version"]
 
 
 @pytest.mark.parametrize("start, length", [("2026-11-23", 4), ("2026-09-28", 12)])
@@ -42,12 +42,12 @@ def test_return_after_empty_week(week45, call, start, length):
     assert extra["weeks"][0]["counts"] == report["weeks"][-1]["counts"]
 
 
-def test_iso_year_move_and_actual_date(record, call):
+def test_iso_year_move_and_actual_date(record_id, call):
     plan = call("plan", week="2026-W53", activities=[WALK | {"date": "2027-01-03"}],
-                versions={"weeks/2026-W53.md": "missing"}, confirmed=True)
+                versions={"2026-W53": call("week", week="2026-W53")["version"]}, confirmed=True)
     key, = plan["ids"]
     call("revise", id=key, changes={"date": "2027-01-04"},
-         versions={"weeks/2026-W53.md": plan["version"], "weeks/2027-W01.md": "missing"}, confirmed=True)
+         versions=plan["versions"] | {"2027-W01": call("week", week="2027-W01")["version"]}, confirmed=True)
     saved = call("log", date="2027-01-04", type="walk", minutes=30, planned_id=key)
     call("correct", id=saved["id"], fields={"date": "2027-01-03"}, version=saved["version"])
     report = call("summary", start="2026-12-28", end="2027-01-10", as_of="2027-01-11T00:00:00")
@@ -58,10 +58,10 @@ def test_iso_year_move_and_actual_date(record, call):
     assert not report["open"]
 
 
-def test_calendar_month_and_open_day(record, call):
+def test_calendar_month_and_open_day(record_id, call):
     days = ["2026-11-30", "2026-12-01", None]
     plan = call("plan", week="2026-W49", activities=[WALK | {"date": day} for day in days],
-                versions={"weeks/2026-W49.md": "missing"}, confirmed=True)
+                versions={"2026-W49": call("week", week="2026-W49")["version"]}, confirmed=True)
     before, first, undated = plan["ids"]
     for day in ("2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01"):
         call("log", date=day, type="walk", minutes=20)
@@ -85,12 +85,12 @@ def test_single_day_and_invalid_bounds(week45, call):
     assert call("summary", start="2026-12-17", end="2026-12-16", as_of=AS_OF) == {"error": "invalid_input"}
 
 
-def test_move_across_month_in_same_week(record, call):
+def test_move_across_month_in_same_week(record_id, call):
     plan = call("plan", week="2026-W49", activities=[WALK | {"date": "2026-11-30"}],
-                versions={"weeks/2026-W49.md": "missing"}, confirmed=True)
+                versions={"2026-W49": call("week", week="2026-W49")["version"]}, confirmed=True)
     key, = plan["ids"]
     call("revise", id=key, changes={"date": "2026-12-01"},
-         versions={"weeks/2026-W49.md": plan["version"]}, confirmed=True)
+         versions=plan["versions"], confirmed=True)
     november, = call("summary", start="2026-11-30", end="2026-11-30", as_of=AS_OF)["weeks"]
     december, = call("summary", start="2026-12-01", end="2026-12-06", as_of=AS_OF)["weeks"]
     assert november["active"] == [] and november["rescheduled"] == [key]
@@ -99,30 +99,51 @@ def test_move_across_month_in_same_week(record, call):
     assert november["changes"] == december["changes"]
 
 
-def test_partial_range_leaves_full_week_intact(record, root, call):
+def test_partial_range_leaves_full_week_intact(record_id, call):
     from history import PlanningHistory
     import progress
-    import storage
+    import record
 
     week = "2026-W51"
     plan = call("plan", week=week, activities=[WALK | {"date": None}],
-                versions=call("week", week=week)["versions"], confirmed=True)
-    history = PlanningHistory(storage.weeks(root))
+                versions={week: call("week", week=week)["version"]}, confirmed=True)
+    with record.reading() as db:
+        history = PlanningHistory(db)
     clipped = progress.weekly_view(history, week, start="2026-12-16")
     assert clipped["active"] == []
     assert [item["id"] for item in clipped["undated"]] == plan["ids"]
     clipped["undated"][0]["date"] = "2026-12-16"
     full = progress.weekly_view(history, week)
     assert full["active"] == full["original"] == [
-        WALK | {"date": None, "id": plan["ids"][0], "path": "weeks/2026-W51.md"}
+        WALK | {"date": None, "id": plan["ids"][0]}
     ]
     assert full["by_id"] == {plan["ids"][0]: "unknown"}
 
 
-def test_total_physical_activity_covers_recorded_domains(record, call):
+def test_total_physical_activity_covers_recorded_domains(record_id, call):
     for kind, minutes in [("lifting at work", 15), ("sweeping", 10),
                           ("cycling to work", 20), ("dancing", None)]:
         call("log", date="2026-12-16", type=kind, minutes=minutes)
     report = call("summary", start="2026-12-14", end="2026-12-20", as_of="2026-12-21T09:00:00")
     assert (report["activities"], report["known_minutes"], report["missing_durations"]) == (4, 45, 1)
     assert report["weeks"][0]["by_id"] == {}
+
+
+def test_rescheduled_addition_counts_on_its_new_day(week45, call):
+    week = "2026-W51"
+    swim = WALK | {"date": "2026-12-15", "type": "swim"}
+    added = call("plan", week=week, activities=[swim], confirmed=True,
+                 versions={week: call("week", week=week)["version"]})
+    key, = added["ids"]
+    call("revise", id=key, changes={"date": "2026-12-17"}, versions=added["versions"], confirmed=True)
+    call("log", type="swim", minutes=30, date="2026-12-17", planned_id=key)
+    result = call("outcomes", week=week)
+    assert result["rescheduled"] == [key]
+    assert result["counts"] == {"fulfilled": 2, "partial": 1, "unknown": 1, "skipped": 0}
+    for day in ("2026-12-15", "2026-12-16", "2026-12-17"):
+        view, = call("summary", start=day, end=day, as_of=AS_OF)["weeks"]
+        assert view["added"] == ([] if day == "2026-12-16" else [swim | {"id": key}])
+        if day == "2026-12-15":
+            assert view["rescheduled"] == [key] and view["outgoing"][0]["id"] == key
+        if day == "2026-12-17":
+            assert view["by_id"] == {key: "fulfilled"}

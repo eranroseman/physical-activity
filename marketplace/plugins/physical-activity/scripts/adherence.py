@@ -19,7 +19,7 @@ class Assessment:
     needs_follow_up: bool = False
 
 
-def activity_version(activity: dict) -> str:
+def approved_facts(activity: dict) -> str:
     """Tie a substitution to the approved facts, independent of notes and imports."""
     facts = {key: activity[key] for key in APPROVED_FACTS & activity.keys()}
     for key in ("type", "intensity"):
@@ -55,14 +55,15 @@ def assess(history: PlanningHistory, planned_id: str) -> Assessment:
     planned = history.current(planned_id)
     if planned.get("skipped"):
         return Assessment("skipped")
-    activity = history.supporting(planned_id)
-    if activity is None:
+    link = history.link(planned_id)
+    if link is None:
         return Assessment("unknown", needs_follow_up=True)
-    if "activity_id" in planned:
-        approved = planned.get("activity_version") == activity_version(activity)
+    activity = link["activity"]
+    if "approved" in link:
+        approved = link["approved"] == approved_facts(activity)
         status = "fulfilled" if approved else None
     else:
-        status = _attempt_status(planned, activity)
+        status = _attempt_status(planned, activity | {"basis": link["basis"]})
     if status is None:
         return Assessment("unknown", activity["id"], incompatible=True, needs_follow_up=True)
     return Assessment(status, activity["id"])
@@ -71,9 +72,10 @@ def assess(history: PlanningHistory, planned_id: str) -> Assessment:
 def link_attempt(history: PlanningHistory, planned_id: str, activity: dict) -> bool:
     """A different activity requires a confirmed substitution."""
     planned = history.current(planned_id)
-    if planned.get("skipped") or "activity_id" in planned:
+    link = history.link(planned_id)
+    if planned.get("skipped") or (link and "approved" in link):
         return False
-    if _attempt_status(planned, activity) is None or activity["id"] in planned.get("declined", []):
+    if _attempt_status(planned, activity) is None or activity["id"] in history.declined(planned_id):
         raise ValueError
     activity.update(planned_id=planned_id, basis=activity.get("basis", "attempt"))
     return True
@@ -91,8 +93,8 @@ def outcomes(history: PlanningHistory, view: dict) -> dict:
             pairs = incompatible if assessment.incompatible else links
             pairs[key] = assessment.activity_id
         declined.extend({"planned_id": key, "activity_id": activity}
-                        for activity in history.current(key).get("declined", []))
+                        for activity in history.declined(key))
     moved = {change["id"] for change in view["changes"] if "date" in change or "schedule" in change}
-    rescheduled = [item["id"] for item in view["original"] if item["id"] in moved]
+    rescheduled = [item["id"] for item in view["original"] + view["added"] if item["id"] in moved]
     return {"by_id": by_id, "counts": counts, "links": links, "incompatible": incompatible,
             "declined": declined, "rescheduled": rescheduled}

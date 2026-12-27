@@ -1,10 +1,11 @@
 """Keep every agreed revision with its original planned activity."""
 
 import json
-from pathlib import Path
 from sqlite3 import Connection
 
 import adherence
+import completed
+import entries
 from fields import PLAN_FIELDS, REQUIRED, new_id, validate, week_dates, week_of
 from history import PlanningHistory
 import record
@@ -64,74 +65,71 @@ def week(db: Connection, *, week: str) -> dict:
     return PlanningHistory(db).view(week)
 
 
-# Task 4 ports the rest. Until then it is unregistered and still written for weekly files.
-
-
-def _find(documents, kind, key):
-    for document in documents:
-        for item in document.entries:
-            if item["kind"] == kind and item["id"] == key:
-                return document, item
-    raise ValueError
-
-
-def decide(root: Path, *, planned_id: str, decision: str, versions: dict[str, str],
-           activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
-    if basis is not None and decision != "link":
-        raise ValueError
-    if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
-        return {"error": "unconfirmed"}
-    import storage
-    documents = storage.weeks(root)
-    document, planned = _find(documents, "planned", planned_id)
-    history = PlanningHistory(documents)
-    weeks = {history.destination(planned_id)}
-    activity_path = None
-    if decision == "unskip" and activity_id is None and planned.get("skipped"):
-        del planned["skipped"]
-    elif decision == "unlink" and activity_id and planned.get("activity_id") == activity_id:
-        activity_path = _find(documents, "completed", activity_id)[0].path
-        del planned["activity_id"]
-        planned.pop("activity_version", None)
-    elif planned.get("skipped") or ("activity_id" in planned and
-                                   (decision != "substitute" or planned["activity_id"] != activity_id)):
-        raise ValueError
-    elif decision == "skip" and activity_id is None:
-        planned["skipped"] = True
-    elif decision == "unlink":
-        document, activity = _find(documents, "completed", activity_id)
+def _pair(db: Connection, history: PlanningHistory, planned_id: str, decision: str,
+          activity: dict, basis: str | None) -> None:
+    pair = (planned_id, activity["id"])
+    if decision == "unlink":
         if activity.get("planned_id") != planned_id:
             raise ValueError
-        del activity["planned_id"]
-        activity.pop("basis", None)
-        activity_path = document.path
-    elif decision in {"link", "decline", "substitute"}:
-        source, activity = _find(documents, "completed", activity_id)
-        activity_path = source.path
-        if "planned_id" in activity:
+        db.execute("DELETE FROM links WHERE planned_id = ? AND activity_id = ?", pair)
+        return
+
+    link = history.link(planned_id)
+    if history.current(planned_id)["skipped"] or "basis" in activity:
+        raise ValueError
+    if link and "approved" in link and (decision != "substitute" or link["activity"]["id"] != activity["id"]):
+        raise ValueError
+    if decision == "link":
+        if basis is not None:
+            activity["basis"] = basis
+        if not adherence.link_attempt(history, planned_id, activity):
             raise ValueError
-        if decision == "link":
-            if basis is not None:
-                activity["basis"] = basis
-            adherence.link_attempt(history, planned_id, activity)
-            document = source
-        elif decision == "decline":
-            declined = planned.setdefault("declined", [])
-            if activity_id not in declined:
-                declined.append(activity_id)
+        completed.save_attempt(db, activity)
+    elif decision == "decline":
+        if activity["id"] not in history.declined(planned_id):
+            db.execute("INSERT INTO declined (id, planned_id, activity_id) VALUES (?, ?, ?)", (new_id("d"), *pair))
+    elif decision == "substitute":
+        db.execute("DELETE FROM declined WHERE planned_id = ? AND activity_id = ?", pair)
+        approved = adherence.approved_facts(activity)
+        if link and "approved" in link:
+            db.execute("UPDATE links SET approved = ? WHERE planned_id = ? AND activity_id = ?", (approved, *pair))
         else:
-            if activity_id in planned.get("declined", []):
-                planned["declined"].remove(activity_id)
-            planned["activity_id"] = activity_id
-            planned["activity_version"] = adherence.activity_version(activity)
+            db.execute("INSERT INTO links (planned_id, activity_id, approved) VALUES (?, ?, ?)", (*pair, approved))
     else:
         raise ValueError
-    history.check(versions, weeks | {activity_path} - {None})
-    saved = storage.save(root, document, versions)
-    return {"id": planned_id, "version": saved}
 
 
-def outcomes(root: Path, *, week: str) -> dict:
-    import storage
-    history = PlanningHistory(storage.weeks(root))
+@record.write
+def decide(db: Connection, *, planned_id: str, decision: str, versions: dict[str, str],
+           activity_id: str | None = None, confirmed: bool = False, basis: str | None = None) -> dict:
+    if basis is not None:
+        if decision != "link":
+            raise ValueError
+        validate("basis", basis)
+    if decision in {"substitute", "unlink", "unskip"} and confirmed is not True:
+        return {"error": "unconfirmed"}
+    history = PlanningHistory(db)
+    weeks = {history.destination(planned_id), entries.load(db, planned_id)["week"]}
+    if activity_id is None:
+        if decision not in {"skip", "unskip"} or history.link(planned_id):
+            raise ValueError
+        skip = decision == "skip"
+        if history.current(planned_id)["skipped"] == skip:
+            raise ValueError
+        history.check(versions, weeks)
+        db.execute("UPDATE planned SET skipped = ? WHERE id = ?", (skip, planned_id))
+    else:
+        if not isinstance(activity_id, str) or not activity_id.startswith("a-"):
+            raise ValueError
+        activity = entries.load(db, activity_id)
+        weeks.add(week_of(activity["date"]))
+        history.check(versions, weeks)
+        _pair(db, history, planned_id, decision, activity, basis)
+    saved = PlanningHistory(db)
+    return {"id": planned_id, "versions": {week: saved.version(week) for week in sorted(weeks)}}
+
+
+@record.read
+def outcomes(db: Connection, *, week: str) -> dict:
+    history = PlanningHistory(db)
     return adherence.outcomes(history, history.view(week))
