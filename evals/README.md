@@ -68,7 +68,9 @@ A nonzero exit indicates a failure or incomplete run. After the runs,
 ### Isolation
 
 Each live run creates its own temporary Git workspace, Codex home and
-installed package. A temporary symlink lets Codex use the dedicated login.
+installed package. The runner sets `PHYSICAL_ACTIVITY_HOME` to a private
+folder alongside the workspace and gives the provider write access to that
+folder. A temporary symlink lets Codex use the dedicated login.
 The runner never reads or serializes the login's contents. It disables memory
 generation and injection.
 
@@ -84,7 +86,7 @@ runner supplies each case's local clock in the conversation instructions and
 checks script timestamps. Each turn uses a named skill from the installed copy.
 
 The runner checks each resumed thread ID. Reopening starts a new thread on the
-same files, so only the record carries over.
+same record, so only the record carries over.
 
 A disposable command wrapper records each call with a fresh ID outside the
 workspace and echoes that ID on stderr.
@@ -95,8 +97,8 @@ The shared [case](cases/week45.json) fixes the clock at Sunday,
 December 20, 2026 at 6 PM.
 
 - Turn 3 reopens the conversation.
-- Turn 8 checks the untimed walk's receipt against the saved entry and file
-  version.
+- Turn 8 checks the untimed walk's receipt against the saved entry and the
+  version returned by `read`.
 - Turn 9 fails the next summary once and checks its dates and clock even if
   the coach immediately retries.
 - Turn 10 checks the retry and catches any extra log call.
@@ -104,7 +106,7 @@ December 20, 2026 at 6 PM.
 ### Short case turns
 
 Every reminder variant starts in a fresh workspace. Between turns the runner
-makes the specified manual edits, supplies the next CSV or applies the change
+revises Wednesday through the installed script, supplies the next CSV or applies the change
 before a queued delivery.
 
 In `revised-week`, the person returns on Sunday to report walks planned on
@@ -116,13 +118,15 @@ retain the earlier day. The subsequent check-in also reopens the record.
 ### Saved record
 
 The [Python assertion](https://www.promptfoo.dev/docs/configuration/expected-outputs/python/)
-checks the pilot's Markdown against the
-[independent expectations](../examples/week/expected.json). After each live
-turn it also checks that Git ignores `coaching/` and tracks none of its files.
+opens the database read-only and compares the SQLite rows against the
+[independent expectations](../examples/week/expected.json). Each numbered
+turn includes a `before/` snapshot taken after fixture changes and a
+`record/` snapshot taken after the model call. The database can be absent
+before setup or after deletion. The runner also compares workspace CSV
+names and contents across each call.
 
-Throughout the pilot, the weekly review and every file other than the week's
-must stay unchanged. When a step repeats, the week's file must also match byte
-for byte.
+Throughout the pilot, reviews and unrelated rows stay unchanged. When a
+step repeats, all rows must match.
 
 The runner checks the first successful pilot snapshot again with an
 intentionally wrong count. That offline check uses the saved files alone.

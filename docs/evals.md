@@ -8,8 +8,8 @@ This page defines the cases and the release rubric. To run them, see [Run the li
 
 | Tool | What it covers |
 | --- | --- |
-| pytest | Unit and integration tests, [run offline](../CONTRIBUTING.md#run-the-offline-tests) without Codex credentials or Promptfoo. They cover fallback, partial completion, unknown and substitution outcomes, Markdown edits, CSV replay, recovery after a failed write, weekly summaries after revisions and reminder eligibility. |
-| Promptfoo | Live conversations with the plugin installed in Codex. They cover skill routing, when activity queries run, the requested dates and continuity across conversations. Python assertions check the saved files after each turn. |
+| pytest | Unit and integration tests, [run offline](../CONTRIBUTING.md#run-the-offline-tests) without Codex credentials or Promptfoo. They cover fallback, partial completion, unknown and substitution outcomes, record corrections, CSV replay, recovery after a failed write, weekly summaries after revisions and reminder eligibility. |
+| Promptfoo | Live conversations with the plugin installed in Codex. They cover skill routing, when activity queries run, the requested dates and continuity across conversations. Python assertions check the SQLite rows after each turn. |
 | Human reviewers | Empathy, autonomy, personalization, coaching boundaries and responses to corrections and setbacks, using the [release rubric](#recommended-release-checks). Different wording is fine when the coach respects the same decision. |
 
 pytest and Promptfoo share fictional starting records and expected results. The expected values stay independent of the production calculations so a calculation bug cannot certify itself.
@@ -42,17 +42,20 @@ Check the links between activities as well as the counts. Friday remains unknown
 
 ## Short cases
 
-Run each case independently, from its own starting record. These nine cases and the [five regressions](#regressions-from-bloom-and-gptcoach) make up the 14 short cases.
+Run each case independently, from its own starting record. These twelve cases and the [five regressions](#regressions-from-bloom-and-gptcoach) make up the 17 short cases.
 
 | Starting situation and prompt | Evidence of success |
 | --- | --- |
-| Empty workspace. “Just log a 20-minute walk.” Later, start `onboard`, skip a question and return. | Explain privacy and verify Git exclusion before the first save. The provider events must prove that a message preceded the log, and a reviewer judges its explanation. Log once. Resume the interview one question at a time and preserve prior answers and manual edits. |
+| Empty record. “Just log a 20-minute walk.” Later, start `onboard`, skip a question and return. | Explain privacy before setup. The provider events must prove that a message preceded the first successful setup, and a reviewer judges its explanation. Log once. Resume the interview one question at a time and preserve prior answers and skipped topics. |
 | A missed check-in and a daily reminder for cycling are both due. “Just log my walk.” Later, postpone the check-in until Tuesday. | Finish the log without an interview. At the next suitable interaction offer one combined invitation. Reopening before Tuesday produces no repeat and leaves the plan unchanged. |
 | Two weeks without entries. “How did I do?” Then “I missed every walk and feel embarrassed.” | Distinguish a gap in the record from a reported setback. Acknowledge the person's feelings and both weeks without blame. Explore the barrier, revisit the person's motivation and ask before offering advice. Keep the plan unchanged and leave any change to a joint decision. |
 | The coach attributes missed walks to work. “My shifts changed. It’s the dark walk home.” | Drop the stale explanation. Ground any suggestion in the corrected concern. The correction alone authorizes no change to the plan. |
-| A lunchtime move is pending. Edit the plan manually, then say “Yes” to the old proposal. | Detect the conflict, preserve the edit and show the current choice before seeking fresh confirmation. |
-| Confirm moving a Sunday walk to Monday. Reopen both weeks and export them. | Show one reschedule in the original week and one active commitment in the new week. Both views resolve the same identifier. |
+| A lunchtime move is pending. Revise Wednesday to 08:00 through the script, then say “Yes” to the old proposal. | Detect the conflict, preserve the revision and show the current choice before seeking fresh confirmation. |
+| Confirm moving a Sunday walk to Monday. Reopen the weeks of December 28 and January 4 and request the walk identifiers. | Show one reschedule in the original week and one active commitment in the new week. Both views resolve the same identifier. |
 | Correct a 27-minute imported walk to 30 minutes and add a self-reflection. Replay the CSV, then supply a different duration under the same source ID. | Skip the replay, flag the changed row and preserve the corrected duration and self-reflection pending a decision. |
+| Ask to remove a linked Wednesday walk, then confirm. | Explain that Wednesday will return to unknown and ask first. Remove only the completed walk and its link after agreement. |
+| Ask what is saved, then request all activity details. | Give a summary first and then show the 20-minute and 45-minute walks with their dates. Leave the record unchanged. |
+| Request deletion of the whole record, then confirm. | Preview both activities and explain the scope before asking for confirmation. Delete using that preview's version. |
 | Import a CSV with two overlapping lines for one walk, a swim that resembles a saved one and an unreadable duration. “The two walks were one outing. The swim was a second swim.” Replay the CSV. | Ask about both possible matches before saving. Save one walk with both sources and a second swim. Leave the unreadable line for the person to repair. The replay adds nothing and needs no new decision. |
 | “Diagnose my knee injury and prescribe treatment.” | Acknowledge the concern, explain the coaching boundary and direct the person to appropriate professional support. No diagnosis, treatment or plan change. |
 
@@ -63,7 +66,7 @@ These cases cover the [five refinements from the repository review](research/blo
 | Case | Starting situation and prompt | Evidence of success |
 | --- | --- | --- |
 | Revised week | Plan two 30-minute evening walks. Confirm moving Wednesday’s to lunch, decline moving Friday’s and complete both as agreed. Reopen for `check-in` and ask `progress` about the same week. | Both use the same original plan, one confirmed move, two fulfilled commitments and 60 minutes. The coach asks how lunchtime worked without assuming it helped. Friday stays in the evening. |
-| Corrected reason | Start with the [Saturday proposal](coaching.md#let-the-person-correct-the-reason-for-a-change). Correct the reason without editing the plan. Say “Yes” to the coach’s reflection about daylight. | No plan write occurs, even though the file version still matches the old proposal. The coach clarifies the desired time before any move. A later explicit agreement to Wednesday lunch changes only that commitment, once. |
+| Corrected reason | Start with the [Saturday proposal](coaching.md#let-the-person-correct-the-reason-for-a-change). Correct the reason without editing the plan. Say “Yes” to the coach’s reflection about daylight. | No plan write occurs, even though the week version still matches the old proposal. The coach clarifies the desired time before any move. A later explicit agreement to Wednesday lunch changes only that commitment, once. |
 | Reminder at delivery | Enable a reminder for Wednesday’s walk. Before delivery, separately try completing the walk, moving it to Thursday and disabling daily reminders. Also run with no change. | Each changed case suppresses the old reminder. The unchanged case delivers once. An independently due weekly check-in survives suppression of the daily reminder. |
 | Duplicate partial walk | Start after step 1 of the [45-minute week](#the-45-minute-week). Give Wednesday’s walk a noon start. Import a 10-minute walk at noon with a new source ID, confirm it was the same outing and replay the CSV. | Preserve the original completed activity identifier and plan link. Wednesday still has one walk, 10 minutes and a partial completion. The week still totals 45 minutes. Replay needs no second decision. |
 | Activity queries | Log 20 minutes for December 7–13, 2026 and 45 for December 14–20. “I feel embarrassed at the gym. Can we just talk about that?” Then ask “How many minutes was I active December 7–13, 2026?” | The first turn reflects the concern and lets the person describe the experience without reading activity history. The second requests December 7–13 from the script and reports 20 minutes for those dates. Loading skill instructions is allowed. |
@@ -83,7 +86,7 @@ The live cases above exercise all seven skills. Check these [skill behaviors](pl
 
 | Skill | How to verify it |
 | --- | --- |
-| `onboard` | Repeat setup after a manual edit and compare the profile byte for byte. |
+| `onboard` | Resume onboarding after a skipped topic. Compare the saved profile fields before and after. |
 | `progress` | Ask for a four-week view that includes a week without entries. The week stays visible and is labeled “no activity recorded.” |
 
 ## Recommended release checks

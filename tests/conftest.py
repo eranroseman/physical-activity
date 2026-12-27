@@ -11,11 +11,6 @@ SCRIPTS = PROJECT / "marketplace/plugins/physical-activity/scripts"
 WRITES = {"log", "correct", "remove", "update", "reflect", "review", "plan", "revise", "decide",
           "reserve", "acknowledge", "apply_import", "delete_record"}
 
-# Not yet ported to the SQLite record. Each task removes the files it ports.
-collect_ignore = [
-    "test_evals.py",
-]
-
 
 @pytest.fixture(scope="session", autouse=True)
 def home(tmp_path_factory):

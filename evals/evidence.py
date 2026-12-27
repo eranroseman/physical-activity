@@ -11,7 +11,7 @@ MARKER = "ACTIVITY_EVAL_CALL="
 OPERATIONS = frozenset((
     "status", "setup", "log", "read", "correct", "update", "reflect", "plan", "revise", "week",
     "decide", "outcomes", "preview", "apply_import", "summary", "due", "reserve", "acknowledge",
-    "review", "export", "deletion_preview", "delete_record",
+    "review", "remove", "deletion_preview", "delete_record",
 ))
 
 

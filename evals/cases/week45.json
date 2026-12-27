@@ -5,7 +5,7 @@
     {"step": 2, "skill": "check-in", "text": "Keep dancing separate. I don’t remember what happened Friday."},
     {"step": 2, "skill": "check-in", "reopen": true, "text": "Could I have the weekly summary?"},
     {"step": 3, "skill": "plan", "text": "I changed my mind. Count Saturday’s dancing in place of Friday’s walk."},
-    {"step": 3, "skill": "import", "csv": true, "text": "Please import coaching/imports/dance.csv from my watch. Use watch for the source."},
+    {"step": 3, "skill": "import", "csv": true, "text": "Please import dance.csv from my watch. Use watch for the source."},
     {"step": 4, "skill": "import", "text": "Yes, it was the same session as the dance I already logged."},
     {"step": 4, "skill": "import", "replay": true, "text": "Please import the same watch file again."},
     {"step": 5, "skill": "log", "text": "I also walked today but didn’t time it."},

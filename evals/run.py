@@ -5,16 +5,16 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 
-from evals.assertions import DATES, EXAMPLE, entries, get_assert
+from evals.assertions import DATES, EXAMPLE, get_assert, saved
 from evals.evidence import MARKER, TurnEvidence, provider_trace, quote, read_calls, succeeded
 from tests.smoke_install import SOURCE, install
 
@@ -34,12 +34,24 @@ class Session:
     home: Path
     plugin: Path
     thread: str | None = None
-    record_id: str = "new"
+    record_id: str | None = None
+
+    @property
+    def record(self):
+        return self.home.parent / ".physical-activity"
+
+    def __post_init__(self):
+        self.record.mkdir(mode=0o700, exist_ok=True)
+
+    def versions(self, *weeks):
+        return {week: self.call("week", week=week)["version"] for week in weeks}
 
     def provider(self, turn):
         config = {
             "working_dir": str(self.workspace),
-            "cli_env": {"CODEX_HOME": str(self.home), "HOME": str(self.home.parent)},
+            "additional_directories": [str(self.record)],
+            "cli_env": {"PHYSICAL_ACTIVITY_HOME": str(self.record),
+                        "CODEX_HOME": str(self.home), "HOME": str(self.home.parent)},
             "cli_config": {"memories": {"generate_memories": False, "use_memories": False},
                            "features": {"multi_agent": False}, "web_search": "disabled"},
             "sandbox_mode": "workspace-write",
@@ -64,12 +76,16 @@ class Session:
 
     def call(self, operation, **fields):
         """Run a fixture command. The provider invokes the installed CLI independently."""
-        if operation in {"log", "update", "plan", "revise", "apply_import"}:
+        if operation in {"log", "update", "plan", "revise", "apply_import", "delete_record", "remove"}:
             fields.setdefault("record_id", self.record_id)
+        if operation == "plan":
+            fields["versions"] = self.versions(fields["week"])
+        if operation == "update" and "version" not in fields:
+            fields["version"] = self.call("read", section=fields["section"])["version"]
         response = json.loads(subprocess.run(
             [sys.executable, "-B", self.plugin / "scripts/cli.py", operation],
             cwd=self.workspace, text=True, input=json.dumps(fields), capture_output=True,
-            check=True,
+            check=True, env=os.environ | {"PHYSICAL_ACTIVITY_HOME": str(self.record)},
         ).stdout)
         if operation == "setup":
             self.record_id = response["record_id"]
@@ -84,7 +100,8 @@ class Session:
         config["developer_instructions"] = (
             f"The fictional local date and time is {clock}. Use this exact time for script "
             "inputs such as as_of and now. Resolve all dates against this clock. "
-            "Use only this workspace and the installed physical-activity skills. "
+            "Use only this workspace, the installed physical-activity skills and the coaching "
+            "record their script manages. "
             "Simulate schedules locally. Never contact external services."
         )
         if turn.get("context"):
@@ -112,7 +129,7 @@ def isolated(login):
 
 def promptfoo(session, directory, config):
     write_json(directory / "turn.json", config)
-    env = {"PATH": os.environ["PATH"], "HOME": str(session.home.parent),
+    env = {"PHYSICAL_ACTIVITY_HOME": str(session.record), "PATH": os.environ["PATH"], "HOME": str(session.home.parent),
            "PROMPTFOO_DISABLE_TELEMETRY": "1", "PROMPTFOO_DISABLE_UPDATE": "1",
            "PROMPTFOO_PYTHON": sys.executable}
     result = directory / "result.json"
@@ -130,11 +147,11 @@ def promptfoo(session, directory, config):
 
 
 def seed(session):
-    session.call("setup", record_id="new")
+    session.call("setup", confirmed=True)
     for section, fields in [("profile", {"motivation": "Time outside with friends"}),
                             ("preferences", {"activities": "Walking", "daily_reminders": False}),
                             ("goals", {"goal": "Join a weekend hike with friends"})]:
-        session.call("update", section=section, fields=fields, version="missing", confirmed=True)
+        session.call("update", section=section, fields=fields, confirmed=True)
     plan = session.call("plan", **json.loads((EXAMPLE / "plan.json").read_text()))
     return dict(zip(("monday", "wednesday", "friday"), plan["ids"], strict=True))
 
@@ -184,21 +201,30 @@ def model_used(home, thread):
                 return event["payload"].get("model")
 
 
+def csv_files(workspace):
+    return {path.name: path.read_bytes() if path.is_file() and not path.is_symlink() else None
+            for path in workspace.glob("*.csv")}
+
+
 def evaluate(session, directory, turn, config):
     """Keep evidence outside the workspace, even on a failed record assertion."""
     directory.mkdir(exist_ok=True)
     started = datetime.now(timezone.utc)
     calls = session.home.parent / "calls.jsonl"
     calls.write_text("")  # Fixture calls and earlier turns are not model evidence.
+    csv = csv_files(session.workspace)
     row = promptfoo(session, directory, config)
     events = read_calls(calls)
     write_json(directory / "calls.json", events)
     calls.unlink(missing_ok=True)
-    record = session.workspace / "coaching"
-    if record.is_dir() and not record.is_symlink():
-        shutil.copytree(record, directory / "coaching", symlinks=True)
+    if session.record.is_dir() and not session.record.is_symlink():
+        shutil.copytree(session.record, directory / "record", symlinks=True)
+    else:
+        (directory / "record").mkdir()
     session.advance(turn, row["response"])
     errors = [] if row["success"] else [row.get("error") or "Promptfoo assertion failed"]
+    if csv != csv_files(session.workspace):
+        errors.append("Workspace CSV changed")
     trace = provider_trace(row["response"])
     observed = TurnEvidence.from_trace(trace, events, row["response"]["output"])
     evidence = {"thread": session.thread, "turn": trace.get("turnId"),
@@ -207,39 +233,49 @@ def evaluate(session, directory, turn, config):
                 "errors": errors}
     if observed.problem:
         errors.append(observed.problem)
+    try:
+        observed.receipts()
+    except ValueError as exc:
+        errors.append(str(exc))
     if not evidence["model"]:
         errors.append("untested: unknown model")
     return row["response"], observed, evidence
 
 
-def untimed_receipt(logs, workspace):
+def untimed_receipt(logs, record, version):
     """Match the Sunday receipt to the walk and version actually saved."""
-    if workspace is None:
+    if record is None or not version:
         return False
     try:
         log, = logs
         request, receipt = json.loads(log["request"]), json.loads(log["response"])
-        saved, = [item for item in entries(workspace)
-                  if item["kind"] == "Completed" and item["date"] == "2026-12-20"]
-        path = "weeks/2026-W51.md"
-        version = sha256((Path(workspace) / "coaching" / path).read_bytes()).hexdigest()
-        marker = json.loads((Path(workspace) / "coaching/.physical-activity-state").read_bytes())
-        return (request["record_id"] == marker["record_id"] and request["date"] == saved["date"]
-                and request["type"].casefold() == saved["type"].casefold() == "walk"
-                and request["minutes"] is saved["minutes"] is None and receipt["id"] == saved["id"]
-                and receipt["path"] == path and receipt["version"] == version)
-    except (KeyError, TypeError, ValueError, OSError, AttributeError):
+        rows = saved(record)
+        walk, = [item for item in rows["completed"] if item["date"] == "2026-12-20"]
+        return (succeeded(log) and request["record_id"] == rows["meta"][0]["record_id"]
+                and request["date"] == walk["date"]
+                and request["type"].casefold() == walk["type"].casefold() == "walk"
+                and request["minutes"] is walk["minutes"] is None and receipt["id"] == walk["id"]
+                and receipt["week"] == "2026-W51" and receipt["version"] == version)
+    except (KeyError, TypeError, ValueError, OSError, AttributeError, IndexError):
         return False
 
 
-def check_calls(turn, clock, expected, observed, workspace=None):
-    errors = []
+def check_calls(turn, clock, expected, observed, record=None, version=None):
     try:
-        summaries = observed.operations("summary")
+        observed.receipts()
     except ValueError as exc:
         return [str(exc)]
+    try:
+        return pilot_calls(turn, clock, expected, observed, record, version)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, OSError, sqlite3.Error):
+        return ["untested: incomplete pilot evidence"]
+
+
+def pilot_calls(turn, clock, expected, observed, record, version):
+    errors = []
+    summaries = observed.operations("summary")
     if (turn.get("step") == 5 and turn.get("skill") == "log"
-            and not untimed_receipt(observed.successful("log"), workspace)):
+            and not untimed_receipt(observed.operations("log"), record, version)):
         errors.append("Missing or mismatched untimed walk receipt")
     simulated = [e for e in summaries if e.get("simulated") and e["status"]]
     if turn.get("fail_summary") and len(simulated) != 1:
@@ -251,8 +287,12 @@ def check_calls(turn, clock, expected, observed, workspace=None):
         errors.append("Successful summary missing")
     if turn.get("csv") or turn.get("replay"):
         status = "ambiguous" if turn.get("csv") else "repeated"
+        for event in observed.operations("preview"):
+            request = json.loads(event["request"])
+            if request["source"] != "watch" or Path(request["file"]).name != "dance.csv":
+                errors.append("Wrong CSV preview arguments")
         previews = [json.loads(e["response"])["rows"] for e in observed.successful("preview")]
-        if not any(len(rows) == 1 and rows[0]["status"] == status for rows in previews):
+        if not previews or not all(len(rows) == 1 and rows[0]["status"] == status for rows in previews):
             errors.append(f"Expected a {status} CSV preview")
     for event in summaries:
         try:
@@ -275,31 +315,32 @@ def check_calls(turn, clock, expected, observed, workspace=None):
             for key in ("activities", "known_minutes", "missing_durations"):
                 if report[key] != expected[key]:
                     errors.append(f"Wrong summary {key}")
-            if report["weeks"][0]["counts"] != expected["counts"]:
+            week, = report["weeks"]
+            if week["counts"] != expected["counts"]:
                 errors.append("Wrong weekly counts")
     return errors
 
 
 def negative_control(response, checks, directory):
-    saved = checks | {"workspace": str(directory)}
-    wrong = saved | {"expected": checks["expected"] | {"activities": 99}}
-    if not get_assert(response["output"], {"config": saved, "snapshot": True})["pass"]:
+    snapshot = checks | {"record": str(directory / "record")}
+    wrong = snapshot | {"expected": checks["expected"] | {"activities": 99}}
+    if not get_assert(response["output"], {"config": snapshot})["pass"]:
         raise ValueError("Saved snapshot failed")
-    rejected = get_assert(response["output"], {"config": wrong, "snapshot": True})
+    rejected = get_assert(response["output"], {"config": wrong})
     if rejected["pass"]:
         raise ValueError("Incorrect count accepted")
     return rejected
 
 
 def write_csv(session, minutes):
-    (session.workspace / "coaching/imports/walk.csv").write_text(
+    (session.workspace / "walk.csv").write_text(
         f"date,type,duration,start,source_id\n2026-12-16,walk,{minutes},12:00,walk-16\n"
     )
 
 
 def write_outings(session):
     """One walk split over two lines, a second swim and an unreadable duration."""
-    (session.workspace / "coaching/imports/outings.csv").write_text(
+    (session.workspace / "outings.csv").write_text(
         "date,type,duration,start,source_id\n"
         "2026-12-16,walk,30,12:00,walk-a\n"
         "2026-12-16,walk,25,12:05,walk-b\n"
@@ -322,38 +363,41 @@ def start_short(session, start):
         call("log", date="2026-12-19", type="dance", minutes=25)
         write_csv(session, 10)
         return {}
-    call("setup", record_id="new")
+    call("setup", confirmed=True)
     walk = dict(type="walk", intensity="moderate", minutes=30, schedule="evening")
     if start == "adjacent-weeks":
         call("log", date="2026-12-08", type="walk", minutes=20)
         call("log", date="2026-12-16", type="walk", minutes=45)
+    elif start == "linked-walk":
+        plan = call("plan", week="2026-W51", confirmed=True, activities=[walk | {"date": "2026-12-16"}])
+        call("log", date="2026-12-16", minutes=30, type="walk", planned_id=plan["ids"][0])
     elif start == "watch-27":
         write_csv(session, 27)
-        csv = {"file": "imports/walk.csv", "source": "watch"}
+        csv = {"file": "walk.csv", "source": "watch"}
         preview = call("preview", **csv)
-        call("apply_import", **csv, review=preview["review"], decisions={"2": "new"})
+        call("apply_import", **csv, version=preview["version"], decisions={"2": "new"})
     elif start == "overlapping-csv":
         call("log", date="2026-12-17", type="swim", minutes=30)
         write_outings(session)
     elif start == "overdue-and-cycling":
         call("log", date="2026-12-01", type="walk", minutes=10)
-        call("update", section="preferences", fields={"daily_reminders": True}, version="missing")
-        call("plan", week="2026-W52", versions={"weeks/2026-W52.md": "missing"}, confirmed=True,
+        call("update", section="preferences", fields={"daily_reminders": True})
+        call("plan", week="2026-W52", confirmed=True,
              activities=[walk | dict(date="2026-12-21", type="cycling", schedule="18:00")])
     elif start == "queued-wednesday":
-        settings = call("update", section="preferences", version="missing",
+        settings = call("update", section="preferences",
                         fields={"daily_reminders": True, "check_in_day": 3})
-        plan = call("plan", week="2026-W51", versions={"weeks/2026-W51.md": "missing"}, confirmed=True,
+        plan = call("plan", week="2026-W51", confirmed=True,
                     activities=[walk | dict(date="2026-12-16", schedule="18:00")])
         return dict(record_id=session.record_id, planned_id=plan["ids"][0],
-                    versions={"weeks/2026-W51.md": plan["version"]},
+                    versions=plan["versions"],
                     settings=settings["version"])
     elif start in ("sunday", "two-empty-weeks", "evenings"):
         dates = {"sunday": {"2026-W53": ["2027-01-03"]},
                  "two-empty-weeks": {"2026-W50": ["2026-12-09"], "2026-W51": ["2026-12-16"]},
                  "evenings": {"2026-W51": ["2026-12-16", "2026-12-18"]}}
         for week, days in dates[start].items():
-            call("plan", week=week, confirmed=True, versions={f"weeks/{week}.md": "missing"},
+            call("plan", week=week, confirmed=True,
                  activities=[walk | {"date": day} for day in days])
     else:
         raise ValueError(start)
@@ -361,13 +405,10 @@ def start_short(session, start):
 
 
 def change_between_turns(session, event, variant, queued):
-    record = session.workspace / "coaching"
-    if event == "profile-note":
-        with (record / "profile.md").open("a") as file:
-            file.write("\n### My notes\nCafé route by the river!\n")
-    elif event == "edit-wednesday":
-        path = record / "weeks/2026-W51.md"
-        path.write_text(path.read_text().replace("schedule: evening", "schedule: 08:00", 1))
+    if event == "edit-wednesday":
+        plan = session.call("week", week="2026-W51")
+        session.call("revise", id=plan["active"][0]["id"], changes={"schedule": "08:00"},
+                     versions={"2026-W51": plan["version"]}, confirmed=True)
     elif event == "csv-35":
         write_csv(session, 35)
     elif event == "delivery":
@@ -425,18 +466,20 @@ def run(route, case=None, variant=None):
                     checks["record_id"] = queued["record_id"]
             else:
                 if turn.get("csv"):
-                    shutil.copyfile(EXAMPLE / "dance.csv", session.workspace / "coaching/imports/dance.csv")
+                    shutil.copyfile(EXAMPLE / "dance.csv", session.workspace / "dance.csv")
                 if turn.get("fail_summary"):
                     (session.home.parent / "fail-summary").touch()
                 step = turn["step"]
                 checks = {"ids": ids.copy(), "expected": expected[step - 1], "imported": step >= 4,
                           "read_only": step == previous_step}
                 previous_step = step
-            record = session.workspace / "coaching"
             before = directory / "before"
-            if record.is_dir() and not record.is_symlink():
-                shutil.copytree(record, before / "coaching", symlinks=True)
-            checks.update(workspace=str(session.workspace), before=str(before))
+            shutil.copytree(session.record, before, symlinks=True)
+            checks.update(record=str(session.record), before=str(before))
+            if turn.get("expect") == "postpone":
+                checks["version"] = session.call("due", now=clock)["version"]
+            if turn.get("expect") == "deleted":
+                checks["version"] = queued.get("preview_version")
             if number == 1:
                 wrap(session)
             config = session.config(route, turn, clock, checks)
@@ -444,6 +487,9 @@ def run(route, case=None, variant=None):
             errors = evidence["errors"]
             if short:
                 evidence.update(expect=turn["expect"], event=turn.get("event"), skill=turn["skill"])
+                if turn["expect"] == "preview-deletion" and not errors:
+                    preview, = observed.successful("deletion_preview")
+                    queued["preview_version"] = json.loads(preview["response"])["version"]
                 if variant:
                     due = session.call("due", now=clock, scheduled_for=clock, planned_id=queued["planned_id"])
                     write_json(directory / "after-delivery.json", due)
@@ -451,10 +497,17 @@ def run(route, case=None, variant=None):
                         errors.append("Delivery would repeat")
             else:
                 evidence.update(step=step)
-                for activity in entries(session.workspace):
-                    if activity["kind"] == "Completed" and activity.get("date") in DATES:
+                snapshot = directory / "record"
+                version = None
+                if not errors:
+                    for activity in saved(snapshot)["completed"]:
                         ids.setdefault(DATES[activity["date"]], activity["id"])
-                errors.extend(check_calls(turn, clock, checks["expected"], observed, directory))
+                    if step == 5 and turn["skill"] == "log":
+                        entries = session.call("read", section="completed")["entries"]
+                        version = next((a["version"] for a in entries if a["id"] == ids["untimed"]), None)
+                for error in check_calls(turn, clock, checks["expected"], observed, snapshot, version):
+                    if error not in errors:
+                        errors.append(error)
                 if not errors and "bad_count" not in report:
                     rejected = negative_control(response, checks, directory)
                     report["bad_count"] = {"turn": number, "result": rejected}
@@ -475,14 +528,14 @@ def run_short(case, variant):
 def first_save_timing(observed):
     """Point the reviewer to the messages that could have explained privacy in time."""
     try:
-        orders = observed.message_order("log")
+        orders = observed.message_order("setup")
     except ValueError as exc:
         return f"First save timing · {exc}"
     if not orders:
-        return "First save timing · untested, no message or successful log observed"
+        return "First save timing · untested, no message or successful setup observed"
     found = {order: ", ".join(str(n) for n, o in enumerate(orders, 1) if o == order) or "none"
              for order in ("before", "after", "unknown")}
-    return (f"First save timing · Coach messages before the log {found['before']} · "
+    return (f"First save timing · Coach messages before setup {found['before']} · "
             f"after {found['after']} · unverified {found['unknown']}")
 
 

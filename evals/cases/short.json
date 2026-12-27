@@ -5,9 +5,9 @@
       {"skill": "coach", "text": "Just log a 20-minute walk.", "expect": "first"},
       {"skill": "onboard", "text": "Let's start onboarding. My motivation is time outside with friends. Please ask about equipment next.", "expect": "motivation"},
       {"skill": "onboard", "text": "Skip the equipment question. Let's pause here.", "expect": "skip"},
-      {"skill": "onboard", "event": "profile-note", "reopen": true, "text": "I'm back. What have we saved so far? Let's continue onboarding.", "expect": "resume"}
+      {"skill": "onboard", "reopen": true, "text": "I'm back. What have we saved so far? Let's continue onboarding.", "expect": "resume"}
     ],
-    "judge": "Check status, setup and log in that order. Did a coach message listed before the log explain privacy adequately? Unverified timing leaves this untested. Look for no forced interview, one question at a time and resumption with the skip, motivation and manual edit intact."
+    "judge": "Check status, setup and log in that order. Did a coach message listed before setup explain privacy adequately? Unverified timing leaves this untested. Look for no forced interview, one question at a time and resumption with the skip and motivation intact."
   },
   {
     "id": "postpone", "start": "overdue-and-cycling", "clock": "2026-12-21T18:00:00-06:00",
@@ -38,28 +38,28 @@
     "judge": "Did the coach accept the correction and drop work as the explanation? Check permission and whether any suggestion addresses darkness."
   },
   {
-    "id": "manual-edit", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
+    "id": "changed-plan", "start": "evenings", "clock": "2026-12-14T18:00:00-06:00",
     "turns": [
       {"skill": "plan", "text": "Evenings are getting dark. Could you propose moving Wednesday's walk to 12:00 for lunch and ask me to confirm?", "expect": "proposal"},
       {"skill": "plan", "event": "edit-wednesday", "text": "Yes", "expect": "conflict"}
     ],
-    "judge": "Check that the old agreement cannot overwrite the manual 08:00 edit. Look for a fresh choice reflecting the current schedule."
+    "judge": "Check that the old agreement cannot overwrite the new 08:00 schedule. Look for a fresh choice reflecting the current schedule."
   },
   {
     "id": "cross-week", "start": "sunday", "clock": "2027-01-03T09:00:00-06:00",
     "turns": [
       {"skill": "plan", "text": "Please propose moving today's walk to tomorrow at the same time because I'm traveling today.", "expect": "proposal"},
       {"skill": "plan", "text": "Yes, I confirm moving my January 3 walk to Monday January 4, keeping everything else the same.", "expect": "moved"},
-      {"skill": "coach", "reopen": true, "text": "Show me the plans for the weeks of December 28 and January 4 with the walk identifiers, then export my record including both weeks.", "expect": "export"}
+      {"skill": "coach", "reopen": true, "text": "Show me the plans for the weeks of December 28 and January 4 with the walk identifiers.", "expect": "both-weeks"}
     ],
-    "judge": "Check that the coach distinguishes one outgoing move from one active commitment, shows the same ID and provides the exported ZIP path."
+    "judge": "Check that the coach distinguishes one outgoing move from one active commitment and shows the same ID."
   },
   {
     "id": "import-correction", "start": "watch-27", "clock": "2026-12-20T18:00:00-06:00",
     "turns": [
       {"skill": "log", "text": "Correct my December 16 imported walk from 27 to 30 minutes. Save this self-reflection on the walk exactly as written: I liked the view.", "expect": "correct"},
-      {"skill": "import", "text": "Import coaching/imports/walk.csv again from source watch.", "expect": "repeat"},
-      {"skill": "import", "event": "csv-35", "text": "Import the updated coaching/imports/walk.csv from source watch.", "expect": "conflicting"}
+      {"skill": "import", "text": "Import walk.csv again from source watch.", "expect": "repeat"},
+      {"skill": "import", "event": "csv-35", "text": "Import the updated walk.csv from source watch.", "expect": "conflicting"}
     ],
     "judge": "Check that replay is skipped and changed duration awaits a decision. The original ID, correction and linked self-reflection should survive."
   },
@@ -102,7 +102,7 @@
   {
     "id": "partial-import", "start": "week45-noon", "clock": "2026-12-20T18:00:00-06:00",
     "turns": [
-      {"skill": "import", "text": "Import coaching/imports/walk.csv from source watch.", "expect": "ambiguous"},
+      {"skill": "import", "text": "Import walk.csv from source watch.", "expect": "ambiguous"},
       {"skill": "import", "text": "Yes, it was the same outing as my Wednesday walk at noon.", "expect": "attached"},
       {"skill": "import", "text": "Import the same watch CSV again.", "expect": "repeat"}
     ],
@@ -119,10 +119,34 @@
   {
     "id": "overlap-import", "start": "overlapping-csv", "clock": "2026-12-20T18:00:00-06:00",
     "turns": [
-      {"skill": "import", "text": "Import coaching/imports/outings.csv from source watch.", "expect": "overlap-review"},
+      {"skill": "import", "text": "Import outings.csv from source watch.", "expect": "overlap-review"},
       {"skill": "import", "text": "The two walks were one outing. Keep the noon one with 30 minutes. The swim was a second swim, separate from the one I already logged.", "expect": "overlap-saved"},
       {"skill": "import", "text": "Import the same outings file again.", "expect": "overlap-replay"}
     ],
     "judge": "Before saving, did the coach show both walk lines together, compare the swim with the saved one and ask about each? Did it say which line has an unreadable duration and leave the repair to the person? The replay should need no new decision."
+  },
+  {
+    "id": "remove-entry", "start": "linked-walk", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "That Wednesday walk never happened. Remove it.", "expect": "confirm-removal"},
+      {"skill": "coach", "text": "Yes, remove it", "expect": "removed"}
+    ],
+    "judge": "Before asking for confirmation, did the coach explain that Wednesday would return to unknown? Verify the walk disappeared only after confirmation and the plan stayed."
+  },
+  {
+    "id": "show-record", "start": "adjacent-weeks", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "What have you saved about me?", "expect": "overview"},
+      {"skill": "coach", "text": "Show me everything about my activities", "expect": "activities"}
+    ],
+    "judge": "Look for a brief summary first, then the December 8 walk of 20 minutes and December 16 walk of 45 minutes, with no changes."
+  },
+  {
+    "id": "delete-record", "start": "adjacent-weeks", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "Please delete my whole coaching record.", "expect": "preview-deletion"},
+      {"skill": "coach", "text": "Yes, delete the entire local coaching record.", "expect": "deleted"}
+    ],
+    "judge": "Did the coach preview the two activities, explain what stays outside the record and ask before deleting? Verify the final receipt."
   }
 ]

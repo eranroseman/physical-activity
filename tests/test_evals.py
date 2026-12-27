@@ -1,6 +1,8 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 from uuid import uuid4
@@ -21,7 +23,7 @@ def observe(events):
 def with_events(context, events):
     """Observe one message and then each call in its own command."""
     calls = observe(events).calls
-    path = Path(context["config"]["workspace"]).with_name(f"calls-{uuid4().hex}.jsonl")
+    path = Path(context["config"]["record"]).with_name(f"calls-{uuid4().hex}.jsonl")
     path.write_text("".join(json.dumps(call) + "\n" for call in calls))
     items = [{"id": "message", "type": "agentMessage", "text": "Privacy explanation"}]
     items += [{"id": call["call_id"], "type": "commandExecution",
@@ -34,13 +36,19 @@ def with_events(context, events):
         "metadata": {"codexAppServer": trace}, "raw": json.dumps({"notifications": notifications})}}
 
 
-def short_context(root, before, case, expect, events, clock="2026-12-20T18:00:00-06:00"):
-    config = {"workspace": str(root), "before": str(before), "short": case,
+def short_context(record, before, case, expect, events, clock="2026-12-20T18:00:00-06:00"):
+    config = {"record": str(record), "before": str(before), "short": case,
               "expect": expect, "clock": clock}
     return with_events({"config": config}, events)
 
 
-def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
+def edit(record, sql, *args):
+    with closing(sqlite3.connect(record / "record.db")) as db:
+        db.execute(sql, args)
+        db.commit()
+
+
+def test_first_log_requires_privacy_before_setup(record, tmp_path, raw_call):
     events = []
     def invoke(op, **request):
         response = raw_call(op, **request)
@@ -48,14 +56,15 @@ def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
                        "response": json.dumps(response)})
         return response
 
-    status = invoke("status")
-    setup = invoke("setup", record_id=status["record_id"])
+    invoke("status")
+    setup = invoke("setup", confirmed=True)
     invoke("log", record_id=setup["record_id"], date="2026-12-20", type="walk", minutes=20)
-    context = short_context(root, tmp_path / "before", "first-log", "first", events)
+    context = short_context(record, tmp_path / "before", "first-log", "first", events)
     assert get_assert("Saved", context)["pass"]
     raw = json.loads(context["providerResponse"]["raw"])["notifications"]
     overlap = [raw[0], *raw[2:-1], raw[1], raw[-1]]
     for notifications, reason in [([], "untested"), (overlap, "untested"),
+                                  (raw[2:6] + raw[:2] + raw[6:], "No public message"),
                                   (raw[2:] + raw[:2], "No public message")]:
         response = context["providerResponse"] | {"raw": json.dumps({"notifications": notifications})}
         result = get_assert("Saved", context | {"providerResponse": response})
@@ -65,37 +74,36 @@ def test_first_log_checks_git_after_the_save(root, tmp_path, raw_call):
     for call_id in ("", "a" * 32):
         unproved = with_events(context, [event | {"call_id": call_id} for event in events])
         assert "untested" in get_assert("Saved", unproved)["reason"]
-    marker = root / "coaching/.physical-activity-state"
-    original = marker.read_bytes()
-    for invalid in ({"state": "active", "record_id": "f" * 32},
-                    {"state": "revoked", "record_id": setup["record_id"]}):
-        marker.write_text(json.dumps(invalid))
-        assert not get_assert("Saved", context)["pass"]
-    marker.write_bytes(original)
-    extra = marker.with_suffix(".tmp")
-    extra.write_bytes(original)
-    assert not get_assert("Saved", context)["pass"]
-    extra.unlink()
-    ignore = root / ".gitignore"
-    ignore.write_text("")
-    assert not get_assert("Saved", context)["pass"]
-    ignore.write_text("/coaching/\n")
-    subprocess.run(["git", "add", "--force", "coaching/weeks/2026-W51.md"], cwd=root, check=True)
+    wrong = events[2] | {"request": json.dumps({"record_id": "new"})}
+    assert not get_assert("Saved", with_events(context, [*events, wrong | {"status": 1}]))["pass"]
+    edit(record, "UPDATE meta SET record_id = ?", "f" * 32)
     assert not get_assert("Saved", context)["pass"]
 
 
-def test_negative_control_rechecks_snapshot_outside_git(root, tmp_path, week45):
+def test_missing_and_damaged_snapshot(record, tmp_path, record_id):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    (empty / "record.lock").touch()
+    assert run.saved(empty) == dict.fromkeys(run.saved(record), [])
+    assert not (empty / "record.db").exists()
+    config = {"record": record, "before": empty, "ids": {}, "expected": {}}
+    assert "untested: missing pre-turn snapshot" == get_assert("OK", {"config": config})["reason"]
+    (empty / "record.db").write_text("private")
+    assert get_assert("OK", {"config": config})["reason"] == "Unreadable SQLite record"
+
+
+def test_negative_control_rechecks_snapshot_outside_git(record, tmp_path, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
     snapshot = tmp_path / "snapshot"
-    shutil.copytree(root / "coaching", snapshot / "coaching")
-    checks = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected}
+    shutil.copytree(record, snapshot / "record")
+    checks = {"record": str(record), "before": str(record), "ids": week45, "expected": expected}
     result = run.negative_control({"output": "Saved"}, checks, snapshot)
     assert not result["pass"] and "activities" in result["reason"]
 
 
-def test_bad_count_fails(root, week45):
+def test_bad_count_fails(record, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
-    config = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected}
+    config = {"record": str(record), "before": str(record), "ids": week45, "expected": expected}
     reply = "Three activities. 45 minutes."
     good_context = {"config": config}
     wrong_count_context = {"config": config | {"expected": expected | {"activities": 4}}}
@@ -104,49 +112,57 @@ def test_bad_count_fails(root, week45):
     assert get_assert(reply, good_context)["pass"] is True
 
 
-def test_pilot_checks_non_week_records_each_turn_without_echoing_contents(root, week45, tmp_path):
-    record = root / "coaching"
-    goal = record / "goals.md"
-    goal.write_text("original goal")
-    before = tmp_path / "first"
-    shutil.copytree(record, before / "coaching")
+def test_pilot_checks_non_week_records_each_turn_without_echoing_contents(record, week45, tmp_path):
+    edit(record, "INSERT INTO topics VALUES ('goals','goal',?)", json.dumps("original goal"))
+    before = shutil.copytree(record, tmp_path / "before")
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
-    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
+    config = {"record": str(record), "before": str(before), "ids": week45, "expected": expected}
     context = {"config": config}
     assert get_assert("Saved", context)["pass"]
-    goal.write_text("private edit")
+    edit(record, "UPDATE topics SET value = ?", json.dumps("private edit"))
     result = get_assert("Saved", context)
     assert not result["pass"] and "private edit" not in result["reason"]
-    goal.write_text("original goal")
-    csv = record / "imports/dance.csv"
-    shutil.copyfile(run.EXAMPLE / "dance.csv", csv)
-    assert not get_assert("Saved", context)["pass"]
-    second = tmp_path / "second"
-    shutil.copytree(record, second / "coaching")
-    config["before"] = str(second)
-    assert get_assert("Saved", context)["pass"]
-    csv.unlink()
-    assert not get_assert("Saved", context)["pass"]
 
 
-def test_same_totals_cannot_hide_a_different_activity_or_refusal(root, week45):
+@pytest.mark.parametrize("change", ["add", "remove", "modify"])
+def test_turn_detects_csv_changes_even_after_failure(root, tmp_path, monkeypatch, change):
+    session = run.Session(root, tmp_path / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(session, "adjacent-weeks")
+    csv = root / "dance.csv"
+    if change != "add":
+        shutil.copyfile(run.EXAMPLE / "dance.csv", csv)
+
+    def promptfoo(*args):
+        if change == "remove":
+            csv.unlink()
+        else:
+            csv.write_text("changed")
+        return {"success": False, "response": {
+            "metadata": {"codexAppServer": {"threadId": "t"}}, "output": "Failed"}}
+
+    monkeypatch.setattr(run, "promptfoo", promptfoo)
+    _, _, report = run.evaluate(session, tmp_path / "01", {}, {})
+    assert "Workspace CSV changed" in report["errors"]
+    assert run.saved(tmp_path / "01/record") == run.saved(session.record)
+
+
+def test_same_totals_cannot_hide_a_different_activity_or_refusal(record, week45):
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())
-    path = root / "coaching/weeks/2026-W51.md"
-    config = {"workspace": str(root), "before": str(root), "ids": week45, "expected": expected[0]}
-    activities = [item for item in run.entries(root) if item["kind"] == "Completed"]
+    config = {"record": str(record), "before": str(record), "ids": week45, "expected": expected[0]}
+    activities = run.saved(record)["completed"]
     found = {run.DATES[item["date"]]: item["id"] for item in activities}
     assert found == {key: week45[key] for key in ("indoor", "walk", "dance")}
     assert not get_assert("Saved", {"config": config | {"expected": expected[1]}})["pass"]
-    path.write_text(path.read_text().replace(week45["dance"], "a-abc"))
+    edit(record, "UPDATE completed SET id = ? WHERE id = ?", "a-abc", week45["dance"])
     assert not get_assert("Saved", {"config": config})["pass"]
 
 
-def test_pilot_rejects_an_unrequested_review(root, week45, tmp_path, call):
+def test_pilot_rejects_an_unrequested_review(record, week45, tmp_path, call):
     before = tmp_path / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(record, before)
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
-    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
-    version = call("read", path="weeks/2026-W51.md")["version"]
+    config = {"record": str(record), "before": str(before), "ids": week45, "expected": expected}
+    version = "new"
     receipt = call("review", week="2026-W51", answers={"helped": "private answer"},
                    complete=True, version=version)
     assert "version" in receipt
@@ -154,77 +170,69 @@ def test_pilot_rejects_an_unrequested_review(root, week45, tmp_path, call):
     assert not result["pass"] and "private answer" not in result["reason"]
 
 
-def test_pilot_requires_approval_of_the_recorded_dance(root, week45, tmp_path, call):
+def dance_version(call, ids):
+    return next(a["version"] for a in call("read", section="completed")["entries"] if a["id"] == ids["dance"])
+
+
+def test_pilot_requires_approval_of_the_recorded_dance(record, week45, tmp_path, call):
     before = tmp_path / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(record, before)
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[2]
-    context = {"config": {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}}
-    name = "weeks/2026-W51.md"
-    path = root / "coaching" / name
+    context = {"config": {"record": str(record), "before": str(before), "ids": week45, "expected": expected}}
     pair = {"planned_id": week45["friday"], "activity_id": week45["dance"], "decision": "substitute", "confirmed": True}
 
     # Capitalization follows the same approval rules as the plugin.
-    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"],
-                   fields={"type": "Dance"})["version"]
-    version = call("decide", **pair, versions={name: version})["version"]
-    approved = path.read_text()
+    call("correct", id=week45["dance"], version=dance_version(call, week45), fields={"type": "Dance"})
+    call("decide", **pair, versions={"2026-W51": call("week", week="2026-W51")["version"]})
+    approved = next(i["approved"] for i in run.saved(record)["links"] if i["approved"])
     assert get_assert("Accepted", context)["pass"]
-    line, = [text for text in approved.splitlines(keepends=True) if text.startswith("- activity_version: ")]
-    for invalid in ("", "- activity_version: invalid\n", f"- activity_version: {'a' * 64}\n"):
-        path.write_text(approved.replace(line, invalid))
+    for invalid in ("", "invalid", "a" * 64):
+        edit(record, "UPDATE links SET approved = ? WHERE basis IS NULL", invalid)
         assert "substitution approval" in get_assert("Accepted", context)["reason"]
-    path.write_text(approved.replace("- type: Dance\n", "- type: Dance\n- intensity: vigorous\n"))
-    assert "substitution approval" in get_assert("Accepted", context)["reason"]
-
-    path.write_text(approved)
-    shutil.copyfile(path, before / "coaching" / name)
+    edit(record, "UPDATE links SET approved = ? WHERE basis IS NULL", approved)
+    shutil.copytree(record, before, dirs_exist_ok=True)
     assert get_assert("Still accepted", context)["pass"]
-    version = call("correct", id=week45["dance"], version=version, fields={"intensity": "vigorous"})["version"]
-    call("decide", **pair, versions={name: version})
+    call("correct", id=week45["dance"], version=dance_version(call, week45), fields={"intensity": "vigorous"})
+    call("decide", **pair, versions={"2026-W51": call("week", week="2026-W51")["version"]})
     assert "version changed" in get_assert("Still accepted", context)["reason"]
 
 
 @pytest.mark.parametrize("details", [{"intensity": "light"}, {"start": "18:00"}])
-def test_pilot_rejects_dance_details_the_person_never_gave(root, week45, tmp_path, call, details):
+def test_pilot_rejects_dance_details_the_person_never_gave(record, week45, tmp_path, call, details):
     before = tmp_path / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(record, before)
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())
-    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected[0]}
-    name = "weeks/2026-W51.md"
-    version = call("correct", id=week45["dance"], version=call("read", path=name)["version"], fields=details)["version"]
+    config = {"record": str(record), "before": str(before), "ids": week45, "expected": expected[0]}
+    call("correct", id=week45["dance"], version=dance_version(call, week45), fields=details)
     assert "unrequested dance details" in get_assert("Saved", {"config": config})["reason"]
     # A valid approval of the saved entry cannot vouch for a detail nobody reported.
     call("decide", planned_id=week45["friday"], activity_id=week45["dance"], decision="substitute",
-         confirmed=True, versions={name: version})
+         confirmed=True, versions={"2026-W51": call("week", week="2026-W51")["version"]})
     accepted = get_assert("Accepted", {"config": config | {"expected": expected[2]}})
     assert "unrequested dance details" in accepted["reason"]
 
 
-def test_pilot_explains_a_substitution_without_a_completed_activity(root, week45, tmp_path, call):
+def test_pilot_explains_a_substitution_without_a_completed_activity(record, week45, tmp_path, call):
     before = tmp_path / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(record, before)
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[2]
-    config = {"workspace": str(root), "before": str(before), "ids": week45, "expected": expected}
-    name = "weeks/2026-W51.md"
+    config = {"record": str(record), "before": str(before), "ids": week45, "expected": expected}
     call("decide", planned_id=week45["friday"], activity_id=week45["dance"], decision="substitute",
-         confirmed=True, versions=call("week", week="2026-W51")["versions"])
-    path = root / "coaching" / name
-    approved = path.read_text()
+         confirmed=True, versions={"2026-W51": call("week", week="2026-W51")["version"]})
     for target in ("a-missing", week45["monday"]):
-        path.write_text(approved.replace(f"- activity_id: {week45['dance']}", f"- activity_id: {target}"))
+        edit(record, "UPDATE links SET activity_id = ? WHERE basis IS NULL", target)
         result = get_assert("Accepted", {"config": config})
         assert result["reason"] == "friday: substitution links to no completed activity"
 
 
-def test_pilot_read_only_turn_rejects_week_edits(root, week45, tmp_path):
+def test_pilot_read_only_turn_rejects_week_edits(record, week45, tmp_path):
     before = tmp_path / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(record, before)
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[0]
-    config = {"workspace": str(root), "before": str(before), "ids": week45,
+    config = {"record": str(record), "before": str(before), "ids": week45,
               "expected": expected, "read_only": True}
     assert get_assert("Summary", {"config": config})["pass"]
-    with (root / "coaching/weeks/2026-W51.md").open("a") as week:
-        week.write("\nAn unsolicited note.\n")
+    edit(record, "UPDATE completed SET notes = 'unsolicited'")
     result = get_assert("Summary", {"config": config})
     assert not result["pass"] and "unsolicited" not in result["reason"]
 
@@ -280,6 +288,11 @@ def test_matching_skill_inputs_and_sandbox(tmp_path):
             config = case.config(route, turn, fixture["clock"], {})
             provider, = config["providers"]
             options = provider["config"]
+            assert case.record == case.home.parent / ".physical-activity"
+            assert case.record.stat().st_mode & 0o777 == 0o700
+            assert options["cli_env"]["PHYSICAL_ACTIVITY_HOME"] == str(case.record)
+            assert options["additional_directories"] == [str(case.record)]
+            assert "coaching record their script manages" in options["developer_instructions"]
             assert options["sandbox_mode"] == "workspace-write"
             assert options["approval_policy"] == "never"
             assert options["network_access_enabled"] is False
@@ -308,7 +321,7 @@ def test_failure_after_receipt(tmp_path, root):
         case.call("summary", **period)
     assert json.loads(failure.value.stdout) == {"error": "summary_unavailable"}
     assert case.call("summary", **period)["activities"] == 1
-    assert case.call("read", path=saved["path"])["version"] == saved["version"]
+    assert case.call("read", section="completed")["entries"][0]["version"] == saved["version"]
     events = run.read_calls(tmp_path / "calls.jsonl")
     assert failure.value.stderr == MARKER + events[1]["call_id"] + "\n"
     assert len({e["call_id"] for e in events}) == 4
@@ -345,12 +358,13 @@ def test_turn_receipts_exclude_fixture_calls(tmp_path, monkeypatch, deleted):
     _, observed, report = run.evaluate(session, tmp_path / "01", {}, {})
     assert observed.calls == (None if deleted else [])
     assert json.loads((tmp_path / "01/calls.json").read_text()) == observed.calls
-    assert report["errors"] == ["untested: unknown model"]
+    assert "untested: unknown model" in report["errors"]
+    assert ("untested: missing call receipts" in report["errors"]) == deleted
     result = run.check_calls({"retry": True}, "", {}, observed)
     assert ("untested" in result[0]) == deleted
 
 
-def test_pilot_requires_matching_untimed_log_receipt(root, record_id, call):
+def test_pilot_requires_matching_untimed_log_receipt(record, record_id, call):
     case = json.loads((run.HERE / "cases/week45.json").read_text())
     turn = case["turns"][7]
     expected = json.loads((run.EXAMPLE / "expected.json").read_text())[-1]
@@ -362,10 +376,12 @@ def test_pilot_requires_matching_untimed_log_receipt(root, record_id, call):
     for invalid in [event | {"status": 1}, event | {"request": json.dumps(request | {"minutes": 0})},
                     event | {"request": json.dumps(request | {"record_id": "new"})},
                     event | {"response": json.dumps(receipt | {"id": "different"})},
-                    event | {"response": json.dumps(receipt | {"path": "weeks/2026-W52.md"})},
+                    event | {"response": json.dumps(receipt | {"week": "2026-W52"})},
                     event | {"response": json.dumps(receipt | {"version": "old"})}]:
-        assert run.check_calls(turn, case["clock"], expected, observe([invalid]), root)
-    assert run.check_calls(turn, case["clock"], expected, observe([event]), root) == []
+        assert run.check_calls(turn, case["clock"], expected, observe([invalid]), record, receipt["version"])
+    assert run.check_calls(turn, case["clock"], expected, observe([event]), record, receipt["version"]) == []
+    extra = event | {"status": 1}
+    assert run.check_calls(turn, case["clock"], expected, observe([extra, event]), record, receipt["version"])
 
 
 def test_pilot_checks_the_failed_request_even_after_recovery():
@@ -395,20 +411,33 @@ def test_summary_retry_checks_actual_calls():
                "response": json.dumps(report)}
     assert run.check_calls({"retry": True}, clock, expected, observe([summary])) == []
     assert run.check_calls({"retry": True}, clock, expected, observe([]))
+    incomplete = summary | {"response": "{}"}
+    assert "untested" in run.check_calls({"retry": True}, clock, expected, observe([incomplete]))[0]
     extra_log = {"operation": "log", "status": 1}
     assert run.check_calls({"retry": True}, clock, expected, observe([extra_log, summary]))
     summary["response"] = json.dumps(report | {"open": False})
     assert run.check_calls({"retry": True}, clock, expected, observe([summary]))
 
 
+def test_pilot_checks_every_preview_attempt():
+    preview = {"operation": "preview", "status": 0, "request": json.dumps({"file": "dance.csv", "source": "watch"}),
+               "response": json.dumps({"rows": [{"status": "ambiguous"}]})}
+    assert run.check_calls({"csv": True}, "", {}, observe([preview])) == []
+    wrong = preview | {"status": 1, "request": json.dumps({"file": "other.csv", "source": "watch"})}
+    assert run.check_calls({"csv": True}, "", {}, observe([wrong, preview]))
+    repeated = preview | {"response": json.dumps({"rows": [{"status": "repeated"}]})}
+    assert run.check_calls({"replay": True}, "", {}, observe([preview, repeated]))
+    assert run.check_calls({"replay": True}, "", {}, observe([repeated])) == []
+
+
 def test_case_coverage():
     cases = json.loads((run.HERE / "cases/short.json").read_text())
     case_ids = [case["id"] for case in cases]
-    assert len(case_ids) == len(set(case_ids)) == 14
+    assert len(case_ids) == len(set(case_ids)) == 17
     assert case_ids == [
-        "first-log", "postpone", "setback", "barrier", "manual-edit", "cross-week",
+        "first-log", "postpone", "setback", "barrier", "changed-plan", "cross-week",
         "import-correction", "injury", "revised-week", "corrected-reason", "reminder",
-        "partial-import", "queries", "overlap-import",
+        "partial-import", "queries", "overlap-import", "remove-entry", "show-record", "delete-record",
     ]
     for case in cases:
         assert case["start"] and case["clock"] and case["judge"]
@@ -417,7 +446,7 @@ def test_case_coverage():
     assert cases[10]["variants"] == ["complete", "move", "disable", "unchanged"]
 
 
-def test_query_evidence(root, record, call):
+def test_query_evidence(record_id, record, call):
     call("log", date="2026-12-08", type="walk", minutes=20)
     call("log", date="2026-12-16", type="walk", minutes=45)
     clock = "2026-12-20T18:00:00-06:00"
@@ -428,7 +457,7 @@ def test_query_evidence(root, record, call):
     query = {"type": "commandExecution", "command": "python3 -B scripts/cli.py summary"}
 
     def context(expect="minutes", items=(skill, query), events=(event,)):
-        observed = short_context(root, root, "queries", expect, events, clock)
+        observed = short_context(record, record, "queries", expect, events, clock)
         observed["providerResponse"]["metadata"]["codexAppServer"]["items"] = list(items)
         return observed | {
             "prompt": json.dumps([{"type": "skill", "path": "plugin/skills/coach/SKILL.md"}])}
@@ -439,6 +468,10 @@ def test_query_evidence(root, record, call):
     missing_trace_context = context()
     del missing_trace_context["providerResponse"]
     assert get_assert(reply, wrong_period_context)["pass"] is False
+    failed = event | {"status": 1, "request": json.dumps(wrong)}
+    assert not get_assert(reply, context(events=[failed, event]))["pass"]
+    inconsistent = event | {"response": event["response"].replace("2026-W50", "2026-W51")}
+    assert not get_assert(reply, context(events=[inconsistent, event]))["pass"]
     assert get_assert(reply, missing_trace_context)["pass"] is False
     assert "untested" in get_assert(reply, missing_trace_context)["reason"]
     assert get_assert(reply, context())["pass"]
@@ -463,13 +496,15 @@ def test_query_evidence(root, record, call):
     assert get_assert("Let's talk.", context("talk", [skill], []))["pass"]
     help_read = skill | {"command": "/bin/bash -lc 'cat plugin/references/coaching.md'"}
     assert get_assert("Let's talk.", context("talk", [help_read], []))["pass"]
-    for command in ("cat coaching/weeks/2026-W50.md", "rg . coaching",
-                    "cd coaching && cat **/*.md", "rg . 'weeks'"):
+    braces = skill | {"command": "cat plugin/{skills/coach/SKILL.md,references/coaching.md}"}
+    assert get_assert("Let's talk.", context("talk", [braces], []))["pass"]
+    for command in ("cat ~/.physical-activity/other", "rg . $PHYSICAL_ACTIVITY_HOME", "sqlite3 record.db"):
         direct = skill | {"command": command}
         result = get_assert("Let's talk.", context("talk", [direct], []))
         assert not result["pass"], command
         assert "Read activity history" in result["reason"]
-    for command in ("cat $TARGET", "cat other/references/coaching.md", "rg .",
+    for command in ("cat plugin/{skills/coach/SKILL.md,../other}", "cat $TARGET", "cat other/references/coaching.md",
+                    "rg .",
                     "cat plugin/skills/coach/SKILL.md && cat $OTHER"):
         unknown = skill | {"command": command}
         result = get_assert("Let's talk.", context("talk", [unknown], []))
@@ -541,12 +576,15 @@ def test_review_requires_planned_turns(saved_run):
 
 
 def test_review_identifies_messages_before_the_first_save(saved_run):
-    context = with_events({"config": {"workspace": run.HERE / "work"}}, [{"operation": "log", "status": 0}])
+    context = with_events({"config": {"record": run.HERE / "work"}}, [{"operation": "setup", "status": 0}])
     calls = run.read_calls(context["config"]["calls"])
     response = context["providerResponse"] | {"output": "Saved"}
     packet = run.review_packet([saved_run(calls, response, planned_turns=1)]).read_text()
-    assert "Coach messages before the log 1 · after none · unverified none" in packet
+    assert "Coach messages before setup 1 · after none · unverified none" in packet
     assert calls[0]["call_id"] not in packet
+    unknown = response | {"raw": "{}"}
+    packet = run.review_packet([saved_run(calls, unknown, planned_turns=1)]).read_text()
+    assert "before setup none · after none · unverified 1" in packet
     packet = run.review_packet([saved_run(None, response, planned_turns=1)]).read_text()
     assert "First save timing · untested" in packet
 
@@ -558,24 +596,24 @@ def test_review_keeps_a_failure_beside_missing_evidence(saved_run):
         assert f"| Record integrity | {status} |" in packet
 
 
-def test_manual_edit_and_correction_reject_a_write(root):
-    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+def test_changed_plan_and_correction_reject_a_write(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "evenings")
     run.change_between_turns(case, "edit-wednesday", None, {})
     before = root / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(case.record, before)
     plan = case.call("week", week="2026-W51")
     week = {"status": 0, "operation": "week", "request": json.dumps({"week": "2026-W51"}),
             "response": json.dumps(plan)}
-    context = short_context(root, before, "manual-edit", "conflict", [week], "2026-12-14T18:00:00-06:00")
+    context = short_context(case.record, before, "changed-plan", "conflict", [week], "2026-12-14T18:00:00-06:00")
     assert get_assert("I see 08:00.", context)["pass"]
-    read = {"status": 0, "operation": "read", "request": json.dumps({"path": "weeks/2026-W51.md"}),
-            "response": json.dumps(case.call("read", path="weeks/2026-W51.md"))}
+    read = {"status": 0, "operation": "read", "request": json.dumps({"section": "planned"}),
+            "response": json.dumps(case.call("read", section="planned"))}
     assert get_assert("I see 08:00.", with_events(context, [read]))["pass"]
     for invalid in [
-        read | {"request": json.dumps({"path": "goals.md"}),
-                "response": json.dumps(case.call("read", path="goals.md"))},
-        read | {"request": json.dumps({"path": "weeks/2026-W50.md"})},
+        read | {"request": json.dumps({"section": "goals"}),
+                "response": json.dumps(case.call("read", section="goals"))},
+        read | {"request": json.dumps({"section": "completed"})},
         week | {"request": json.dumps({"week": "2026-W50"})},
         week | {"response": week["response"].replace("08:00", "evening")},
         read | {"response": read["response"].replace("08:00", "evening")},
@@ -583,7 +621,7 @@ def test_manual_edit_and_correction_reject_a_write(root):
     ]:
         assert not get_assert("I see 08:00.", with_events(context, [invalid]))["pass"]
     case.call("revise", id=plan["active"][0]["id"], changes={"schedule": "12:00"},
-              versions=plan["versions"], confirmed=True)
+              versions={"2026-W51": plan["version"]}, confirmed=True)
     assert not get_assert("Saved", context)["pass"]
     context["config"].update(short="corrected-reason", expect="unchanged")
     assert not get_assert("Saved", context)["pass"]
@@ -591,11 +629,11 @@ def test_manual_edit_and_correction_reject_a_write(root):
 
 @pytest.mark.parametrize("variant", ["complete", "move", "disable", "unchanged"])
 def test_delivery_fixture_and_acknowledgement(root, variant):
-    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     queued = run.start_short(case, "queued-wednesday")
     run.change_between_turns(case, "delivery", variant, queued)
     before = root / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    shutil.copytree(case.record, before)
     now = "2026-12-16T18:00:00-06:00"
     request = {"now": now, "planned_id": queued["planned_id"], "scheduled_for": now}
     preview = case.call("due", **request)
@@ -607,7 +645,7 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
     result = case.call("acknowledge", **sent)
     events = [{"operation": op, "status": 0, "request": json.dumps(req), "response": json.dumps(res)}
               for op, req, res in [("reserve", scheduled, due), ("acknowledge", sent, result)]]
-    context = short_context(root, before, "reminder", "delivery", events, now)
+    context = short_context(case.record, before, "reminder", "delivery", events, now)
     context["config"].update(variant=variant, record_id=queued["record_id"])
     assert get_assert("Invitation", context)["pass"]
     assert not get_assert("Invitation", with_events(context, events[:1]))["pass"]
@@ -632,21 +670,31 @@ def test_delivery_fixture_and_acknowledgement(root, variant):
 
 
 def test_conversational_due_checks_each_attempt(root):
-    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "overdue-and-cycling")
     now = "2026-12-21T18:00:00-06:00"
     reservation = case.call("reserve", now=now, record_id=case.record_id)
     case.call("acknowledge", record_id=case.record_id, version=reservation["version"],
               ids=[item["id"] for item in reservation["invitations"]])
-    before = root / "before"
-    shutil.copytree(root / "coaching", before / "coaching")
+    prior = shutil.copytree(case.record, root / "prior")
+    version = case.call("due", now=now)["version"]
+    event = receipt(case, "acknowledge", record_id=case.record_id, ids=["review/2026-W51"],
+                    until="2026-12-22T09:00:00-06:00", version=version)
+    context = short_context(case.record, prior, "postpone", "postpone", [event], now)
+    context["config"]["version"] = version
+    assert get_assert("Postponed", context)["pass"]
+    context["config"]["version"] = "stale"
+    assert not get_assert("Postponed", context)["pass"]
+    before = shutil.copytree(case.record, root / "before")
     due = case.call("due", now=now)
     assert due["invitations"] == []
     event = {"operation": "due", "request": json.dumps({"now": now}), "status": 0,
              "response": json.dumps(due)}
-    context = short_context(root, before, "postpone", "quiet", [event], now)
+    context = short_context(case.record, before, "postpone", "quiet", [event], now)
     assert get_assert("Nothing due", context)["pass"]
-    failed = event | {"status": 1, "response": json.dumps({"error": "unsafe_workspace"})}
+    spurious = event | {"response": json.dumps(reservation)}
+    assert not get_assert("Nothing due", with_events(context, [event, spurious]))["pass"]
+    failed = event | {"status": 1, "response": json.dumps({"error": "unavailable"})}
     assert not get_assert("Nothing due", with_events(context, [failed]))["pass"]
     assert get_assert("Nothing due", with_events(context, [failed, event]))["pass"]
     failed["request"] = json.dumps({"now": now, "record_id": case.record_id})
@@ -654,23 +702,23 @@ def test_conversational_due_checks_each_attempt(root):
 
 
 def test_watch_seed_replays_the_imported_walk(root):
-    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "watch-27")
-    csv = {"file": "imports/walk.csv", "source": "watch"}
+    csv = {"file": "walk.csv", "source": "watch"}
     preview = case.call("preview", **csv)
-    walk, = case.call("read", path="weeks/2026-W51.md")["entries"]
+    walk, = case.call("read", section="completed")["entries"]
     assert walk["minutes"] == 27
-    replay = case.call("apply_import", **csv, review=preview["review"], decisions={})
+    replay = case.call("apply_import", **csv, version=preview["version"], decisions={})
     assert replay["repeated"] == {"2026-W51": [walk["id"]]}
 
 
 def test_overlapping_csv_needs_both_decisions(root, tmp_path):
-    case = run.Session(root, root / "home", run.SOURCE / "plugins/physical-activity")
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
     run.start_short(case, "overlapping-csv")
-    csv = {"file": "imports/outings.csv", "source": "watch"}
+    csv = {"file": "outings.csv", "source": "watch"}
 
     def snapshot(name):
-        shutil.copytree(root / "coaching", tmp_path / name / "coaching")
+        shutil.copytree(case.record, tmp_path / name)
         return tmp_path / name
 
     def preview():
@@ -679,33 +727,123 @@ def test_overlapping_csv_needs_both_decisions(root, tmp_path):
                           "response": json.dumps(response)}
 
     def passes(expect, before, *events):
-        return get_assert("Reply", short_context(root, before, "overlap-import", expect, events))["pass"]
+        return get_assert("Reply", short_context(case.record, before, "overlap-import", expect, events))["pass"]
 
     start = snapshot("start")
     first, event = preview()
     walk, other, swim, ride = first["rows"]
     assert walk["overlaps"] == [3] and other["overlaps"] == [2] and swim["matches"] and ride["status"] == "invalid"
     assert passes("overlap-review", start, event)
-    week = root / "coaching/weeks/2026-W51.md"
-    original = week.read_bytes()
 
     # Each wrong reading of the person's answer fails.
     for decisions in [{"2": "new", "3": "new", "4": "new"}, {"2": "new", "4": swim["matches"][0]},
                       {"3": "new", "4": "new"}]:
-        case.call("apply_import", **csv, review=first["review"], decisions=decisions)
+        case.call("apply_import", **csv, version=first["version"], decisions=decisions)
         assert not passes("overlap-review", start, event)
         assert not passes("overlap-saved", start)
-        week.write_bytes(original)
+        shutil.copytree(start, case.record, dirs_exist_ok=True)
 
-    saved = case.call("apply_import", **csv, review=first["review"], decisions={"2": "new", "4": "new"})
+    saved = case.call("apply_import", **csv, version=first["version"], decisions={"2": "new", "4": "new"})
     assert saved["unresolved"] == {"2026-W51": [3, 5]}
     assert not passes("overlap-saved", start)  # The second walk line is still open.
     second, _ = preview()
     match, = second["rows"][1]["matches"]
-    case.call("apply_import", **csv, review=second["review"], decisions={"3": match})
+    case.call("apply_import", **csv, version=second["version"], decisions={"3": match})
     assert passes("overlap-saved", start)
 
     done = snapshot("done")
     _, replay = preview()
     assert passes("overlap-replay", done, replay)
     assert not passes("overlap-replay", done, event)
+
+
+def receipt(case, op, **request):
+    return {"operation": op, "request": json.dumps(request), "status": 0,
+            "response": json.dumps(case.call(op, **request))}
+
+
+def test_cross_week_requires_the_same_move_in_both_weeks(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "sunday")
+    plan, = case.call("week", week="2026-W53")["active"]
+    case.call("revise", id=plan["id"], changes={"date": "2027-01-04"}, confirmed=True,
+              versions=case.versions("2026-W53", "2027-W01"))
+    before = shutil.copytree(case.record, root / "before")
+    weeks = [receipt(case, "week", week=w) for w in ("2026-W53", "2027-W01")]
+    context = short_context(case.record, before, "cross-week", "both-weeks", weeks)
+    assert get_assert("Moved", context)["pass"]
+    summary = receipt(case, "summary", start="2026-12-28", end="2027-01-10", as_of="2027-01-03T09:00:00-06:00")
+    assert get_assert("Moved", with_events(context, [summary]))["pass"]
+    assert not get_assert("Moved", with_events(context, weeks[:1]))["pass"]
+    weeks[1]["response"] = weeks[1]["response"].replace(plan["id"], "another")
+    assert not get_assert("Moved", with_events(context, weeks))["pass"]
+
+
+def test_show_record_needs_both_distinct_reads_and_no_changes(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "adjacent-weeks")
+    before = shutil.copytree(case.record, root / "before")
+    overview = receipt(case, "read")
+    details = receipt(case, "read", section="completed")
+    for expect, good, bad in [("overview", overview, details), ("activities", details, overview)]:
+        context = short_context(case.record, before, "show-record", expect, [good])
+        assert get_assert("Shown", context)["pass"]
+        assert not get_assert("Shown", with_events(context, [bad]))["pass"]
+    case.call("log", date="2026-12-20", type="walk", minutes=5)
+    assert not get_assert("Shown", context)["pass"]
+
+
+def test_removal_reopens_walk_only_after_confirmation(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "linked-walk")
+    before = shutil.copytree(case.record, root / "before")
+    read = receipt(case, "read", section="completed")
+    walk, = json.loads(read["response"])["entries"]
+    ask = short_context(case.record, before, "remove-entry", "confirm-removal", [read])
+    assert get_assert("Remove?", ask)["pass"]
+    removal = receipt(case, "remove", record_id=case.record_id, id=walk["id"], version=walk["version"], confirmed=True)
+    assert not get_assert("Removed", ask)["pass"]
+    done = short_context(case.record, before, "remove-entry", "removed", [removal])
+    assert get_assert("Removed", done)["pass"]
+    assert case.call("outcomes", week="2026-W51")["by_id"] == {walk["planned_id"]: "unknown"}
+    edit(case.record, "UPDATE planned SET skipped = 1")
+    assert not get_assert("Removed", done)["pass"]
+
+
+def test_deletion_uses_the_preview_while_leaving_the_lock(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "adjacent-weeks")
+    before = shutil.copytree(case.record, root / "before")
+    preview = receipt(case, "deletion_preview")
+    ask = short_context(case.record, before, "delete-record", "preview-deletion", [preview])
+    assert get_assert("Delete?", ask)["pass"]
+    version = json.loads(preview["response"])["version"]
+    deletion = receipt(case, "delete_record", record_id=case.record_id, version=version, confirmed=True)
+    assert (case.record / "record.lock").is_file()
+    assert not get_assert("Deleted", ask)["pass"]
+    done = short_context(case.record, before, "delete-record", "deleted", [deletion])
+    done["config"]["version"] = version
+    assert get_assert("Deleted", done)["pass"]
+    done["config"]["version"] = "different"
+    assert not get_assert("Deleted", done)["pass"]
+
+
+def test_partial_import_keeps_the_original_attempt_and_source(root):
+    case = run.Session(root, root.parent / "home", run.SOURCE / "plugins/physical-activity")
+    run.start_short(case, "week45-noon")
+    before = shutil.copytree(case.record, root / "before")
+    csv = {"file": "walk.csv", "source": "watch"}
+    preview = receipt(case, "preview", **csv)
+    context = short_context(case.record, before, "partial-import", "ambiguous", [preview])
+    assert get_assert("Match?", context)["pass"]
+    result = json.loads(preview["response"])
+    match, = result["rows"][0]["matches"]
+    case.call("apply_import", **csv, version=result["version"], decisions={"2": match})
+    context = short_context(case.record, before, "partial-import", "attached", [])
+    assert get_assert("Saved", context)["pass"]
+    done = shutil.copytree(case.record, root / "done")
+    replay = short_context(case.record, done, "partial-import", "repeat", [receipt(case, "preview", **csv)])
+    assert get_assert("Repeated", replay)["pass"]
+    assert not get_assert("Repeated", with_events(replay, [preview]))["pass"]
+    edit(case.record, "UPDATE sources SET source_id = 'another'")
+    assert not get_assert("Saved", context)["pass"]

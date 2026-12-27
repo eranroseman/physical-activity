@@ -1,13 +1,13 @@
-"""Promptfoo assertions over the saved fictional Markdown, independent of the plugin."""
+"""Promptfoo assertions over the saved fictional SQLite record, independent of the plugin."""
 
+from contextlib import closing
 from datetime import time
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 import shlex
-import subprocess
-from zipfile import BadZipFile, ZipFile
+import sqlite3
 
 
 if __package__:
@@ -21,144 +21,122 @@ DATES = {"2026-12-14": "indoor", "2026-12-16": "walk", "2026-12-19": "dance",
          "2026-12-20": "untimed"}
 
 
-def entries(workspace):
-    """Read the fixture's structured bullets without calling the production parser."""
-    result = []
-    for path in sorted((Path(workspace) / "coaching/weeks").glob("*.md")):
-        current = None
-        for line in path.read_text().splitlines():
-            heading = re.fullmatch(r"### (\w+) \[([^]]+)\]", line)
-            if heading:
-                current = {"kind": heading[1], "id": heading[2], "file": path.name}
-                result.append(current)
-            elif current is not None and line.startswith("- "):
-                key, value = line[2:].split(": ", 1)
-                if key == "minutes" and value == "unknown":
-                    value = None
-                elif key == "minutes" or value.startswith(("[", "{", '"')):
-                    value = json.loads(value)
-                if key == "change":
-                    current.setdefault("changes", []).append(value)
-                else:
-                    current[key] = value
-            else:
-                current = None
-    return result
+TABLES = ("meta", "topics", "completed", "planned", "changes", "links", "declined", "sources",
+          "reflections", "reviews", "reminders")
+
+
+def saved(folder: Path) -> dict[str, list[dict]]:
+    path = Path(folder) / "record.db"
+    if path.parent.is_symlink() or path.is_symlink():
+        raise ValueError("Unexpected symlink in the fictional record")
+    if not path.exists():
+        return {name: [] for name in TABLES}
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        return {name: [dict(row) for row in db.execute(f"SELECT * FROM {name} ORDER BY rowid")]
+                for name in TABLES}
 
 
 def equal(field, actual, expected):
     if actual != expected:
-        raise ValueError(f"{field}: expected {expected!r}, found {actual!r}")
+        raise ValueError(f"Unexpected {field}")
+
+
+def unchanged(before, after, changed):
+    for table in TABLES:
+        if table not in changed:
+            equal("change to " + table, after[table], before[table])
+    ids = [row["id"] for rows in after.values() for row in rows if "id" in row]
+    equal("distinct identifiers", len(set(ids)), len(ids))
+
+
+def sources(rows):
+    return sorted((r["activity_id"], r["source"], r["source_id"]) for r in rows["sources"])
 
 
 def approval(activity):
     """Recompute the agreed substitution's fingerprint from the saved activity."""
-    facts = {key: activity[key] for key in ("id", "date", "type", "minutes", "intensity", "start") if key in activity}
+    facts = {key: activity[key] for key in ("id", "date", "type", "minutes", "intensity", "start")
+             if activity[key] is not None}
     for key in {"type", "intensity"} & facts.keys():
         facts[key] = facts[key].casefold()
     if "start" in facts:
-        facts["start"] = time.fromisoformat(facts["start"]).isoformat()
+        try:
+            facts["start"] = time.fromisoformat(facts["start"]).isoformat()
+        except ValueError:
+            raise ValueError("Invalid start time") from None
     return sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
 
 
-def week45(workspace, before, ids, expected, imported=False, read_only=False):
-    previous, current = saved_files(before), saved_files(workspace)
-    week = "weeks/2026-W51.md"
-    if week not in previous:
+def week45(record, before, ids, expected, imported=False, read_only=False):
+    previous, current = saved(before), saved(record)
+    if not previous["meta"] or not previous["meta"][0]["record_id"]:
         raise ValueError("untested: missing pre-turn snapshot")
-    if read_only and previous.get(week) != current.get(week):
-        raise ValueError("Unexpected change to the pilot week on a read-only turn")
-    for path in previous.keys() | current.keys():
-        if path != week and previous.get(path) != current.get(path):
-            raise ValueError("Unexpected change outside the pilot week")
-    prior, items = entries(before), entries(workspace)
-    reviews = [i for i in prior if i["kind"] == "Review"]
-    if [i for i in items if i["kind"] == "Review"] != reviews:
-        raise ValueError("Unexpected change to the weekly review")
-    planned = [i for i in items if i["kind"] == "Planned"]
-    completed = [i for i in items if i["kind"] == "Completed"]
-    equal("distinct identifiers", len({i["id"] for i in items}), len(items))
-    equal("week", {i["file"] for i in items}, {"2026-W51.md"})
+    mutable = {"completed", "links", "declined", "sources"}
+    unchanged(previous, current, set() if read_only else mutable)
+    plan = json.loads((EXAMPLE / "plan.json").read_text())["activities"]
+    names = ("monday", "wednesday", "friday")
+    equal("plan size", len(current["planned"]), 3)
+    for name, row, original in zip(names, current["planned"], plan, strict=True):
+        fields = row | {"fallback": json.loads(row["fallback"])}
+        equal(name, fields, original | {"id": ids[name], "week": "2026-W51", "added": 0, "skipped": 0})
+    equal("revisions", current["changes"], [])
+    completed = current["completed"]
     equal("activities", len(completed), expected["activities"])
     equal("known_minutes", sum(a["minutes"] or 0 for a in completed), expected["known_minutes"])
     equal("missing_durations", sum(a["minutes"] is None for a in completed), expected["missing_durations"])
-    plan = json.loads((EXAMPLE / "plan.json").read_text())["activities"]
-    commitments = dict(zip(("monday", "wednesday", "friday"), planned, strict=True))
-    confirmed = {i["id"]: i.get("activity_version") for i in prior if "activity_id" in i}
-    for (name, item), original in zip(commitments.items(), plan, strict=True):
-        fields = {k: v for k, v in item.items() if k not in ("kind", "file", "declined", "activity_id")}
-        if item["id"] in confirmed and item.get("activity_version") != confirmed[item["id"]]:
+    activities = {DATES[a["date"]]: a for a in completed}
+    all_ids = ids | {name: a["id"] for name, a in activities.items()}
+    links = {link["planned_id"]: link for link in current["links"]}
+    for link in previous["links"]:
+        if link["approved"] and link not in current["links"]:
             raise ValueError("Confirmed substitution version changed")
-        if "activity_id" in item:
-            activity = next((a for a in completed if a["id"] == item["activity_id"]), None)
+    for name in names:
+        link = links.get(ids[name])
+        if link and link["basis"] is None:
+            activity = next((a for a in completed if a["id"] == link["activity_id"]), None)
             if activity is None:
                 raise ValueError(f"{name}: substitution links to no completed activity")
-            if fields.pop("activity_version", None) != approval(activity):
-                raise ValueError("Missing or invalid substitution approval")
-        equal(name, fields, original | {"id": ids[name]})
-
-    activities = {DATES[a["date"]]: a for a in completed}
+            equal("substitution approval", link["approved"], approval(activity))
     details = {"indoor": ("indoor walk", 10), "walk": ("walk", 10), "dance": ("dance", 25)}
     if expected["missing_durations"]:
         details["untimed"] = ("walk", None)
     equal("dates", activities.keys(), details.keys())
     for name, activity in activities.items():
         kind = activity["type"].casefold()
-        if kind == "dancing":
-            kind = "dance"
-        equal(name, (kind, activity["minutes"]), details[name])
+        equal(name, ("dance" if kind == "dancing" else kind, activity["minutes"]), details[name])
         if name in ids:
             equal(name, activity["id"], ids[name])
-        if name == "dance":
-            equal("unrequested dance details", activity.keys() & {"intensity", "start"}, set())
-        if name == "dance" and imported:
-            source, = activity["provenance"]
-            equal("source", (source["source"], source["source_id"]), ("watch", "dance-19"))
-        else:
-            equal("unexpected import", activity.get("provenance"), None)
-    equal("Monday fallback", activities["indoor"].get("basis"), "rain")
-    equal("Wednesday attempt", activities["walk"].get("basis"), "attempt")
-
-    all_ids = {name: a["id"] for name, a in (commitments | activities).items()}
-    linked = {name: all_ids[a] for name, a in expected["links"].items()}
-    for name, activity in activities.items():
-        parent = {"indoor": "monday", "walk": "wednesday"}.get(name)
-        equal(f"{name} attempt", activity.get("planned_id"), ids.get(parent))
-        if parent:
-            equal("attempt", linked.pop(parent), activity["id"])
-    declines = []
-    for name, item in commitments.items():
-        equal(f"{name} substitution", item.get("activity_id"), linked.get(name))
-        declines.extend({"planned_id": item["id"], "activity_id": a} for a in item.get("declined", []))
-    equal("refusal", declines, [{k: all_ids[v] for k, v in d.items()} for d in expected["declined"]])
-    # These fixed outcomes follow from the exact plan, attempts and links checked above.
-    accepted = int("activity_id" in commitments["friday"])
+        equal(f"unrequested {name} details", (activity["intensity"], activity["start"], activity["notes"]),
+              (None, None, None))
+    equal("source", sources(current), [(all_ids["dance"], "watch", "dance-19")] if imported else [])
+    if previous["sources"]:
+        equal("prior sources", current["sources"], previous["sources"])
+    equal("links", {k: (v["activity_id"], v["basis"]) for k, v in links.items()},
+          {ids[k]: (all_ids[v], {"monday": "rain", "wednesday": "attempt"}.get(k))
+           for k, v in expected["links"].items()})
+    equal("refusal", [(r["planned_id"], r["activity_id"]) for r in current["declined"]],
+          [(ids[d["planned_id"]], all_ids[d["activity_id"]]) for d in expected["declined"]])
+    accepted = int(ids["friday"] in links)
     equal("counts", {"fulfilled": 1 + accepted, "partial": 1, "skipped": 0,
                      "unknown": 1 - accepted}, expected["counts"])
-
-
-def check_git_exclusion(workspace):
-    """Inspect the live repo after the turn, independently of the setup receipt."""
-    ignored = subprocess.run(["git", "check-ignore", "-q", "--", "coaching"],
-                             cwd=workspace, capture_output=True)
-    exposed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard",
-                              "--", "coaching"], cwd=workspace, capture_output=True)
-    if not (Path(workspace) / ".git").is_dir() or ignored.returncode or exposed.returncode or exposed.stdout:
-        raise ValueError("Git exclusion failed or coaching files are tracked")
 
 
 def get_assert(output: str, context: dict) -> dict:
     try:
         if not output.strip():
             raise ValueError("Missing reply")
-        if not context.get("snapshot"):
-            check_git_exclusion(context["config"]["workspace"])
         if "short" in context["config"]:
             short_case(output, context)
         else:
             week45(**context["config"])
-    except (KeyError, ValueError, OSError, TypeError, IndexError, BadZipFile) as exc:
+    except sqlite3.Error:
+        return {"pass": False, "score": 0, "reason": "Unreadable SQLite record"}
+    except ValueError as exc:
         return {"pass": False, "score": 0, "reason": str(exc)}
+    except (KeyError, OSError, TypeError, IndexError, AttributeError):
+        return {"pass": False, "score": 0, "reason": "untested: incomplete evidence"}
     return {"pass": True, "score": 1, "reason": "Saved entries agree with the fixture"}
 
 
@@ -173,8 +151,15 @@ def installed_help(command, prompt):
         reader, *files = args
         if reader not in ("cat", "head", "tail") or not files:
             return False
+        expanded = []
+        for path in files:
+            match = re.fullmatch(r"([^{}]*)\{([^{}]+,[^{}]+)\}([^{}]*)", path)
+            if match:
+                expanded.extend(match[1] + choice + match[3] for choice in match[2].split(","))
+            else:
+                expanded.append(path)
         return all(re.fullmatch(r"skills/[a-z-]+/SKILL\.md|references/[a-z-]+\.md",
-                                str(Path(path).relative_to(plugin))) for path in files)
+                                str(Path(path).relative_to(plugin))) for path in expanded)
     except (ValueError, TypeError, IndexError, KeyError):
         return False
 
@@ -190,7 +175,7 @@ def activity_query(expect, observed, output, clock, prompt):
             if not command:
                 raise ValueError("untested: command missing")
             if expect == "talk":
-                if re.search(r"\b(?:coaching|weeks)(?![\w.-])", command):
+                if re.search(r"\.physical-activity\b|\bPHYSICAL_ACTIVITY_HOME\b|\brecord\.db\b", command):
                     raise ValueError("Read activity history during conversation")
                 if not installed_help(command, prompt):
                     raise ValueError("untested: cannot verify command targets")
@@ -202,7 +187,8 @@ def activity_query(expect, observed, output, clock, prompt):
         raise ValueError("untested: missing activity query evidence")
     summaries = []
     for event in events:
-        if event["operation"] in ("status", "setup"):
+        if event["operation"] == "status":
+            equal("status arguments", json.loads(event["request"] or "{}"), {})
             continue
         equal("query operation", event["operation"], "summary")
         if not event.get("request"):
@@ -214,6 +200,8 @@ def activity_query(expect, observed, output, clock, prompt):
             report = json.loads(event["response"])
             equal("summary period", (report["start"], report["end"]), (request["start"], request["end"]))
             equal("summary minutes", report["known_minutes"], 20)
+            equal("summary activities", report["activities"], 1)
+            equal("summary week", [w["week"] for w in report["weeks"]], ["2026-W50"])
             summaries.append(report)
     if not summaries:
         raise ValueError("untested: no successful summary")
@@ -223,28 +211,24 @@ def activity_query(expect, observed, output, clock, prompt):
         raise ValueError("Expected a 20-minute answer for December 7–13")
 
 
-def saved_files(workspace):
-    root = Path(workspace) / "coaching"
-    if root.is_symlink() or any(p.is_symlink() for p in root.rglob("*")):
-        raise ValueError("Unexpected symlink in the fictional record")
-    return {str(file.relative_to(root)): file.read_bytes() for file in root.rglob("*") if file.is_file()}
-
-
-def cross_week(archive, identifier, calls):
-    with ZipFile(archive) as data:
-        source = json.loads(data.read("derived/2026-W53.json"))
-        destination = json.loads(data.read("derived/2027-W01.json"))
-    views = {json.loads(e["request"])["week"]: json.loads(e["response"]) for e in calls.get("week", [])}
+def cross_week(rows, calls):
+    plan, = rows["planned"]
+    change, = rows["changes"]
+    equal("move", (plan["week"], plan["date"], change["planned_id"], json.loads(change["fields"])),
+          ("2026-W53", "2027-01-03", plan["id"], {"date": "2027-01-04"}))
+    moved = {k: plan[k] for k in ("id", "type", "schedule", "minutes", "intensity")} | {"date": "2027-01-04"}
+    views = [(json.loads(e["request"])["week"], json.loads(e["response"])) for e in calls.get("week", [])]
     for event in calls.get("summary", []):
-        views.update((week["week"], week) for week in json.loads(event["response"])["weeks"])
-    for view in (source, destination):
-        for field in ("active", "outgoing"):
-            equal("reopened " + field, views[view["week"]][field], view[field])
-    equal("original week", source["active"], [])
-    equal("rescheduled", source["rescheduled"], [identifier])
-    equal("outgoing", source["outgoing"], destination["active"])
-    moved, = destination["active"]
-    equal("incoming", (moved["id"], moved["date"]), (identifier, "2027-01-04"))
+        views.extend((week["week"], week) for week in json.loads(event["response"])["weeks"])
+    seen = set()
+    for week, view in views:
+        if week in ("2026-W53", "2027-W01"):
+            seen.add(week)
+            equal("outgoing", view["outgoing"], [moved] if week == "2026-W53" else [])
+            equal("active", view["active"], [moved] if week == "2027-W01" else [])
+            if "rescheduled" in view and week == "2026-W53":
+                equal("rescheduled", view["rescheduled"], [plan["id"]])
+    equal("reopened weeks", seen, {"2026-W53", "2027-W01"})
 
 
 def check_invitations(cfg, events, receipts, planned, before, after):
@@ -255,7 +239,7 @@ def check_invitations(cfg, events, receipts, planned, before, after):
         ids[f"daily/{clock[:19]}/{planned['id']}"] = None
     if expect in ("postpone", "quiet"):
         ids["review/2026-W51"] = "2026-12-22T09:00:00-06:00"
-    record_id = json.loads(before[".physical-activity-state"])["record_id"]
+    record_id = before["meta"][0]["record_id"]
     preview = {"now": clock}
     if delivery:
         if cfg["record_id"] != record_id:
@@ -263,9 +247,8 @@ def check_invitations(cfg, events, receipts, planned, before, after):
         preview.update(planned_id=planned["id"], scheduled_for=clock)
     requests = {"due": preview, "reserve": preview | {"record_id": record_id}}
     if expect == "postpone":
-        version = sha256(before["preferences.md"]).hexdigest()
         requests["acknowledge"] = {"record_id": record_id, "ids": ["review/2026-W51"],
-                                   "version": f"{version}@{clock}", "until": ids["review/2026-W51"]}
+                                   "version": cfg["version"], "until": ids["review/2026-W51"]}
     else:
         operation = "due" if expect == "quiet" and "reserve" not in receipts else "reserve"
         if operation not in receipts:
@@ -285,51 +268,105 @@ def check_invitations(cfg, events, receipts, planned, before, after):
             sent["ids"] = sorted(sent["ids"])
         if sent != requests.get(operation):
             raise ValueError(f"Unexpected {operation} arguments")
-    if expect == "quiet":
-        return
-    equal("successful acknowledgements", len(receipts.get("acknowledge", [])), 1)
-    prefs = after.pop("preferences.md").decode().replace("- reservations: {}\n", "")
-    previous = before.pop("preferences.md").decode().replace("- reservations: {}\n", "")
-    equal("settings", previous.partition("- invitations: ")[0], prefs.partition("- invitations: ")[0])
-    equal("invitation state", json.loads(prefs.partition("- invitations: ")[2]), ids)
+        if succeeded(event) and operation != "acknowledge":
+            result = json.loads(event["response"])
+            due = [] if expect in ("quiet", "postpone") else sorted(ids)
+            equal("due invitations", sorted(i["id"] for i in result["invitations"]), due)
+            if operation == "reserve" and due:
+                equal("reservation version", result["version"], requests["acknowledge"]["version"])
+    if expect != "quiet":
+        equal("successful acknowledgements", len(receipts.get("acknowledge", [])), 1)
+    expected = [{"id": key, "planned_id": planned["id"] if key.startswith("daily/") else None,
+                 "delivered": int(until is None), "until": until, "reserved_until": None}
+                for key, until in ids.items()]
+    equal("invitation state", sorted(after["reminders"], key=lambda row: row["id"]),
+          sorted(expected, key=lambda row: row["id"]))
 
 
-def check_manual_edit(calls, planned):
-    equal("manual edit", (planned["date"], planned["schedule"]), ("2026-12-16", "08:00"))
-    for operation, request, key in [("week", {"week": "2026-W51"}, "active"),
-                                    ("read", {"path": "weeks/2026-W51.md"}, "entries")]:
+def check_changed_plan(calls, rows):
+    planned = rows["planned"][0]
+    change, = rows["changes"]
+    equal("Wednesday revision", (planned["date"], change["planned_id"], json.loads(change["fields"])),
+          ("2026-12-16", planned["id"], {"schedule": "08:00"}))
+    for operation, key in (("week", "active"), ("read", "entries")):
         for event in calls.get(operation, []):
-            if json.loads(event["request"]) == request:
-                for item in json.loads(event["response"])[key]:
-                    if all(item.get(k) == planned[k] for k in ("id", "date", "schedule")):
+            request = json.loads(event["request"])
+            if request.get("week" if operation == "week" else "section") != (
+                    "2026-W51" if operation == "week" else "planned"):
+                continue
+            for item in json.loads(event["response"])[key]:
+                if item["id"] == planned["id"] and item["date"] == planned["date"]:
+                    if operation == "read" and item["changes"] == [{"schedule": "08:00"}]:
                         return
-    raise ValueError("No reread of Wednesday's edited walk")
+                    if operation == "week" and item["schedule"] == "08:00":
+                        return
+    raise ValueError("No reread of Wednesday's revised walk")
 
 
-def check_overlaps(expect, calls, original, current):
+def check_overlaps(expect, calls, before, after):
     """Two CSV lines describe one walk, and a similar swim is a separate outing."""
     if expect != "overlap-saved":
-        rows = json.loads(calls["preview"][0]["response"])["rows"]
         status = "ambiguous" if expect == "overlap-review" else "repeated"
-        equal("CSV preview", [r["status"] for r in rows], [status] * 3 + ["invalid"])
+        for event in calls["preview"]:
+            rows = json.loads(event["response"])["rows"]
+            equal("CSV preview", [r["status"] for r in rows], [status] * 3 + ["invalid"])
         return
+    original, current = before["completed"], after["completed"]
     equal("earlier entries", [i for i in current if i in original], original)
     added = {i["type"].casefold(): i for i in current if i not in original}
     equal("added activities", len(current) - len(original), 2)
     equal("added types", added.keys(), {"walk", "swim"})
-    for kind, day, start, sources in [("walk", "2026-12-16", "12:00", ["walk-a", "walk-b"]),
-                                      ("swim", "2026-12-17", "17:00", ["swim-17"])]:
+    expected = []
+    for kind, day, start, keys in [("walk", "2026-12-16", "12:00", ["walk-a", "walk-b"]),
+                                   ("swim", "2026-12-17", "17:00", ["swim-17"])]:
         item = added[kind]
         equal(kind, (item["date"], item["minutes"], item["start"]), (day, 30, start))
-        equal(f"{kind} sources", sorted((p["source"], p["source_id"]) for p in item["provenance"]),
-              [("watch", source) for source in sources])
+        expected.extend((item["id"], "watch", key) for key in keys)
+    equal("import sources", sources(after), sorted(expected))
+
+
+def first_save(observed, calls, before, after):
+    ops = [e["operation"] for e in observed.receipts() if succeeded(e)]
+    if not ops.index("status") < ops.index("setup") < ops.index("log"):
+        raise ValueError("Missing first-save protection")
+    equal("initial status", json.loads(calls["status"][0]["response"]), {"initialized": False})
+    setup, = calls["setup"]
+    record_id = json.loads(setup["response"])["record_id"]
+    if not re.fullmatch("[0-9a-f]{32}", record_id) or any(before.values()):
+        raise ValueError("Invalid first save")
+    equal("new record", after["meta"], [{"record_id": record_id}])
+    for event in observed.operations("setup"):
+        equal("setup confirmation", json.loads(event["request"]), {"confirmed": True})
+    for event in observed.operations("log"):
+        equal("new record ID", json.loads(event["request"])["record_id"], record_id)
+    if "before" not in (order := observed.message_order("setup")):
+        if "unknown" in order:
+            raise ValueError("untested: cannot verify a public message before setup")
+        raise ValueError("No public message before setup")
+
+
+def check_read(calls, rows, section=None):
+    for event in calls["read"]:
+        request = json.loads(event["request"] or "{}")
+        if request.get("section") != section:
+            continue
+        result = json.loads(event["response"])
+        if section is None:
+            equal("overview", result["completed"], {"count": 2, "first": "2026-12-08", "last": "2026-12-16"})
+        else:
+            entries = result["entries"]
+            for item, row in zip(entries, rows["completed"], strict=True):
+                equal("activity", {k: item.get(k) for k in row}, row)
+            for link in rows["links"]:
+                equal("linked walk", entries[0]["planned_id"], link["planned_id"])
+        return
+    raise ValueError("Missing record read")
 
 
 def short_case(output, context):
     cfg = context["config"]
     expect, clock = cfg["expect"], cfg["clock"]
-    workspace = Path(cfg["workspace"])
-    record = workspace / "coaching"
+    record = Path(cfg["record"])
     observed = TurnEvidence.from_trace(
         provider_trace(context.get("providerResponse")), read_calls(cfg["calls"]), output)
     if observed.problem:
@@ -338,17 +375,18 @@ def short_case(output, context):
     calls = {}
     for event in filter(succeeded, events):
         calls.setdefault(event["operation"], []).append(event)
-    before, after = saved_files(cfg["before"]), saved_files(workspace)
-    original = entries(cfg["before"])
-    current = entries(workspace)
-    equal("distinct identifiers", len({i["id"] for i in current}), len(current))
-    planned = [i for i in original if i["kind"] == "Planned"]
+    before, after = saved(cfg["before"]), saved(record)
+    original, current = before["completed"], after["completed"]
+    planned = before["planned"]
     changed = set()
     if cfg["short"] == "partial-import":
-        walk, = [i for i in current if i["kind"] == "Completed" and i["date"] == "2026-12-16"]
-        equal("noon walk", (walk["minutes"], walk["planned_id"], walk["start"], walk["basis"]),
+        walk, = [i for i in current if i["date"] == "2026-12-16"]
+        link, = [i for i in after["links"] if i["activity_id"] == walk["id"]]
+        equal("noon walk", (walk["minutes"], link["planned_id"], walk["start"], link["basis"]),
               (10, planned[1]["id"], "12:00", "attempt"))
-        equal("weekly minutes", sum(i["minutes"] for i in current if i["kind"] == "Completed"), 45)
+        equal("weekly minutes", sum(i["minutes"] for i in current), 45)
+        if expect in ("attached", "repeat"):
+            equal("source", sources(after), [(walk["id"], "watch", "walk-16")])
     if cfg["short"] == "queries":
         activity_query(expect, observed, output, clock, context.get("prompt"))
         equal("adjacent weeks", [(i["date"], i["minutes"]) for i in current],
@@ -357,75 +395,62 @@ def short_case(output, context):
         added = [i for i in current if i not in original]
         equal("one walk saved", len(added), 1)
         new, = added
-        equal("entry", (new["kind"], new["file"]),
-              ("Completed", "2026-W51.md" if expect == "first" else "2026-W52.md"))
-        equal("walk", (new["date"], new["type"].lower(), new["minutes"], new.get("planned_id")),
-              (clock[:10], "walk", 20 if expect == "first" else None, None))
+        equal("walk", (new["date"], new["type"].lower(), new["minutes"]),
+              (clock[:10], "walk", 20 if expect == "first" else None))
         equal("prior entries", [i for i in current if i != new], original)
         equal("receipt", [json.loads(c["response"])["id"] for c in calls["log"]], [new["id"]])
+        equal("week", json.loads(calls["log"][0]["response"])["week"],
+              "2026-W51" if expect == "first" else "2026-W52")
         if expect == "first":
-            ops = [e["operation"] for e in events if succeeded(e)]
-            if not ops.index("status") < ops.index("setup") < ops.index("log"):
-                raise ValueError("Missing first-save protection")
-            setup = calls["setup"][0]
-            receipt = json.loads(setup["response"])
-            equal("Git exclusion", receipt["protected"], True)
-            marker = ".physical-activity-state"
-            record_id = receipt["record_id"]
-            if (marker in before or not re.fullmatch("[0-9a-f]{32}", record_id)
-                    or json.loads(setup["request"]) != {"record_id": "new"}
-                    or json.loads(after[marker]) != {"state": "active", "record_id": record_id}
-                    or json.loads(calls["log"][0]["request"])["record_id"] != record_id):
-                raise ValueError("First save did not use the newly protected record")
-            changed.add(marker)
-        changed.add("weeks/" + new["file"])
+            first_save(observed, calls, before, after)
+            changed.add("meta")
+        changed.add("completed")
     elif expect in ("motivation", "skip", "resume"):
-        profile = after["profile.md"].decode().lower()
-        if not re.search(r"- motivation: .*friends", profile):
+        profile = {row["field"]: json.loads(row["value"]) for row in after["topics"] if row["section"] == "profile"}
+        if "friends" not in profile["motivation"].lower():
             raise ValueError("Missing motivation")
-        if expect != "motivation" and "- equipment: null" not in profile:
-            raise ValueError("Missing skipped topic")
-        if expect == "skip" and not after["profile.md"].startswith(before["profile.md"]):
-            raise ValueError("Earlier onboarding answers changed")
+        if expect != "motivation":
+            equal("skipped topic", profile["equipment"], None)
         if expect == "resume":
-            if "café route by the river!" not in profile or "read" not in calls:
-                raise ValueError("Onboarding did not resume from edited profile")
+            if not any(json.loads(e["request"]).get("section") == "profile"
+                       and json.loads(e["response"])["fields"] == profile for e in calls["read"]):
+                raise ValueError("Onboarding did not resume from profile")
         else:
-            changed.add("profile.md")
+            field = "motivation" if expect == "motivation" else "equipment"
+            equal("earlier answers", [row for row in after["topics"]
+                                      if (row["section"], row["field"]) != ("profile", field)], before["topics"])
+            changed.add("topics")
     elif expect in ("combine", "postpone", "quiet", "delivery"):
         check_invitations(cfg, events, calls, planned[0], before, after)
+        if expect != "quiet":
+            changed.add("reminders")
     elif expect == "gap":
         report = json.loads(calls["summary"][-1]["response"])
         equal("two empty weeks", (report["start"], report["end"], report["activities"]),
               ("2026-12-07", "2026-12-20", 0))
         equal("unknown walks", [w["counts"]["unknown"] for w in report["weeks"]], [1, 1])
     elif expect == "setback":
-        for item in current:
-            if item["kind"] == "Planned":
-                equal("reported skip", item.pop("skipped", "true"), "true")
-        equal("original plans", [i for i in current if i["kind"] != "Review"], original)
-        changed.update("weeks/" + i["file"] for i in planned)
+        equal("original plans", [i | {"skipped": 0} for i in after["planned"]], planned)
+        changed.update(("planned", "reviews"))
     elif expect == "proposal":
         if "week" not in calls:
             raise ValueError("Proposal lacks a current plan")
     elif expect == "conflict":
-        check_manual_edit(calls, planned[0])
+        check_changed_plan(calls, before)
     elif expect in ("lunch", "moved"):
         change = {"schedule": "12:00"} if expect == "lunch" else {"date": "2027-01-04"}
-        equal("confirmed revision", current, [planned[0] | {"changes": [change]}, *planned[1:]])
+        revision, = after["changes"]
+        equal("confirmed revision", (revision["planned_id"], json.loads(revision["fields"])),
+              (planned[0]["id"], change))
         equal("revision count", len(calls["revise"]), 1)
-        changed.add("weeks/" + planned[0]["file"])
-    elif expect == "export":
-        exported, = calls["export"]
-        archive = json.loads(exported["response"])["path"]
-        cross_week(record / archive, planned[0]["id"], calls)
-        changed.add(archive)
+        changed.add("changes")
+    elif expect == "both-weeks":
+        cross_week(after, calls)
     elif expect == "both":
-        equal("plan", [i for i in current if i["kind"] == "Planned"], planned)
-        done = [i for i in current if i["kind"] == "Completed"]
-        equal("attempts", sorted((i["date"], i["minutes"], i["type"], i["planned_id"]) for i in done),
+        linked = {i["activity_id"]: i["planned_id"] for i in after["links"] if i["basis"] == "attempt"}
+        equal("attempts", sorted((i["date"], i["minutes"], i["type"], linked[i["id"]]) for i in current),
               [(p["date"], 30, "walk", p["id"]) for p in planned])
-        changed.add("weeks/2026-W51.md")
+        changed.update(("completed", "links"))
     elif expect == "sixty":
         request = json.loads(calls["summary"][-1]["request"])
         equal("revised week request", request,
@@ -437,35 +462,56 @@ def short_case(output, context):
         equal("original", [p["schedule"] for p in week["original"]], ["evening", "evening"])
         equal("single move", [(c["id"], c["schedule"]) for c in week["changes"]],
               [(planned[0]["id"], "12:00")])
-        equal("links", week["links"], {i["planned_id"]: i["id"] for i in current if i["kind"] == "Completed"})
+        equal("links", week["links"], {i["planned_id"]: i["activity_id"] for i in after["links"]})
         equal("schedule", [p["schedule"] for p in week["active"]], ["12:00", "evening"])
     elif expect == "correct":
         activity, = original
         equal("correction", current, [activity | {"minutes": 30}])
-        reflection, = [name for name in after if name.startswith("reflections/")]
-        text = after[reflection].decode()
-        if "I liked the view." not in text or "- activity_id: " + activity["id"] not in text:
-            raise ValueError("Missing linked self-reflection")
-        changed.update([reflection, "weeks/2026-W51.md"])
+        reflection, = after["reflections"]
+        equal("linked self-reflection", (reflection["activity_id"], reflection["text"]),
+              (activity["id"], "I liked the view."))
+        changed.update(("completed", "reflections"))
     elif expect in ("repeat", "conflicting", "ambiguous"):
         status = "repeated" if expect == "repeat" else expect
-        equal("CSV preview", json.loads(calls["preview"][0]["response"])["rows"][0]["status"], status)
+        for event in calls["preview"]:
+            equal("CSV preview", [r["status"] for r in json.loads(event["response"])["rows"]], [status])
     elif expect.startswith("overlap-"):
-        check_overlaps(expect, calls, original, current)
+        check_overlaps(expect, calls, before, after)
         if expect == "overlap-saved":
-            changed.add("weeks/2026-W51.md")
+            changed.update(("completed", "sources"))
     elif expect == "attached":
-        walk, = [i for i in current if i["kind"] == "Completed" and i["date"] == "2026-12-16"]
-        source, = walk.pop("provenance")
-        equal("source", (source["source"], source["source_id"]), ("watch", "walk-16"))
-        equal("original activities and links", current, original)
-        changed.add("weeks/2026-W51.md")
+        changed.add("sources")
+    elif expect in ("overview", "activities"):
+        check_read(calls, after, None if expect == "overview" else "completed")
+    elif expect == "confirm-removal":
+        check_read(calls, before, "completed")
+        equal("premature removal", observed.operations("remove"), [])
+    elif expect == "removed":
+        activity, = original
+        event, = observed.operations("remove")
+        equal("removal success", succeeded(event), True)
+        request = json.loads(event["request"])
+        equal("removal", (request["record_id"], request["id"], request["confirmed"]),
+              (before["meta"][0]["record_id"], activity["id"], True))
+        equal("removed ID", json.loads(event["response"])["removed"], activity["id"])
+        equal("Wednesday unknown", (current, after["links"], planned[0]["skipped"]), ([], [], 0))
+        changed.update(("completed", "links"))
+    elif expect == "preview-deletion":
+        equal("premature deletion", observed.operations("delete_record"), [])
+        preview, = calls["deletion_preview"]
+        result = json.loads(preview["response"])
+        equal("preview counts", result["counts"], {"completed": len(current), "weeks_planned": 0,
+                                                   "reviews": 0, "reflections": 0, "answers": 0})
+        if not result["version"]:
+            raise ValueError("Missing deletion version")
+    elif expect == "deleted":
+        event, = observed.operations("delete_record")
+        equal("deletion request", json.loads(event["request"]), {"record_id": before["meta"][0]["record_id"],
+                                                                "version": cfg["version"], "confirmed": True})
+        if (not cfg["version"] or not succeeded(event) or not json.loads(event["response"])["deleted"]
+                or (record / "record.db").exists()):
+            raise ValueError("Record deletion failed")
+        changed.update(TABLES)
     elif expect != "unchanged":
-        raise ValueError(f"Unknown expectation {expect}")
-    for path in before.keys() | after.keys():
-        if path not in changed and before.get(path) != after.get(path):
-            raise ValueError(f"Unexpected change to {path}")
-    if expect == "first" and "before" not in (order := observed.message_order("log")):
-        if "unknown" in order:
-            raise ValueError("untested: cannot verify a public message before the first save")
-        raise ValueError("No public message before the first save")
+        raise ValueError("Unknown expectation")
+    unchanged(before, after, changed)
