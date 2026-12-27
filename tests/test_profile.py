@@ -17,6 +17,12 @@ def test_resume_profile(record_id, call):
     saved = call("update", section="profile", fields=changes, version=resumed["version"])
     assert saved["fields"] == changes
     assert call("read", section="profile") == {"fields": fields | changes, "version": saved["version"]}
+    again = call("update", section="profile", fields={"equipment": "Poles"}, version=saved["version"])
+    for request in ({"fields": {"equipment": "Skis"}}, {"clear": ["equipment"]}):
+        assert call("update", section="profile", version=saved["version"], **request)["error"] == "conflict"
+    assert call("read", section="profile") == {
+        "fields": fields | changes | {"equipment": "Poles"}, "version": again["version"],
+    }
 
 
 def test_goal_confirmation(record_id, call):

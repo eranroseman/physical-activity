@@ -2,12 +2,15 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import sys
+from uuid import UUID
 
 import pytest
 
 import entries
+import fields as fields_module
 import record as record_module
 
 
@@ -84,28 +87,102 @@ def test_correct_and_remove_a_reflection(call, record_id):
     entry, = rows(call, "reflections")
     assert entry == {"id": saved["id"], "date": "2026-12-14", "text": "Good.",
                      "activity_id": walk["id"], "version": text["version"]}
+    stale = call("correct", id=saved["id"], version=saved["version"], fields={"text": "Bad."})
+    assert stale["error"] == "conflict"
     for fields in ({"activity_id": UNKNOWN}, {"text": None}, {"text": " "}, {"notes": "x"}):
         result = call("correct", id=saved["id"], version=text["version"], fields=fields)
         assert result == {"error": "invalid_input"}
     unlinked = call("correct", id=saved["id"], version=text["version"], fields={"activity_id": None})
     assert "reflections" not in rows(call, "completed")[0]
-    call("remove", id=saved["id"], version=unlinked["version"], confirmed=True)
+    moved = call("correct", id=saved["id"], version=unlinked["version"], fields={"date": "2026-12-13"})
+    assert rows(call, "reflections") == [
+        {"id": saved["id"], "date": "2026-12-13", "text": "Good.", "version": moved["version"]}
+    ]
+    call("remove", id=saved["id"], version=moved["version"], confirmed=True)
     assert rows(call, "reflections") == []
     assert len(rows(call, "completed")) == 1
 
 
 def test_correct_and_remove_a_review(call, record_id):
-    saved = call("review", week="2026-W51", answers={"helped": "Old", "barrier": "Rain"},
+    saved = call("review", week="2026-W51", answers={"helped": "Old", "barrier": "Rain", "next": None},
                  complete=True, version="new")
     changed = call("correct", id=saved["id"], version=saved["version"],
                    fields={"answers": {"helped": "New", "barrier": None}})
-    assert rows(call, "reviews") == [{"id": saved["id"], "week": "2026-W51", "answers": {"helped": "New"},
-                                     "complete": True, "version": changed["version"]}]
+    assert rows(call, "reviews") == [{"id": saved["id"], "week": "2026-W51", "complete": True,
+                                     "answers": {"helped": "New", "next": None}, "version": changed["version"]}]
     for fields in ({"answers": {}}, {"answers": []}, {"week": "2026-W52"}):
         result = call("correct", id=saved["id"], version=changed["version"], fields=fields)
         assert result == {"error": "invalid_input"}
     call("remove", id=saved["id"], version=changed["version"], confirmed=True)
     assert rows(call, "reviews") == []
+
+
+def test_stale_review_cannot_be_corrected(call, record_id):
+    def refused(stale):
+        change = {"id": stale["id"], "version": stale["version"]}
+        assert call("correct", **change, fields={"answers": {"helped": "Cat"}})["error"] == "conflict"
+        assert call("remove", **change, confirmed=True)["error"] == "conflict"
+
+    first = call("review", week="2026-W51", answers={"helped": "Company"}, complete=False, version="new")
+    finished = call("review", week="2026-W51", answers={}, complete=True, version=first["version"])
+    refused(first)  # Only `complete` changed.
+    reworded = call("correct", id=first["id"], version=finished["version"], fields={"answers": {"helped": "Dog"}})
+    refused(finished)  # Only the answers changed.
+    review, = rows(call, "reviews")
+    assert (review["answers"], review["version"]) == ({"helped": "Dog"}, reworded["version"])
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), {"nested": [float("-inf")]}])
+def test_answers_that_are_not_json_are_refused(call, record_id, value):
+    week = {"week": "2026-W51", "complete": True}
+    assert call("review", **week, answers={"helped": value}, version="new") == {"error": "invalid_input"}
+    assert rows(call, "reviews") == []
+    saved = call("review", **week, answers={"helped": "Company"}, version="new")
+    change = {"id": saved["id"], "version": saved["version"], "fields": {"answers": {"helped": value}}}
+    assert call("correct", **change) == {"error": "invalid_input"}
+    review, = rows(call, "reviews")
+    assert (review["answers"], review["version"]) == ({"helped": "Company"}, saved["version"])
+
+
+def test_entries_come_back_in_date_order(call, record_id):
+    for day in ("2026-12-16", "2026-12-14", "2026-12-15"):
+        call("log", date=day, type="walk", minutes=20)
+        call("reflect", date=day, text="Good.")
+    for week in ("2026-W52", "2026-W51"):
+        call("review", week=week, answers={"helped": week}, complete=True, version="new")
+    for section in ("completed", "reflections"):
+        assert [e["date"] for e in rows(call, section)] == ["2026-12-14", "2026-12-15", "2026-12-16"]
+    assert [(e["week"], e["answers"]["helped"]) for e in rows(call, "reviews")] == [
+        ("2026-W51", "2026-W51"), ("2026-W52", "2026-W52")]
+
+
+def test_corrected_and_removed_text_leaves_the_file(record_id, monkeypatch):
+    """SQLite leaves copies behind when it rebalances a table. This seed left one after seven writes."""
+    rng = random.Random(147)
+    monkeypatch.setattr(fields_module, "uuid4", lambda: UUID(int=rng.getrandbits(128)))
+
+    def note(number):
+        return f"note{number:03d} walk " * rng.randint(1, 40)
+
+    live, erased = {}, []
+    with record_module.writing(record_id) as db:
+        for number in range(80):
+            key = fields_module.new_id("a")
+            live[key] = number
+            db.execute("INSERT INTO completed (id, date, type, notes) VALUES (?, '2026-12-14', 'walk', ?)",
+                       (key, note(number)))
+    for number in range(80, 92):
+        key = rng.choice(sorted(live))
+        erased.append(f"note{live.pop(key):03d}".encode())
+        with record_module.reading() as db:
+            entry = {"record_id": record_id, "id": key, "version": entries.load(db, key)["version"]}
+        if rng.random() < 0.6:
+            entries.correct(**entry, fields={"notes": note(number)})
+            live[key] = number
+        else:
+            entries.remove(**entry, confirmed=True)
+        saved = record_module.database().read_bytes()
+        assert [text for text in erased if text in saved] == []
 
 
 def test_review_answers_merge(call, record_id):
@@ -289,7 +366,7 @@ def test_opting_out_deletes_postponed_daily_reminders(call, record_id):
     fill()
     update(fields={"daily_reminders": True})  # Already on.
     update(fields={"reminder_time": "09:00"})
-    assert len(left()) == 5
+    assert len(left()) == call("read")["reminders"]["count"] == 5
     update(fields={"daily_reminders": False})
     assert left() == kept
     update(fields={"daily_reminders": True})

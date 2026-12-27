@@ -65,7 +65,7 @@ Still to check with the installed plugin: a live Codex save, and a Claude Code r
 
 Use Python's `sqlite3` and support the SQLite versions that ship with Python 3.10, so avoid `STRICT` tables.
 
-- **Connections.** Turn on foreign keys and `secure_delete`. Keep the default rollback journal, so no extra files persist beside the database. Wait a few seconds for a lock, then return `busy`.
+- **Connections.** Turn on foreign keys and `secure_delete`. Keep the default rollback journal, so no extra files persist beside the database. After every saved write, run `VACUUM` with temporary storage in memory. `secure_delete` alone misses copies left behind when SQLite rebalances a table, so corrected or removed text could stay readable in the file. If the rebuild fails, the change is still saved and the next write rebuilds the file. Wait a few seconds for a lock, then return `busy`.
 - **Writes.** Take the write lock before the first read. Check the record ID and expected versions, make every change and commit once. Any failure leaves the record unchanged.
 - **Record ID.** A random ID is created with each record. Every write supplies it, as today. A different or missing record gives `conflict`.
 - **Schema version.** Store it in `user_version`. An unknown version gives `unsupported_record`. There is no migration framework.

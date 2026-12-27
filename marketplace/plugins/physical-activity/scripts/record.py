@@ -1,7 +1,7 @@
 """Keep one private SQLite record and make every change to it all or nothing."""
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import wraps
 from hashlib import sha256
 import json
@@ -84,6 +84,7 @@ def _transaction(uri: str, begin: str) -> Iterator[sqlite3.Connection]:
     try:
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA secure_delete = ON")
+        db.execute("PRAGMA temp_store = MEMORY")  # Keep VACUUM's copy of the record off the disk.
         db.execute(begin)
         yield db
         db.commit()
@@ -156,6 +157,12 @@ def writing(record_id: str) -> Iterator[sqlite3.Connection]:
             if _record_id(db) != record_id:
                 raise RecordError("conflict")
             yield db
+            if db.in_transaction:  # Otherwise the command undid its changes.
+                db.commit()
+                # secure_delete misses copies left behind when SQLite rebalances a table, so rebuild the file.
+                # The change is already saved: if this fails, the next write rebuilds it.
+                with suppress(sqlite3.Error, MemoryError):
+                    db.execute("VACUUM")
 
 
 def read(fn: Callable[..., dict]) -> Callable[..., dict]:

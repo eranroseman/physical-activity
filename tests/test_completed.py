@@ -9,6 +9,14 @@ def test_reopen_quick_log(record_id, call):
     ]}
 
 
+def test_every_detail_is_saved(record_id, call):
+    details = {"date": "2026-12-14", "type": "walk", "minutes": 0, "start": "09:00", "intensity": "easy", "notes": ""}
+    saved = call("log", **details)
+    assert call("read", section="completed")["entries"] == [
+        {"id": saved["id"], **details, "version": saved["version"]}
+    ]
+
+
 def test_same_day_walks_with_unknown_duration(record_id, call):
     first = call("log", date="2027-01-01", type="walk", minutes=None)
     second = call("log", date="2027-01-01", type="walk", minutes=None)

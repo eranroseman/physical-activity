@@ -144,6 +144,27 @@ def test_successful_write_is_saved(record_id):
     assert topics() == 1
 
 
+def test_saved_change_survives_a_failed_rebuild(record_id, monkeypatch):
+    connect, refused = sqlite3.connect, []
+
+    class NoRoom(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if sql == "VACUUM":
+                refused.append(self.in_transaction)
+                raise sqlite3.OperationalError("database or disk is full")
+            return super().execute(sql, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", lambda *args, **options: connect(*args, factory=NoRoom, **options))
+        saved = record_module.write(lambda db: add_topic(db) or {"saved": True})(record_id=record_id)
+        assert saved == {"saved": True}
+        # A write that was undone leaves nothing to rebuild.
+        refusal = record_module.write(lambda db: add_topic(db, "goal") or {"error": "unconfirmed"})
+        assert refusal(record_id=record_id) == {"error": "unconfirmed"}
+    assert refused == [False]
+    assert topics() == 1
+
+
 def test_failed_write_changes_nothing(record_id):
     with pytest.raises(RuntimeError), record_module.writing(record_id) as db:
         db.execute("INSERT INTO topics VALUES ('profile', 'motivation', '\"x\"')")

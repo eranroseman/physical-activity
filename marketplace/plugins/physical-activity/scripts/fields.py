@@ -1,6 +1,7 @@
 """Say what each entry may contain, and check values before they are saved."""
 
 from datetime import date, datetime, time
+import json
 import re
 from uuid import uuid4
 
@@ -94,6 +95,7 @@ def validate(name: str, value, kind: str = "") -> None:
     elif name == "answers":
         if not isinstance(value, dict) or not all(key.strip() for key in value):
             raise ValueError
+        json.dumps(value, allow_nan=False)  # NaN and Infinity aren't JSON.
     elif name in {"invitations", "reservations"}:
         if not isinstance(value, dict):
             raise ValueError
