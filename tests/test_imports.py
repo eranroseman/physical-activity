@@ -1,5 +1,9 @@
 from copy import deepcopy
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -409,3 +413,37 @@ def test_changed_candidate_week_invalidates_new_decision(record_id, root, call):
     preview = call("preview", **CSV)
     call("log", date="2026-12-20", type="run", minutes=20)
     assert apply(call, preview, {"2": "new"}) == {"error": "conflict"}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX FIFOs and symbolic links")
+def test_apply_rejects_fifo_without_waiting_for_a_writer(record_id, root, call):
+    from tests.conftest import SCRIPTS
+
+    file = root / "walk.csv"
+    file.write_text("date,type,duration\n2026-12-16,walk,10\n")
+    (root / CSV["file"]).symlink_to(file)
+    offer = call("preview", **CSV)
+    file.unlink()
+    os.mkfifo(file)
+    request = dict(CSV, record_id=record_id, version=offer["version"], decisions={"2": "new"})
+    result = subprocess.run(
+        [sys.executable, "-B", SCRIPTS / "cli.py", "apply_import"], cwd=root,
+        input=json.dumps(request), text=True, capture_output=True, timeout=5,
+    )
+    assert result.returncode == 1 and not result.stderr
+    assert json.loads(result.stdout) == {"error": "invalid_csv"}
+    assert call("read", section="completed")["entries"] == []
+
+
+def test_import_includes_last_representable_day(record_id, root, call):
+    (root / CSV["file"]).write_text(
+        "date,type,duration\n2026-12-16,walk,10\n9999-12-31,run,15\n9999-12-30,swim,-1\n"
+    )
+    offer = call("preview", **CSV)
+    assert [(r["status"], r["week"]) for r in offer["rows"]] == [
+        ("new", WEEK), ("new", "9999-W52"), ("invalid", "9999-W52"),
+    ]
+    result = apply(call, offer, {"2": "new", "3": "new"})
+    assert result["saved"].keys() == {WEEK, "9999-W52"}
+    assert result["unresolved"] == {"9999-W52": [4]}
+    assert [r["status"] for r in call("preview", **CSV)["rows"]] == ["repeated", "repeated", "invalid"]

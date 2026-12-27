@@ -6,9 +6,9 @@ from hashlib import sha256
 from io import StringIO
 import json
 import os
-from pathlib import Path
 import re
 from sqlite3 import Connection
+import stat
 
 import entries
 from fields import new_id, validate, week_of
@@ -68,11 +68,19 @@ def _parse(data: bytes, source: str) -> list[dict]:
     return rows
 
 
+def _open_csv(path: str, flags: int) -> int:
+    # A FIFO could otherwise hold the write lock while waiting for a writer.
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
 def _offer(db: Connection, file: str, source: str):
     if not isinstance(file, str) or not isinstance(source, str) or not source.strip():
         raise ValueError
     try:
-        data = Path(os.path.expanduser(file)).read_bytes()
+        with open(os.path.expanduser(file), "rb", opener=_open_csv) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise record.RecordError("invalid_csv")
+            data = stream.read()
     except OSError:
         raise record.RecordError("invalid_csv") from None
 

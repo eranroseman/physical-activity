@@ -331,6 +331,7 @@ def test_weeks():
     assert fields.week_of("2027-01-03") == "2026-W53"
     assert fields.week_dates("2026-W51") == ("2026-12-14", "2026-12-20")
     assert fields.week_dates("2026-W53") == ("2026-12-28", "2027-01-03")
+    assert fields.week_dates("9999-W52") == ("9999-12-27", "9999-12-31")
     for week in ("2026-W54", "2025-W53", "2026-51", "weeks/2026-W51.md", "2026-W51\n", None):
         with pytest.raises(ValueError):
             fields.week_dates(week)

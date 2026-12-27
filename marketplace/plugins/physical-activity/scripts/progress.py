@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from sqlite3 import Connection
 
 import adherence
+from fields import week_dates
 from history import PlanningHistory
 import record
 
@@ -29,11 +30,10 @@ def _clip(plan: dict, start: str, end: str) -> None:
 def weekly_view(history: PlanningHistory, week: str, *,
                 start: str = "0001-01-01", end: str = "9999-12-31") -> dict:
     plan = history.view(week)
-    monday = date.fromisocalendar(int(week[:4]), int(week[-2:]), 1)
-    sunday = monday + min(timedelta(days=6), date.max - monday)
-    start = max(start, monday.isoformat())
-    end = min(end, sunday.isoformat())
-    if start != monday.isoformat() or end != sunday.isoformat():
+    monday, sunday = week_dates(week)
+    start = max(start, monday)
+    end = min(end, sunday)
+    if start != monday or end != sunday:
         _clip(plan, start, end)
     outcomes = adherence.outcomes(history, plan)
     completed = history.completed(start, end)

@@ -1,6 +1,6 @@
 """Say what each entry may contain, and check values before they are saved."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 import json
 import re
 from uuid import uuid4
@@ -41,11 +41,12 @@ def week_of(day: str) -> str:
 
 
 def week_dates(week: str) -> tuple[str, str]:
-    """Return the Monday and Sunday."""
+    """Return Monday through Sunday, capped at the last representable date."""
     match = re.fullmatch(r"([0-9]{4})-W([0-9]{2})", week) if isinstance(week, str) else None
     if not match:
         raise ValueError
-    monday, sunday = (date.fromisocalendar(int(match[1]), int(match[2]), day) for day in (1, 7))
+    monday = date.fromisocalendar(int(match[1]), int(match[2]), 1)
+    sunday = monday + min(timedelta(days=6), date.max - monday)
     return monday.isoformat(), sunday.isoformat()
 
 
