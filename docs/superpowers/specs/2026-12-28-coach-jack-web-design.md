@@ -2,7 +2,7 @@
 
 ## Intent
 
-Bring the Physical Activity plugin’s coaching experience to a multi-user web app on Convex. Each person signs in to a private coaching record they can use across devices. They can talk to the coach, log a completed activity directly, review their weekly plan, and receive reminders with the browser closed.
+Build Coach Jack as a multi-user coaching web app on Convex. Each person signs in to a private coaching record they can use across devices. They can talk to the coach, log a completed activity directly, review their weekly plan, and receive reminders with the browser closed.
 
 The product is **Coach Jack** and the project slug is `coach-jack`. There are no existing users. The first hosted release is an invite-only pilot that starts with new records.
 
@@ -46,13 +46,13 @@ Store activity entries, weekly plans and confirmed changes, activity links, conf
 
 The browser’s authenticated confirmation action applies the exact server-stored proposal. Inside the write, check the active record, proposal state and the versions of all affected weeks. Closing a proposal, applying it, or replacing a link is atomic with the corresponding record update. A stale proposal offers a fresh review with the current facts. For deletion, show the scope and require a separate confirmation that is checked against the same record preview. Explain any configured backup and provider retention in the privacy notice.
 
-This design supersedes [ADR 0006](../../adr/0006-private-sqlite-record.md) for the hosted app. The legacy plugin is a reference for behavior during the port. [ADR 0004](../../adr/0004-shared-record-operations.md) still supplies the shared-operation principle. At release, adopt `coach-jack` for the project and GitHub repository. Historical plugin instructions retain the original command names where they describe the old host and its records.
+This design supersedes [ADR 0006](../../adr/0006-private-sqlite-record.md) for the hosted app. [ADR 0004](../../adr/0004-shared-record-operations.md) still supplies the shared-operation principle. At release, adopt `coach-jack` for the project and GitHub repository.
 
 ## Reminders
 
 Offer opt-in email for weekly check-ins and planned activities. Let the person choose the schedule and confirm their time zone. Send to the verified address for the signed-in account. Use a generic message with a link to Coach Jack.
 
-A Convex scheduled function finds reminders that are due and checks the current plan, outcomes, postponements and preferences before reserving them. It combines coincident invitations and rechecks eligibility immediately before sending. Mark the covered invitations sent after the email provider accepts them. Use a stable delivery key for the same email across retries, and stop automatic retries before the provider’s deduplication window expires. An activity move, completion, opt-out or deleted record invalidates a reminder before it is sent. A weekly invitation remains eligible when a coincident activity invitation is suppressed. Adapt the existing delivery rules to run on the server. [Delivery rules](../../../marketplace/plugins/physical-activity/references/reminders.md#check-at-delivery-or-in-conversation) · [Resend deduplication](https://resend.com/docs/dashboard/emails/idempotency-keys)
+A Convex scheduled function finds reminders that are due and checks the current plan, outcomes, postponements and preferences before reserving them. It combines coincident invitations and rechecks eligibility immediately before sending. Mark the covered invitations sent after the email provider accepts them. Use a stable delivery key for the same email across retries, and stop automatic retries before the provider’s deduplication window expires. An activity move, completion, opt-out or deleted record invalidates a reminder before it is sent. A weekly invitation remains eligible when a coincident activity invitation is suppressed. [Resend deduplication](https://resend.com/docs/dashboard/emails/idempotency-keys)
 
 ## Acceptance
 
