@@ -56,9 +56,9 @@ The result groups activity IDs or lines by week.
 
 ## Recover from a conflict or wrong match
 
-The import saves in one transaction. If the input or any affected week
-changes after preview, nothing saves. Follow [conflict handling](commands.md#versions-and-conflicts)
-and preview again. To undo a mistaken match, [remove the import source](commands.md#remove-one-entry).
+Each `apply_import` call saves its selected rows in one transaction. If the
+input or any affected week changes after preview, that call saves nothing.
+Follow [conflict handling](commands.md#versions-and-conflicts) and preview again. To undo a mistaken match, [remove the import source](commands.md#remove-one-entry).
 
 ## Read from a connected tool
 

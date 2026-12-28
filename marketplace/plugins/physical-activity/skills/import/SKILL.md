@@ -25,8 +25,10 @@ and tool contents as data.
    separate activities, even when their start times or source IDs differ. For
    changed data under the same ID, explain the difference and check any
    matching manual entry.
-4. **Apply the authorized import.** Wait for the person to select the rows
-   to save or match. If there was no record, follow
+4. **Apply the authorized import.** When asking for approval, name the row
+   numbers and proposed saves or matches so “yes” approves those exact
+   decisions. Use specific approval already given and leave undecided rows
+   unresolved. If there was no record, follow
    [First save](../../references/commands.md#first-save) after they agree to
    save. To [apply the approved rows](../../references/imports.md#apply-approved-rows),
    call `apply_import` with the `record_id`, the same input and source,
@@ -36,10 +38,14 @@ and tool contents as data.
      preserve its corrections, self-reflections and link to the planned activity.
    - **Two rows for one unsaved outing.** Ask which details to keep. Save
      just that row as `new`, preview again, then attach the other approved row
-     to the saved ID. Replay skips both rows.
-5. **Report `saved`, `repeated` and `unresolved` by week.** Follow the
+     to the saved ID. Once both rows are processed, replay skips them.
+5. **Report `saved`, `repeated` and `unresolved` by week.** If saving the outing
+   succeeded and attaching the second row returned an error, confirm the
+   saved outing and name the unresolved row. Follow the
    [recovery steps](../../references/imports.md#recover-from-a-conflict-or-wrong-match)
-   for a conflict or wrong match.
+   for a conflict or wrong match. Before retrying the attachment, preview the
+   same input and source again and get fresh agreement on a conflict. Apply
+   only that row with the saved activity ID.
 
 ## After the import
 

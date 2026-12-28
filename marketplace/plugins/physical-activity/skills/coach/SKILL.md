@@ -31,10 +31,12 @@ the saved activity ID.
   "physical-activity:onboard".
 - **An activity goal, weekly plan, change to a planned activity, skip or substitution.**
   Call the Skill tool with "physical-activity:plan".
-- **Reflecting on how the week went.** Call the Skill tool with
-  "physical-activity:check-in".
-- **Recorded totals, adherence numbers, trends or a comparison.** Call the Skill tool with
-  "physical-activity:progress".
+- **Review the week together.** Call the Skill tool with
+  "physical-activity:check-in" for requests like “Can we talk through how my
+  week went?”
+- **Report recorded totals, adherence numbers, trends or comparisons.** Call
+  the Skill tool with "physical-activity:progress" for requests like “How many
+  minutes did I log this week?”
 - **An activity CSV or a request to import tracked workouts.** Call the Skill
   tool with "physical-activity:import".
 - **Reminder preferences or scheduled checks.** Follow

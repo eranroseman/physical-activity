@@ -14,11 +14,13 @@ immediately. A quick log needs no interview.
    [First save](../../references/commands.md#first-save).
 2. **Resume from confirmed answers.** Use `read` on `profile`,
    `preferences` and `goals`. A missing topic is open.
-3. **Ask one question at a time.** Follow what matters to them, including why
-   they want to be active, what they'd like to do, current activity and past
-   experiences. Motivation can change even when their reasons stay the same.
-   Explore preferred activities, equipment, surroundings, available time and
-   likely barriers. Invite relevant limitations and health considerations.
+3. **Ask one question at a time.** When exploring their reasons, ask what
+   they'd like being more active to make possible. Let them answer in their
+   own words before offering examples. Follow what matters to them, including
+   what they'd like to do, current activity and past experiences. Motivation
+   can change even when their reasons stay the same. Explore preferred
+   activities, equipment, surroundings, available time and likely barriers.
+   Invite relevant limitations and health considerations.
 4. **Save each answer as they give it.** `update` only the
    [onboarding fields](../../references/commands.md#onboarding) they confirm,
    using that section's version. Acknowledge the returned fields and keep the

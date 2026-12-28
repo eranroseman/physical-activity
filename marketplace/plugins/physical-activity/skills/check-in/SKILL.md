@@ -19,8 +19,9 @@ Start when the person requests or accepts a review. Follow
 [the weekly review commands](../../references/commands.md#weekly-review).
 
 1. **Log new activity.** Call the Skill tool with "physical-activity:log" to
-   save anything newly reported and return its receipt. Keep the saved IDs for
-   any plan decision and the summary. A quick log ends with its receipt.
+   save anything newly reported and return its receipt. If they only asked
+   to log, end with the receipt. If they asked for or accepted a review, carry
+   the saved activity IDs into the review for any plan decision and the summary.
 2. **Open the week.** Follow
    [First save](../../references/commands.md#first-save). Use the requested or
    invited Monday–Sunday week. With `read` on `reviews`, resume from
