@@ -10,8 +10,10 @@ dist/
 # Test caches
 .pytest_cache/
 
-# Node: installed dependencies for the promptfoo eval suite
-/evals/node_modules/
+# Node and web development
+node_modules/
+.convex/
+/playwright/.auth/
 
 # Generated eval run output
 /evals/results/
