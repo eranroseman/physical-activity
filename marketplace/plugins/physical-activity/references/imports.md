@@ -2,6 +2,8 @@
 
 Follow [Run a command](commands.md#run-a-command).
 
+## Preview a CSV
+
 Read the UTF-8 CSV wherever the host can access it. Leave it in place and
 unchanged. Use an absolute path, a path relative to the working folder or
 `~/Downloads/dance.csv`. Use `date` (local YYYY-MM-DD),
@@ -10,7 +12,10 @@ unchanged. Use an absolute path, a path relative to the working folder or
 `source` name across exports from one device or service.
 
 Call `preview` with `{"file":"dance.csv","source":"watch"}`.
-It returns `version`, to pass on unchanged, and `rows` with these fields.
+
+## Preview results
+
+The preview returns `version`, to pass on unchanged, and `rows` with these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -31,9 +36,13 @@ It returns `version`, to pass on unchanged, and `rows` with these fields.
 The match suggestions treat `dance` and `dancing` as the same activity type.
 The saved activity keeps its label when confirming a match.
 
-Call `apply_import` with the same file and source, the preview's `version` and a
-decision for each resolved line. An activity ID attaches the source and
-preserves all corrections and links. For example, after confirming a match, use
+## Apply approved rows
+
+Call `apply_import` with the same `file` or
+[`activities` batch](#connected-activity-rows), the same `source`, the
+preview's `version` and a decision for each resolved line. An activity ID
+attaches the source and preserves all corrections and links. For example,
+after confirming a match, use
 `{"record_id":"0123456789abcdef0123456789abcdef","file":"dance.csv","source":"watch","version":"v1","decisions":{"2":"a-789"}}`.
 For two walks confirmed as distinct, the decisions are `{"2":"new","3":"new"}`.
 
@@ -44,6 +53,8 @@ The result groups activity IDs or lines by week.
 | `saved` | IDs of activities added or matched. |
 | `repeated` | IDs already imported. |
 | `unresolved` | Undecided or invalid rows. The week is `unknown` for a bad date. |
+
+## Recover from a conflict or wrong match
 
 The import saves in one transaction. If the input or any affected week
 changes after preview, nothing saves. Follow [conflict handling](commands.md#versions-and-conflicts)
@@ -61,8 +72,9 @@ Fetch completed activities for the agreed import. Request activity type, local
 date and time, duration and stable activity ID when the tool supports field
 selection. If the tool would return broader history, routes or health
 measurements, offer a CSV containing the import fields. On a tool error, say
-what could be read and offer a retry or a CSV. Normalize the rows below and
-pass them to the import preview. Save only rows the person confirms there.
+what could be read and offer a retry or a CSV. Normalize the results as
+[connected activity rows](#connected-activity-rows) and pass them to the
+import preview. Save only rows the person confirms there.
 
 ## Connected activity rows
 
