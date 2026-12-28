@@ -214,3 +214,29 @@ test("a crashed first attempt recovers with its reserved request and purges with
   expect(await deliveries()).toEqual([]);
   expect(await t.run(({ db }) => db.query("reminderSlots").collect())).toEqual([]);
 });
+
+test("future daily postponements cannot hide a due check-in from an older week", async () => {
+  const { t, fridayId, settings, update, tick, mail, deliveries } = await setup("2026-11-27T14:00Z");
+  await update({ ...settings, daily: { enabled: true, fallbackTime: "23:00" } });
+  await t.run(async ({ db }) => {
+    const plan = (await db.get("plannedActivities", fridayId))!;
+    const { recordId, planId, original, originalWeek, effective, effectiveWeek, version, state } = plan;
+    for (let i = 0; i < 100; i++) {
+      const plannedId = await db.insert("plannedActivities", {
+        recordId, planId, original, originalWeek, effective, effectiveWeek, version, state,
+      });
+      await db.insert("reminderSlots", {
+        recordId, plannedId, date: "2026-12-18", occurrenceId: `daily:${plannedId}:2026-12-18`,
+        until: "2026-12-19T10:00", postponedEnd: "2026-12-19",
+      });
+    }
+    await db.insert("reminderSlots", {
+      recordId, date: "2026-11-27", occurrenceId: "weekly:2026-W48",
+      until: "2026-12-18T07:00", postponedEnd: "2026-12-25",
+    });
+    await db.insert("reviews", { recordId, week: "2026-W50", answers: {}, complete: true });
+  });
+  await tick("2026-12-18T13:00Z");
+  expect(mail).toHaveBeenCalledTimes(1);
+  expect(await deliveries()).toMatchObject([{ slots: ["weekly:2026-W48"], status: "sent" }]);
+});

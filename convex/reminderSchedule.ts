@@ -20,7 +20,9 @@ export function instant(date: Temporal.PlainDate, time: string, zone: string) {
 type Identity = Pick<Doc<"reminderSlots">, "occurrenceId" | "date" | "plannedId">;
 type Slot = Identity & { due: number; end: number; saved: Doc<"reminderSlots"> | null };
 
-export async function schedule(ctx: QueryCtx, record: Doc<"records">, now: number) {
+export async function schedule(
+  ctx: QueryCtx, record: Doc<"records">, now: number, scope: "dispatch" | "coach" = "dispatch",
+) {
   const { _id: recordId, timeZone, reminders } = record;
   const slots: Slot[] = [];
   let nextDue: number | undefined;
@@ -33,9 +35,15 @@ export async function schedule(ctx: QueryCtx, record: Doc<"records">, now: numbe
   nextDue = instant(monday.add({ weeks: 1 }), "00:00", timeZone);
   let afterDue = nextDue;
 
-  const postponed = await ctx.db.query("reminderSlots").withIndex("by_record_end", (q) =>
-    q.eq("recordId", recordId).gte("postponedEnd", today)).take(100);
-  const weeks = new Set([weekOf(today), ...postponed.map((s) => weekOf(s.date))]);
+  // The next ISO rollover rebuilds the index. Every postponement due before
+  // then ends at most a week later. The coach can also move later invitations.
+  const horizon = monday.add({ weeks: 2 }).toString();
+  const postponed = ctx.db.query("reminderSlots").withIndex("by_record_end", (q) => {
+    const active = q.eq("recordId", recordId).gte("postponedEnd", today);
+    return scope === "coach" ? active : active.lte("postponedEnd", horizon);
+  });
+  const weeks = new Set([weekOf(today)]);
+  for await (const slot of postponed) weeks.add(weekOf(slot.date));
 
   async function add(identity: Identity, due: number, end: number) {
     const saved = await ctx.db.query("reminderSlots").withIndex("by_record_slot", (q) =>

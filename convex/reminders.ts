@@ -49,7 +49,7 @@ export const eligible = internalQuery({
   returns: v.array(v.object({ occurrenceId: v.string(), localTime: v.string(), timeZone: v.string() })),
   handler: async (ctx, turn) => {
     const { record } = await running(ctx, turn);
-    const { slots } = await schedule(ctx, record, Date.now());
+    const { slots } = await schedule(ctx, record, Date.now(), "coach");
     return slots.filter((slot) => !slot.saved?.deliveryId).map(({ occurrenceId, due }) => ({
       occurrenceId, timeZone: record.timeZone,
       localTime: Temporal.Instant.fromEpochMilliseconds(due).toZonedDateTimeISO(record.timeZone)
@@ -64,7 +64,7 @@ export const postpone = internalMutation({
   handler: async (ctx, { occurrenceId, until, ...turn }) => {
     const { record } = await running(ctx, turn);
     const now = Date.now();
-    const { slots } = await schedule(ctx, record, now);
+    const { slots } = await schedule(ctx, record, now, "coach");
     const slot = slots.find((s) => s.occurrenceId === occurrenceId);
     if (!slot || slot.saved?.deliveryId || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(until)) {
       throw new ConvexError("INVALID_POSTPONEMENT");
