@@ -3,6 +3,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "../convex/_generated/api";
+import { ActivityForm } from "./ActivityForm";
 import { Consent } from "./Consent";
 import { Settings } from "./Settings";
 
@@ -38,13 +39,14 @@ function SignIn() {
 function CoachingRecord() {
   const record = useQuery(api.records.current, {});
   const start = useMutation(api.records.start);
+  const save = useMutation(api.activities.log);
 
   if (record === undefined) return <p role="status">Loading your coaching record…</p>;
 
   return (
     <>
       {record === null ? <Consent start={(timeZone) => start({ timeZone })} /> : (
-        <p>Welcome to the Coach Jack pilot.</p>
+        <ActivityForm key={record.recordId} {...record} save={save} />
       )}
       <Settings record={record} />
     </>

@@ -1,0 +1,41 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { ConvexError } from "convex/values";
+
+export type LocalDate = string;
+export type IsoWeek = string;
+
+function plainDate(date: LocalDate): Temporal.PlainDate {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ConvexError("INVALID_DATE");
+  try {
+    return Temporal.PlainDate.from(date, { overflow: "reject" });
+  } catch {
+    throw new ConvexError("INVALID_DATE");
+  }
+}
+
+export function validateLocalDate(date: string): LocalDate {
+  return plainDate(date).toString();
+}
+
+export function localDateAt(epochMs: number, timeZone: string): LocalDate {
+  return Temporal.Instant.fromEpochMilliseconds(epochMs).toZonedDateTimeISO(timeZone)
+    .toPlainDate().toString();
+}
+
+export function weekOf(date: LocalDate): IsoWeek {
+  const { yearOfWeek, weekOfYear } = plainDate(date);
+  const year = String(yearOfWeek).padStart(4, "0");
+  const week = String(weekOfYear).padStart(2, "0");
+  return `${year}-W${week}`;
+}
+
+export function weekBounds(week: IsoWeek): { start: LocalDate; end: LocalDate } {
+  const match = /^(\d{4})-W(\d{2})$/.exec(week);
+  if (!match) throw new ConvexError("INVALID_WEEK");
+  const januaryFourth = plainDate(`${match[1]}-01-04`);
+  const start = januaryFourth
+    .subtract({ days: januaryFourth.dayOfWeek - 1 })
+    .add({ weeks: Number(match[2]) - 1 });
+  if (weekOf(start.toString()) !== week) throw new ConvexError("INVALID_WEEK");
+  return { start: start.toString(), end: start.add({ days: 6 }).toString() };
+}

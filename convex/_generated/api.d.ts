@@ -8,7 +8,9 @@
  * @module
  */
 
+import type * as activities from "../activities.js";
 import type * as auth from "../auth.js";
+import type * as domain_calendar from "../domain/calendar.js";
 import type * as http from "../http.js";
 import type * as pilot from "../pilot.js";
 import type * as records from "../records.js";
@@ -20,7 +22,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  activities: typeof activities;
   auth: typeof auth;
+  "domain/calendar": typeof domain_calendar;
   http: typeof http;
   pilot: typeof pilot;
   records: typeof records;

@@ -17,11 +17,15 @@ function recordsByState(
   );
 }
 
-export async function requireActiveRecord(ctx: QueryCtx | MutationCtx, expectedRecordId?: RecordId) {
+export async function requireActiveRecord(
+  ctx: QueryCtx | MutationCtx,
+  expectedRecordId?: RecordId,
+  mismatchError: "ACTIVE_RECORD_REQUIRED" | "STALE_RECORD" = "ACTIVE_RECORD_REQUIRED",
+) {
   const { accountId } = await requirePilot(ctx);
   const record = await recordsByState(ctx, accountId, "active").unique();
   if (!record || (expectedRecordId !== undefined && record._id !== expectedRecordId)) {
-    throw new ConvexError("ACTIVE_RECORD_REQUIRED");
+    throw new ConvexError(mismatchError);
   }
   return record;
 }
@@ -65,6 +69,15 @@ export const start = mutation({
   },
 });
 
+function recordChildren(ctx: QueryCtx | MutationCtx, recordId: RecordId) {
+  return {
+    activities: ctx.db.query("activities").withIndex("by_record_date", (q) => q.eq("recordId", recordId)),
+    activityReceipts: ctx.db.query("activityReceipts").withIndex(
+      "by_record_submission", (q) => q.eq("recordId", recordId),
+    ),
+  };
+}
+
 export const previewDeletion = query({
   args: { recordId: v.id("records") },
   returns: v.object({
@@ -74,7 +87,11 @@ export const previewDeletion = query({
   }),
   handler: async (ctx, { recordId }) => {
     const record = await requireActiveRecord(ctx, recordId);
-    return { recordId, revision: record.revision, counts: { records: 1 } };
+    return {
+      recordId,
+      revision: record.revision,
+      counts: { records: 1, activities: record.completedActivityCount ?? 0 },
+    };
   },
 });
 
@@ -108,8 +125,16 @@ export const purge = internalMutation({
     const record = await ctx.db.get("records", recordId);
     if (record?.state !== "deleting") return;
 
-    // Drain each indexed child table in bounded batches here before deleting the parent.
-    // Reschedule this mutation with the same retired ID when more rows remain.
+    const batchSize = 100;
+    const children = recordChildren(ctx, recordId);
+    const activities = await children.activities.take(batchSize);
+    const receipts = await children.activityReceipts.take(batchSize);
+    for (const activity of activities) await ctx.db.delete("activities", activity._id);
+    for (const receipt of receipts) await ctx.db.delete("activityReceipts", receipt._id);
+    if (activities.length === batchSize || receipts.length === batchSize) {
+      await ctx.scheduler.runAfter(0, internal.records.purge, { recordId });
+      return;
+    }
     await ctx.db.delete("records", recordId);
   },
 });

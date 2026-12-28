@@ -23,7 +23,7 @@ test("deletion retires the exact active record", async () => {
     const recordId = await startFixtureRecord(alice);
     const bobsRecordId = await startFixtureRecord(bob);
     const preview = await alice.query(api.records.previewDeletion, { recordId });
-    expect(preview.counts).toEqual({ records: 1 });
+    expect(preview.counts).toEqual({ records: 1, activities: 0 });
     await expect(bob.query(api.records.previewDeletion, { recordId })).rejects.toThrow(
       "ACTIVE_RECORD_REQUIRED",
     );
