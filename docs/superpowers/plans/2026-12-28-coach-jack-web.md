@@ -156,3 +156,20 @@ type PlanChange =
 - [ ] Document the operator sequence for hosted assets, Google redirect URL, invitations, `KILO_API_KEY`, test sender address and time zone. Confirm the deployed model route and its retention terms for the privacy notice. On the dev deployment, use fictional data to verify that Kilo returns a tool call and the coach produces a reply after receiving its result. Run the adapted fictional 45-minute week and short coaching cases, excluding CSV and connected imports. Verify displayed answers against the tool receipts and persisted facts. Have a reviewer check empathy, autonomy and the clinical boundary. Verify one eligible email with the clients closed and redacted cloud logs.
 - [ ] Run `npm run verify`. Expect the web build, durable-record tests, and guidance check to pass. Run `npm run e2e:pilot` once a dev deployment and test OAuth accounts are configured. Record any blocked checks and the corresponding setup requirement.
 - [ ] Make the README the entry point for Coach Jack, with local setup and pilot verification commands. Record the GitHub repository rename to `coach-jack` and the origin update as release operations after the hosted checks pass. Commit the verification and documentation files as `Verify the Coach Jack pilot and document release`.
+
+## Review closeout
+
+The final whole-branch review verified the fixes for weekly note privacy, stale activity edits, prior-week editing and removal, local-day form defaults, identical-outing references, and reminder postponements after a schedule change. The implementation at `19b3900` passed 89 tests, guidance validation, type checking, the production build, and discovery of two hosted Playwright tests. A local Chromium smoke check found the invited Google sign-in control on the built app.
+
+| Minor finding | Disposition |
+| --- | --- |
+| Invitation revocation only tested through the viewer | Resolved. The [record tests](../../../convex/records.test.ts) exercise revocation through an existing record query and deletion preview. |
+| npm lifecycle-script warning for esbuild | Informational. A clean Linux install with Node 24 and npm 12 reproduced the warning. The locked platform binary transformed TypeScript and the app verification suite passed with the default script policy. |
+| ISO year boundary | Resolved. [Calendar tests](../../../convex/activities.test.ts) cover the supported date range. [Week navigation tests](../../../web/ThisWeek.test.tsx) reach the first and last supported weeks. |
+| Stale deletion preview | Resolved. The [settings test](../../../web/Settings.test.tsx) checks refreshed counts and a second explicit confirmation. |
+| Stale activity editor | Resolved. The [week view test](../../../web/ThisWeek.test.tsx) checks that a draft keeps its original version until the person reopens the latest entry. |
+| Identical completed outings | Resolved. Week rows and proposal cards share a stable reference, with a fallback for older rows. The [proposal tests](../../../convex/proposals.test.ts) check replacing a link between identical outings. |
+| CSV and evaluation excerpts in production guidance | Resolved. The [Kilo adapter test](../../../convex/coach.test.ts) checks the actual outgoing guidance in a simulated gateway request. |
+| Real Kilo coaching quality | Hosted acceptance pending. The [pilot runbook](../../coach-jack-pilot.md#check-coaching-and-delivery-on-hosted-development) requires human review of empathy, autonomy, and clinical boundaries with fictional accounts. |
+
+The [pilot runbook](../../coach-jack-pilot.md) records the hosted checks for Google sign-in, cross-device and cross-account behavior, Kilo routing and retention, and Resend delivery. Those checks require an authorized development deployment and the fictional test setup. Production publication and the GitHub rename follow hosted acceptance.
