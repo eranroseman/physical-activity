@@ -35,7 +35,7 @@ For a local UI and callback routing check, use a fresh checkout and start `npx c
 
 Record two manual outcomes before the automated smoke. Sign in to the hosted dev app with an invited Google test user, confirm the consent page and start a record in `America/Chicago`. In a separate fresh browser context, sign in with the uninvited test user. Confirm **Invitation required**, with no record controls or model call. Record outcomes and the tested revision without attaching credentials or session data.
 
-Install the Playwright browser and capture each state file through a fresh Playwright Codegen invocation with no preloaded storage. In each open window, sign in manually, return to Coach Jack, wait for the consent screen or **Talk to Coach Jack**, then close the window to save the state. Use Alice's same Google account in two separate sign-ins and Bob's distinct account in the third. Keep the files private and remove them after testing. [Playwright authentication](https://playwright.dev/docs/auth)
+Install the Playwright browser and capture each state file through a fresh Playwright Codegen invocation with no preloaded storage. In each open window, sign in manually, return to Coach Jack, wait for the consent screen or **Talk to Coach Jack**, then close the window to save the state. Use Alice's Google account for three independent sign-ins. The shared-week test uses `alice-1.json` and `alice-2.json`. The isolation test uses `alice-isolation.json` and a separate sign-in with Bob's Google account. Capture fresh states for the cases you plan to run each time. Convex Auth rotates refresh tokens during use, so an earlier run may have invalidated the token saved in a file. Keep the files private and remove them after testing. [Playwright authentication](https://playwright.dev/docs/auth)
 
 ```sh
 export PILOT_BASE_URL='https://<dev-deployment>.convex.site'
@@ -43,6 +43,7 @@ npx playwright install chromium
 mkdir -p playwright/.auth
 npx playwright codegen --save-storage=playwright/.auth/alice-1.json "$PILOT_BASE_URL"
 npx playwright codegen --save-storage=playwright/.auth/alice-2.json "$PILOT_BASE_URL"
+npx playwright codegen --save-storage=playwright/.auth/alice-isolation.json "$PILOT_BASE_URL"
 npx playwright codegen --save-storage=playwright/.auth/bob.json "$PILOT_BASE_URL"
 npm run e2e:pilot
 ```

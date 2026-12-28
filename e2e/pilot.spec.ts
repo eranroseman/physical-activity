@@ -6,6 +6,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 const statePaths = {
   alice1: "playwright/.auth/alice-1.json",
   alice2: "playwright/.auth/alice-2.json",
+  aliceIsolation: "playwright/.auth/alice-isolation.json",
   bob: "playwright/.auth/bob.json",
 };
 const setup = "See docs/coach-jack-pilot.md for hosted dev setup and Google session capture.";
@@ -16,12 +17,16 @@ test.beforeAll(async () => {
   if (!url) throw new Error(`Set PILOT_BASE_URL to the hosted development app URL. ${setup}`);
   pilotUrl = new URL(url);
   if (pilotUrl.protocol !== "https:") throw new Error(`PILOT_BASE_URL must use HTTPS. ${setup}`);
-  for (const path of Object.values(statePaths)) {
+});
+
+async function requireStates(...states: (keyof typeof statePaths)[]) {
+  for (const state of states) {
+    const path = statePaths[state];
     await access(path, constants.R_OK).catch(() => {
       throw new Error(`Missing or unreadable session file ${path}. ${setup}`);
     });
   }
-});
+}
 
 async function openPilot(browser: Browser, state: keyof typeof statePaths) {
   const page = await browser.newPage({ storageState: statePaths[state] });
@@ -72,48 +77,56 @@ async function proposal(page: Page, message: string, activity: string, minutes: 
   return card;
 }
 
-test("the same account shares a week across independent browser sessions", async ({ browser }) => {
-  const alice1 = await openPilot(browser, "alice1");
-  const alice2 = await openPilot(browser, "alice2");
-  const marker = randomUUID().slice(0, 8);
-  const chatActivity = `fictional Alice walk ${marker}`;
-  const formActivity = `fictional Alice cycle ${marker}`;
-  const date = await logFromForm(alice2, formActivity, "20");
-  await send(alice1, `For this fictional pilot, log my completed activity with the exact type "${chatActivity}" on ${date} for 25 minutes.`);
-  await expect(alice1.getByRole("log").getByText("Activity saved.", { exact: true })).toBeVisible();
-  for (const page of [alice1, alice2]) {
-    const week = await openWeek(page);
-    await expect(week.getByRole("listitem").filter({ hasText: `${date} · ${chatActivity} · 25 min` })).toHaveCount(1);
-    await expect(week.getByRole("listitem").filter({ hasText: `${date} · ${formActivity} · 20 min` })).toHaveCount(1);
-  }
+test.describe("Shared week", () => {
+  test.beforeAll(() => requireStates("alice1", "alice2"));
 
-  const oldActivity = `fictional Alice swim ${marker}`;
-  const newActivity = `fictional Alice dance ${marker}`;
-  const createPlan = (activity: string, minutes: number) =>
-    `For this fictional pilot, propose a new plan for the ISO week containing ${date}. It has exactly one item, "${activity}", on ${date} for ${minutes} minutes, light intensity, flexible time. Show the confirmation card.`;
-  const stale = await proposal(alice1, createPlan(oldActivity, 12), oldActivity, 12);
-  const current = await proposal(alice2, createPlan(newActivity, 18), newActivity, 18);
-  await current.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(current.getByRole("status")).toHaveText("Plan updated.");
-  await stale.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(stale.getByRole("status")).toHaveText("The facts changed. Ask Coach Jack for a fresh review.");
-  const updated = await openWeek(alice1);
-  await expect(updated.getByRole("listitem").filter({ hasText: `${newActivity} · 18 min` })).toHaveCount(1);
-  await expect(updated.getByRole("listitem").filter({ hasText: oldActivity })).toHaveCount(0);
+  test("the same account shares a week across independent browser sessions", async ({ browser }) => {
+    const alice1 = await openPilot(browser, "alice1");
+    const alice2 = await openPilot(browser, "alice2");
+    const marker = randomUUID().slice(0, 8);
+    const chatActivity = `fictional Alice walk ${marker}`;
+    const formActivity = `fictional Alice cycle ${marker}`;
+    const date = await logFromForm(alice2, formActivity, "20");
+    await send(alice1, `For this fictional pilot, log my completed activity with the exact type "${chatActivity}" on ${date} for 25 minutes.`);
+    await expect(alice1.getByRole("log").getByText("Activity saved.", { exact: true })).toBeVisible();
+    for (const page of [alice1, alice2]) {
+      const week = await openWeek(page);
+      await expect(week.getByRole("listitem").filter({ hasText: `${date} · ${chatActivity} · 25 min` })).toHaveCount(1);
+      await expect(week.getByRole("listitem").filter({ hasText: `${date} · ${formActivity} · 20 min` })).toHaveCount(1);
+    }
+
+    const oldActivity = `fictional Alice swim ${marker}`;
+    const newActivity = `fictional Alice dance ${marker}`;
+    const createPlan = (activity: string, minutes: number) =>
+      `For this fictional pilot, propose a new plan for the ISO week containing ${date}. It has exactly one item, "${activity}", on ${date} for ${minutes} minutes, light intensity, flexible time. Show the confirmation card.`;
+    const stale = await proposal(alice1, createPlan(oldActivity, 12), oldActivity, 12);
+    const current = await proposal(alice2, createPlan(newActivity, 18), newActivity, 18);
+    await current.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(current.getByRole("status")).toHaveText("Plan updated.");
+    await stale.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(stale.getByRole("status")).toHaveText("The facts changed. Ask Coach Jack for a fresh review.");
+    const updated = await openWeek(alice1);
+    await expect(updated.getByRole("listitem").filter({ hasText: `${newActivity} · 18 min` })).toHaveCount(1);
+    await expect(updated.getByRole("listitem").filter({ hasText: oldActivity })).toHaveCount(0);
+  });
 });
 
-test("a different account sees only its own week", async ({ browser }) => {
-  const alice = await openPilot(browser, "alice1");
-  const bob = await openPilot(browser, "bob");
-  const marker = randomUUID().slice(0, 8);
-  const aliceActivity = `fictional Alice row ${marker}`;
-  const bobActivity = `fictional Bob swim ${marker}`;
-  const aliceDate = await logFromForm(alice, aliceActivity, "14");
-  const bobDate = await logFromForm(bob, bobActivity, "16");
-  const bobWeek = await openWeek(bob);
-  await expect(bobWeek.getByRole("listitem").filter({ hasText: `${bobDate} · ${bobActivity} · 16 min` })).toHaveCount(1);
-  await expect(bobWeek.getByRole("listitem").filter({ hasText: aliceActivity })).toHaveCount(0);
-  const aliceWeek = await openWeek(alice);
-  await expect(aliceWeek.getByRole("listitem").filter({ hasText: `${aliceDate} · ${aliceActivity} · 14 min` })).toHaveCount(1);
-  await expect(aliceWeek.getByRole("listitem").filter({ hasText: bobActivity })).toHaveCount(0);
+test.describe("Account isolation", () => {
+  test.beforeAll(() => requireStates("aliceIsolation", "bob"));
+
+  test("a different account sees only its own week", async ({ browser }) => {
+    const alice = await openPilot(browser, "aliceIsolation");
+    const bob = await openPilot(browser, "bob");
+    const marker = randomUUID().slice(0, 8);
+    const aliceActivity = `fictional Alice row ${marker}`;
+    const bobActivity = `fictional Bob swim ${marker}`;
+    const aliceDate = await logFromForm(alice, aliceActivity, "14");
+    const bobDate = await logFromForm(bob, bobActivity, "16");
+    const bobWeek = await openWeek(bob);
+    await expect(bobWeek.getByRole("listitem").filter({ hasText: `${bobDate} · ${bobActivity} · 16 min` })).toHaveCount(1);
+    await expect(bobWeek.getByRole("listitem").filter({ hasText: aliceActivity })).toHaveCount(0);
+    const aliceWeek = await openWeek(alice);
+    await expect(aliceWeek.getByRole("listitem").filter({ hasText: `${aliceDate} · ${aliceActivity} · 14 min` })).toHaveCount(1);
+    await expect(aliceWeek.getByRole("listitem").filter({ hasText: bobActivity })).toHaveCount(0);
+  });
 });
