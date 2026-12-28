@@ -2,9 +2,9 @@
 
 Judge each run against its [evaluation case](../docs/evals.md) and the
 [release checks](../docs/evals.md#recommended-release-checks).
-A complete Codex review covers both pilots and 24 short cases. The reminder
+A complete Codex review covers both pilots and 25 short cases. The reminder
 case has four independent deliveries and four discovery cases run on both
-routes, for a total of 33 runs. Review the installed Claude Code handoff
+routes, for a total of 34 runs. Review the installed Claude Code handoff
 using its local transcript and receipts. [Run the same handoff in Claude Code](README.md#run-the-same-handoff-in-claude-code)
 
 ## Build the review packet
