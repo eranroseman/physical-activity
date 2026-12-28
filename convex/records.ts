@@ -69,13 +69,13 @@ export const start = mutation({
   },
 });
 
-function recordChildren(ctx: QueryCtx | MutationCtx, recordId: RecordId) {
-  return {
-    activities: ctx.db.query("activities").withIndex("by_record_date", (q) => q.eq("recordId", recordId)),
-    activityReceipts: ctx.db.query("activityReceipts").withIndex(
+function recordChildren(ctx: MutationCtx, recordId: RecordId) {
+  return [
+    ctx.db.query("activities").withIndex("by_record_date", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("activityReceipts").withIndex(
       "by_record_submission", (q) => q.eq("recordId", recordId),
     ),
-  };
+  ];
 }
 
 export const previewDeletion = query({
@@ -125,13 +125,12 @@ export const purge = internalMutation({
     const record = await ctx.db.get("records", recordId);
     if (record?.state !== "deleting") return;
 
-    const batchSize = 100;
-    const children = recordChildren(ctx, recordId);
-    const activities = await children.activities.take(batchSize);
-    const receipts = await children.activityReceipts.take(batchSize);
-    for (const activity of activities) await ctx.db.delete("activities", activity._id);
-    for (const receipt of receipts) await ctx.db.delete("activityReceipts", receipt._id);
-    if (activities.length === batchSize || receipts.length === batchSize) {
+    // Drain one child table per transaction. Four documents of up to 1 MiB
+    // leave room for the reads and deletes within Convex's 16 MiB limits.
+    for (const children of recordChildren(ctx, recordId)) {
+      const batch = await children.take(4);
+      if (batch.length === 0) continue;
+      for (const child of batch) await ctx.db.delete(child._id);
       await ctx.scheduler.runAfter(0, internal.records.purge, { recordId });
       return;
     }

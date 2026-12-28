@@ -26,7 +26,7 @@ export function ActivityForm({ recordId, timeZone, save }: ActivityFormProps) {
     const fields = new FormData(form);
     const minutes = String(fields.get("minutes")).trim();
     const activity = {
-      type: String(fields.get("type")),
+      type: String(fields.get("type")).trim(),
       date: String(fields.get("date")),
       minutes: minutes === "" ? null : Number(minutes),
     };

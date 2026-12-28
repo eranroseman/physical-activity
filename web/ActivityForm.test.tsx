@@ -34,6 +34,7 @@ test("uses today in the person's time zone", async () => {
     expect(container.textContent).not.toContain("Activity saved");
     expect(type.value).toBe("Walk");
     expect(save.mock.calls[0][0].activity).toMatchObject({ type: "Walk", minutes: null });
+    type.value = "Walk ";
     await act(async () => button.click());
     expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0]);
     expect(container.textContent).toContain("Activity saved");

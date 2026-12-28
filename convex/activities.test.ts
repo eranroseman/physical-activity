@@ -80,19 +80,31 @@ test("an obsolete record cannot replay a submission", async () => {
     const input = { recordId, submissionId: "first", activity };
     await alice.mutation(api.activities.log, input);
     await t.run(async (ctx) => {
-      // Exceed the purge batch in both child tables.
-      for (let index = 0; index < 100; index++) {
-        const activityId = await ctx.db.insert("activities", { ...activity, recordId, version: 1 });
+      // Together these documents exceed a Convex transaction's 16 MiB read limit.
+      const notes = "x".repeat(900 * 1024);
+      for (let index = 0; index < 20; index++) {
+        const activityId = await ctx.db.insert("activities", { ...activity, recordId, version: 1, notes });
         await ctx.db.insert("activityReceipts", {
           recordId, activityId, submissionId: `fixture-${index}`, status: "saved", digest: "fixture",
         });
       }
-      await ctx.db.patch("records", recordId, { completedActivityCount: 101 });
+      await ctx.db.patch("records", recordId, { completedActivityCount: 21 });
     });
     const { revision, counts } = await alice.query(api.records.previewDeletion, { recordId });
-    expect(counts).toEqual({ records: 1, activities: 101 });
+    expect(counts).toEqual({ records: 1, activities: 21 });
     await alice.mutation(api.records.confirmDeletion, { recordId, revision });
     await expect(alice.mutation(api.activities.log, input)).rejects.toThrow("STALE_RECORD");
+    await t.mutation(internal.records.purge, { recordId });
+    const remainingActivities = await t.run(async (ctx) => (
+      await ctx.db.query("activities").withIndex("by_record_date", (q) => q.eq("recordId", recordId)).collect()
+    ).length);
+    expect(remainingActivities).toBe(17);
+    const remainingReceipts = await t.run(async (ctx) => (
+      await ctx.db.query("activityReceipts").withIndex(
+        "by_record_submission", (q) => q.eq("recordId", recordId),
+      ).collect()
+    ).length);
+    expect(remainingReceipts).toBe(21);
     const replacementId = await startFixtureRecord(alice);
     const replacement = await alice.mutation(api.activities.log, { ...input, recordId: replacementId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
