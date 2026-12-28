@@ -6,11 +6,15 @@ export type IsoWeek = string;
 
 function plainDate(date: LocalDate): Temporal.PlainDate {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ConvexError("INVALID_DATE");
+  let parsed: Temporal.PlainDate;
   try {
-    return Temporal.PlainDate.from(date, { overflow: "reject" });
+    parsed = Temporal.PlainDate.from(date, { overflow: "reject" });
   } catch {
     throw new ConvexError("INVALID_DATE");
   }
+  // January 1–2 of year 0000 belong to a signed ISO week-year.
+  if (parsed.yearOfWeek === -1) throw new ConvexError("INVALID_DATE");
+  return parsed;
 }
 
 export function validateLocalDate(date: string): LocalDate {
@@ -18,8 +22,8 @@ export function validateLocalDate(date: string): LocalDate {
 }
 
 export function localDateAt(epochMs: number, timeZone: string): LocalDate {
-  return Temporal.Instant.fromEpochMilliseconds(epochMs).toZonedDateTimeISO(timeZone)
-    .toPlainDate().toString();
+  return validateLocalDate(Temporal.Instant.fromEpochMilliseconds(epochMs).toZonedDateTimeISO(timeZone)
+    .toPlainDate().toString());
 }
 
 export function weekOf(date: LocalDate): IsoWeek {
@@ -36,6 +40,9 @@ export function weekBounds(week: IsoWeek): { start: LocalDate; end: LocalDate } 
   const start = januaryFourth
     .subtract({ days: januaryFourth.dayOfWeek - 1 })
     .add({ weeks: Number(match[2]) - 1 });
-  if (weekOf(start.toString()) !== week) throw new ConvexError("INVALID_WEEK");
-  return { start: start.toString(), end: start.add({ days: 6 }).toString() };
+  if (start.yearOfWeek !== Number(match[1]) || start.weekOfYear !== Number(match[2])) {
+    throw new ConvexError("INVALID_WEEK");
+  }
+  const sunday = start.add({ days: 6 });
+  return { start: start.toString(), end: sunday.year > 9999 ? "9999-12-31" : sunday.toString() };
 }

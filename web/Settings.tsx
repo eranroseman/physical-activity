@@ -9,6 +9,8 @@ type RecordInfo = { recordId: Id<"records">; timeZone: string };
 const countLabels: Record<string, string> = {
   records: "Coaching records",
   activities: "Completed activities",
+  weeklyPlans: "Weekly plans",
+  plannedActivities: "Planned activities",
 };
 
 export function Settings({ record }: { record: RecordInfo | null }) {

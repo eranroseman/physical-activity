@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { newPilot, startFixtureRecord } from "./test.setup";
-import { weekBounds, weekOf } from "./domain/calendar";
+import { validateLocalDate, weekBounds, weekOf } from "./domain/calendar";
 
 const activity = { type: "Walk", date: "2026-12-20", minutes: null, notes: "Park" };
 
@@ -125,4 +125,13 @@ test("uses Monday through Sunday across ISO week years", () => {
   expect(weekBounds("2026-W53")).toEqual({ start: "2026-12-28", end: "2027-01-03" });
   expect(() => weekOf("2026-02-30")).toThrow("INVALID_DATE");
   expect(() => weekBounds("2025-W53")).toThrow("INVALID_WEEK");
+});
+
+test("keeps ISO weeks within the supported local-date shape", () => {
+  expect(() => validateLocalDate("0000-01-02")).toThrow("INVALID_DATE");
+  expect(weekOf("0000-01-03")).toBe("0000-W01");
+  expect(weekBounds("0000-W01")).toEqual({ start: "0000-01-03", end: "0000-01-09" });
+  expect(() => weekBounds("0000-W00")).toThrow("INVALID_WEEK");
+  expect(weekOf("9999-12-31")).toBe("9999-W52");
+  expect(weekBounds("9999-W52")).toEqual({ start: "9999-12-27", end: "9999-12-31" });
 });

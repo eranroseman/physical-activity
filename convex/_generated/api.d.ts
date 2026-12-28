@@ -11,9 +11,12 @@
 import type * as activities from "../activities.js";
 import type * as auth from "../auth.js";
 import type * as domain_calendar from "../domain/calendar.js";
+import type * as domain_outcomes from "../domain/outcomes.js";
 import type * as http from "../http.js";
 import type * as pilot from "../pilot.js";
 import type * as records from "../records.js";
+import type * as weekFixtures from "../weekFixtures.js";
+import type * as weekly from "../weekly.js";
 
 import type {
   ApiFromModules,
@@ -25,9 +28,12 @@ declare const fullApi: ApiFromModules<{
   activities: typeof activities;
   auth: typeof auth;
   "domain/calendar": typeof domain_calendar;
+  "domain/outcomes": typeof domain_outcomes;
   http: typeof http;
   pilot: typeof pilot;
   records: typeof records;
+  weekFixtures: typeof weekFixtures;
+  weekly: typeof weekly;
 }>;
 
 /**

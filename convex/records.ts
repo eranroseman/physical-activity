@@ -75,6 +75,11 @@ function recordChildren(ctx: MutationCtx, recordId: RecordId) {
     ctx.db.query("activityReceipts").withIndex(
       "by_record_submission", (q) => q.eq("recordId", recordId),
     ),
+    ctx.db.query("weeklyPlans").withIndex("by_record_week", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("plannedActivities").withIndex("by_record_original_week", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("planRevisions").withIndex("by_record_planned_version", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("activityLinks").withIndex("by_record_planned", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("weekVersions").withIndex("by_record_week", (q) => q.eq("recordId", recordId)),
   ];
 }
 
@@ -90,7 +95,12 @@ export const previewDeletion = query({
     return {
       recordId,
       revision: record.revision,
-      counts: { records: 1, activities: record.completedActivityCount ?? 0 },
+      counts: {
+        records: 1,
+        activities: record.completedActivityCount ?? 0,
+        ...(record.weeklyPlanCount ? { weeklyPlans: record.weeklyPlanCount } : {}),
+        ...(record.plannedActivityCount ? { plannedActivities: record.plannedActivityCount } : {}),
+      },
     };
   },
 });

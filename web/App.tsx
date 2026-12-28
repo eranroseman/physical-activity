@@ -6,6 +6,7 @@ import { api } from "../convex/_generated/api";
 import { ActivityForm } from "./ActivityForm";
 import { Consent } from "./Consent";
 import { Settings } from "./Settings";
+import { ThisWeek } from "./ThisWeek";
 
 function SignIn() {
   const { signIn } = useSignInWithGoogle(api.auth);
@@ -46,7 +47,10 @@ function CoachingRecord() {
   return (
     <>
       {record === null ? <Consent start={(timeZone) => start({ timeZone })} /> : (
-        <ActivityForm key={record.recordId} {...record} save={save} />
+        <>
+          <ThisWeek key={record.recordId} {...record} />
+          <ActivityForm key={`log-${record.recordId}`} {...record} save={save} />
+        </>
       )}
       <Settings record={record} />
     </>
