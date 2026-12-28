@@ -45,6 +45,8 @@ The coach can discuss a barrier using the person's words alone. It loads activit
 
 The references use original guidance on motivational interviewing, goal setting, barriers, action planning, self-efficacy, returning after setbacks and coaching boundaries.
 
+The [motivational interviewing and behaviour change skills survey](research/motivational-interviewing-and-behaviour-change.md) compares reusable Agent Skills and identifies ontology terms for reviewing coaching interactions.
+
 ## The coaching record
 
 Both hosts use [one private SQLite database](adr/0006-private-sqlite-record.md) from any local folder. [Where your data goes](privacy.md) explains access, what the provider receives and what deletion leaves behind. The [record commands](../marketplace/plugins/physical-activity/references/commands.md) define the fields the skills can show or change.
