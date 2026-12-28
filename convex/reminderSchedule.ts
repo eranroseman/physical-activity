@@ -52,8 +52,14 @@ export async function schedule(
       const [day, time] = saved.until.split("T");
       const replacement = Temporal.PlainDate.from(day);
       due = instant(replacement, time, timeZone);
-      end = identity.plannedId ? instant(replacement.add({ days: 1 }), "00:00", timeZone)
-        : instant(replacement.add({ weeks: 1 }), time, timeZone);
+      if (identity.plannedId) {
+        end = instant(replacement.add({ days: 1 }), "00:00", timeZone);
+      } else {
+        const days = (weekly.weekday - replacement.dayOfWeek + 7) % 7;
+        const next = replacement.add({ days });
+        end = instant(next, weekly.time, timeZone);
+        if (end <= due) end = instant(next.add({ weeks: 1 }), weekly.time, timeZone);
+      }
     }
     if (end > now) slots.push({ ...identity, due, end, saved });
   }

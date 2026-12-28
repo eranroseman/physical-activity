@@ -240,3 +240,59 @@ test("future daily postponements cannot hide a due check-in from an older week",
   expect(mail).toHaveBeenCalledTimes(1);
   expect(await deliveries()).toMatchObject([{ slots: ["weekly:2026-W48"], status: "sent" }]);
 });
+
+test("a postponed weekly slot expires at the next configured check-in", async () => {
+  const { alice, turn, update, settings, tick, deliveries } = await setup("2026-12-21T00:00Z");
+  await update({ ...settings, weekly: { enabled: true, weekday: 7, time: "18:00" } });
+  await alice.mutation(internal.reminders.postpone, {
+    ...turn, occurrenceId: "weekly:2026-W51", until: "2026-12-21T09:00",
+  });
+  await tick("2026-12-28T00:00Z");
+  expect(await deliveries()).toMatchObject([{ slots: ["weekly:2026-W52"], status: "sent" }]);
+});
+
+test("a distant postponement follows current local time and ends at the updated same-day slot", async () => {
+  const { alice, turn, update, settings, tick, deliveries, mail } = await setup("2026-12-07T00:00Z");
+  await update({ ...settings, weekly: { enabled: true, weekday: 7, time: "18:00" } });
+  await alice.mutation(internal.reminders.postpone, {
+    ...turn, occurrenceId: "weekly:2026-W49", until: "2026-12-21T09:00",
+  });
+  await alice.mutation(internal.coachingFacts.saveReview, { ...turn, week: "2026-W51", answers: {}, complete: true });
+  await update({ ...settings, timeZone: "America/Los_Angeles", weekly: { enabled: true, weekday: 1, time: "10:00" } });
+  await tick("2026-12-21T16:59Z");
+  expect(mail).not.toHaveBeenCalled();
+  await tick("2026-12-21T17:00Z");
+  expect(await deliveries()).toMatchObject([{
+    slots: ["weekly:2026-W49"], deadline: Date.parse("2026-12-21T18:00Z"),
+  }]);
+});
+
+test.each(["expired", "deleting"])("late provider acceptance when the delivery is %s", async (state) => {
+  const { t, alice, recordId, update, tick, deliveries, mail } = await setup();
+  await update();
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => { release = resolve; });
+  let started!: () => void;
+  const submitted = new Promise<void>((resolve) => { started = resolve; });
+  mail.mockImplementationOnce(() => { started(); return response; });
+  const inflight = t.action(internal.reminderDelivery.deliver, { recordId });
+  await submitted;
+  if (state === "expired") {
+    await tick("2026-12-19T14:00Z");
+    expect(await deliveries()).toMatchObject([{ status: "uncertain" }]);
+  } else {
+    const { revision } = await alice.query(api.records.previewDeletion, { recordId });
+    await alice.mutation(api.records.confirmDeletion, { recordId, revision });
+  }
+  release(Response.json({ id: "late-acceptance" }));
+  await inflight;
+  expect(mail).toHaveBeenCalledTimes(1);
+  const [row] = await deliveries();
+  if (state === "expired") {
+    expect(row).toMatchObject({ status: "sent", providerId: "late-acceptance" });
+    expect(row.retryAt).toBeUndefined();
+  } else {
+    expect(row.status).toBe("pending");
+    expect(row.providerId).toBeUndefined();
+  }
+});

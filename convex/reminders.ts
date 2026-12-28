@@ -74,6 +74,7 @@ export const postpone = internalMutation({
     if (!clock.test(time) || instant(date, time, record.timeZone) <= Math.max(now, slot.due)) {
       throw new ConvexError("INVALID_POSTPONEMENT");
     }
+    // Index a conservative local date. Schedule resolves the exact expiry from current preferences.
     const postponedEnd = slot.plannedId ? day : date.add({ weeks: 1 }).toString();
     if (slot.saved) await ctx.db.patch("reminderSlots", slot.saved._id, { until, postponedEnd });
     else await ctx.db.insert("reminderSlots", {
@@ -164,7 +165,10 @@ export const accept = internalMutation({
   returns: v.null(),
   handler: async (ctx, { deliveryId, providerId }) => {
     const row = await ctx.db.get("reminderDeliveries", deliveryId);
-    if (row?.status === "pending") await ctx.db.patch("reminderDeliveries", deliveryId, {
+    if (!row || (row.status !== "pending" && row.status !== "uncertain")) return;
+    const record = await ctx.db.get("records", row.recordId);
+    if (record?.state !== "active") return;
+    await ctx.db.patch("reminderDeliveries", deliveryId, {
       status: "sent", providerId, retryAt: undefined, queued: undefined, request: undefined,
     });
   },
