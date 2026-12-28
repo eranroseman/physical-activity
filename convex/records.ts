@@ -1,0 +1,115 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { requirePilot } from "./pilot";
+
+export type RecordId = Id<"records">;
+
+function recordsByState(
+  ctx: QueryCtx | MutationCtx,
+  accountId: Id<"users">,
+  state: Doc<"records">["state"],
+) {
+  return ctx.db.query("records").withIndex("by_account_state", (q) =>
+    q.eq("accountId", accountId).eq("state", state),
+  );
+}
+
+export async function requireActiveRecord(ctx: QueryCtx | MutationCtx, expectedRecordId?: RecordId) {
+  const { accountId } = await requirePilot(ctx);
+  const record = await recordsByState(ctx, accountId, "active").unique();
+  if (!record || (expectedRecordId !== undefined && record._id !== expectedRecordId)) {
+    throw new ConvexError("ACTIVE_RECORD_REQUIRED");
+  }
+  return record;
+}
+
+export const current = query({
+  args: {},
+  returns: v.union(v.null(), v.object({ recordId: v.id("records"), timeZone: v.string() })),
+  handler: async (ctx) => {
+    const { accountId } = await requirePilot(ctx);
+    const record = await recordsByState(ctx, accountId, "active").unique();
+    return record ? { recordId: record._id, timeZone: record.timeZone } : null;
+  },
+});
+
+export const start = mutation({
+  args: { timeZone: v.string() },
+  returns: v.id("records"),
+  handler: async (ctx, { timeZone }): Promise<RecordId> => {
+    const { accountId } = await requirePilot(ctx);
+    const existing = await recordsByState(ctx, accountId, "active").unique();
+    if (existing) return existing._id;
+
+    let confirmedTimeZone: string;
+    try {
+      confirmedTimeZone = Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(
+        timeZone.trim(),
+      ).timeZoneId;
+    } catch {
+      throw new ConvexError("INVALID_TIME_ZONE");
+    }
+    if (confirmedTimeZone.startsWith("+") || confirmedTimeZone.startsWith("-")) {
+      throw new ConvexError("INVALID_TIME_ZONE");
+    }
+
+    return await ctx.db.insert("records", {
+      accountId,
+      state: "active",
+      revision: 0,
+      timeZone: confirmedTimeZone,
+    });
+  },
+});
+
+export const previewDeletion = query({
+  args: { recordId: v.id("records") },
+  returns: v.object({
+    recordId: v.id("records"),
+    revision: v.number(),
+    counts: v.record(v.string(), v.number()),
+  }),
+  handler: async (ctx, { recordId }) => {
+    const record = await requireActiveRecord(ctx, recordId);
+    return { recordId, revision: record.revision, counts: { records: 1 } };
+  },
+});
+
+export const confirmDeletion = mutation({
+  args: { recordId: v.id("records"), revision: v.number() },
+  returns: v.union(v.literal("deleting"), v.literal("stale")),
+  handler: async (ctx, { recordId, revision }): Promise<"deleting" | "stale"> => {
+    const record = await requireActiveRecord(ctx, recordId);
+    if (record.revision !== revision) return "stale";
+
+    await ctx.db.patch("records", recordId, { state: "deleting" });
+    await ctx.scheduler.runAfter(0, internal.records.purge, { recordId });
+    return "deleting";
+  },
+});
+
+export const deletionStatus = query({
+  args: {},
+  returns: v.union(v.null(), v.literal("deleting")),
+  handler: async (ctx) => {
+    const { accountId } = await requirePilot(ctx);
+    const pending = await recordsByState(ctx, accountId, "deleting").first();
+    return pending ? "deleting" as const : null;
+  },
+});
+
+export const purge = internalMutation({
+  args: { recordId: v.id("records") },
+  returns: v.null(),
+  handler: async (ctx, { recordId }) => {
+    const record = await ctx.db.get("records", recordId);
+    if (record?.state !== "deleting") return;
+
+    // Drain each indexed child table in bounded batches here before deleting the parent.
+    // Reschedule this mutation with the same retired ID when more rows remain.
+    await ctx.db.delete("records", recordId);
+  },
+});

@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { vi } from "vitest";
 import schema from "./schema";
 import type { Auth } from "convex/server";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { GenericId } from "convex/values";
 
 vi.mock(import("@convex-dev/auth/server"), async (importOriginal) => ({
@@ -31,4 +31,11 @@ export async function newPilot() {
     bob: t.withIdentity({ subject: bobId }),
     uninvited: t.withIdentity({ subject: uninvitedId }),
   };
+}
+
+export function startFixtureRecord(
+  actor: Awaited<ReturnType<typeof newPilot>>["alice"],
+  timeZone = "America/Chicago",
+) {
+  return actor.mutation(api.records.start, { timeZone });
 }

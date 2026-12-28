@@ -1,8 +1,10 @@
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "../convex/_generated/api";
+import { Consent } from "./Consent";
+import { Settings } from "./Settings";
 
 function SignIn() {
   const { signIn } = useSignInWithGoogle(api.auth);
@@ -33,6 +35,22 @@ function SignIn() {
   );
 }
 
+function CoachingRecord() {
+  const record = useQuery(api.records.current, {});
+  const start = useMutation(api.records.start);
+
+  if (record === undefined) return <p role="status">Loading your coaching record…</p>;
+
+  return (
+    <>
+      {record === null ? <Consent start={(timeZone) => start({ timeZone })} /> : (
+        <p>Welcome to the Coach Jack pilot.</p>
+      )}
+      <Settings record={record} />
+    </>
+  );
+}
+
 function PilotAccess() {
   const viewer = useQuery(api.pilot.viewer, {});
   const { signOut } = useAuthActions();
@@ -48,9 +66,7 @@ function PilotAccess() {
           <h2>Invitation required</h2>
           <p>Sign out and use the Google account that received your invitation.</p>
         </>
-      ) : (
-        <p>Welcome to the Coach Jack pilot.</p>
-      )}
+      ) : <CoachingRecord />}
       <button type="button" onClick={async () => {
         setSignOutFailed(false);
         try {
