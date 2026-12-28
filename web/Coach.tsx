@@ -1,6 +1,6 @@
-import { useAction } from "convex/react";
+import { useAction, useQueries } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
 import type { RecordId } from "../convex/records";
 import { ProposalCard } from "./ProposalCard";
@@ -19,6 +19,43 @@ function Conversation({ recordId }: { recordId: RecordId }) {
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState<Request>();
   const [reply, setReply] = useState<Reply>();
+  const [waiting, setWaiting] = useState<Request>();
+  // A reactive query can fail when access is revoked or the record is retired.
+  const { receipt } = useQueries(waiting ? {
+    receipt: { query: api.coachTurns.receipt, args: { recordId, conversationId, turnId: waiting.turnId } },
+  } : {});
+
+  const submit = useCallback(async (request: Request) => {
+    setPending(true);
+    setRetry(undefined);
+    setWaiting(undefined);
+    try {
+      const response = await send(request);
+      if (response.pending) {
+        setWaiting(request);
+      } else {
+        setReply(response);
+        setMessages([...request.messages, { role: "assistant", content: response.text }]);
+      }
+    } catch {
+      setRetry(request);
+    } finally {
+      setPending(false);
+    }
+  }, [send]);
+
+  useEffect(() => {
+    if (!waiting || receipt === undefined || receipt?.state === "running") return;
+    if (!receipt || receipt instanceof Error) {
+      setWaiting(undefined);
+      setRetry(waiting);
+    } else {
+      // The terminal duplicate returns durable receipts and the current proposal without inference.
+      void submit(waiting);
+    }
+  }, [waiting, receipt, submit]);
+
+  const busy = pending || !!waiting;
 
   return (
     <section id="coach">
@@ -34,7 +71,7 @@ function Conversation({ recordId }: { recordId: RecordId }) {
       {reply?.proposal && <ProposalCard recordId={recordId} proposal={reply.proposal} />}
       <form onSubmit={async (event) => {
         event.preventDefault();
-        if (pending) return;
+        if (busy) return;
         const form = event.currentTarget;
         const content = String(new FormData(form).get("message") ?? "").trim();
         if (!retry && !content) return;
@@ -42,23 +79,17 @@ function Conversation({ recordId }: { recordId: RecordId }) {
           recordId, conversationId, turnId: crypto.randomUUID(), messages: [...messages, { role: "user", content }],
         };
         setMessages(request.messages);
-        setPending(true);
         setReply(undefined);
-        setRetry(undefined);
         form.reset();
-        try {
-          const response = await send(request);
-          setReply(response);
-          setMessages([...request.messages, { role: "assistant", content: response.text }]);
-        } catch {
-          setRetry(request);
-        } finally {
-          setPending(false);
-        }
+        await submit(request);
       }}>
         {retry && <p role="alert">No reply received. Retry to check the same request.</p>}
-        <label>Message<textarea name="message" required disabled={pending || !!retry} /></label>
-        <button type="submit" disabled={pending}>{pending ? "Sending…" : retry ? "Retry" : "Send"}</button>
+        <label>Message<textarea name="message" required disabled={busy || !!retry} /></label>
+        <button type="submit" disabled={busy}>{waiting ? "Waiting for reply…" : pending ? "Sending…" : retry ? "Retry" : "Send"}</button>
+        {waiting && <button type="button" onClick={() => {
+          setRetry(waiting);
+          setWaiting(undefined);
+        }}>Stop waiting</button>}
         {retry && <button type="button" onClick={() => setRetry(undefined)}>Continue without retrying</button>}
       </form>
     </section>

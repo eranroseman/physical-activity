@@ -235,3 +235,34 @@ test("a valid turn ID in another conversation grants no tool access", async () =
   await expect(bob.query(internal.coachingFacts.readAnswers, { ...turn, topics: ["health"] }))
     .rejects.toThrow("ACTIVE_RECORD_REQUIRED");
 });
+
+test("an explicitly named planned attempt links in the same chat save", async () => {
+  const { t, turn, send, alice } = await setup();
+  const { fridayId } = await seedWeek45(t, turn.recordId);
+  script(summary, { name: log.name, args: { activities: [
+    walk, { ...walk, plannedId: fridayId, minutes: 30, date: "2026-12-18", intensity: "moderate" },
+  ] } }, "Saved.");
+  const reply = await send("I walked Sunday and did Friday’s planned moderate 30-minute walk.");
+  const week = await alice.query(api.weekly.get, { ...summary.args, asOf: walk.date });
+  expect(week.planned.find((item) => item.id === fridayId)?.outcome)
+    .toEqual({ status: "fulfilled", activityId: reply.receipts[1].activityId });
+  expect(reply.proposal).toBeUndefined();
+});
+
+test("a duplicate before the first write stays pending until the original turn finishes", async () => {
+  const { send, turn, alice } = await setup();
+  const fetch = script(log, offer, "Done.");
+  const next = fetch.getMockImplementation()!;
+  let duplicate;
+  fetch.mockImplementationOnce(async (...args) => {
+    duplicate = await send();
+    return next(...args);
+  });
+  const reply = await send();
+  expect(duplicate).toMatchObject({ pending: true, receipts: [] });
+  expect(await alice.query(api.coachTurns.receipt, turn)).toEqual({ state: "complete", receipts: reply.receipts });
+  expect(reply.receipts).toHaveLength(1);
+  expect(reply.proposal).toMatchObject(offer.args);
+  expect(await send()).toMatchObject({ receipts: reply.receipts, proposal: reply.proposal });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

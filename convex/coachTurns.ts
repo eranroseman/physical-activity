@@ -85,15 +85,19 @@ export const week = internalQuery({
 });
 
 export const saveActivities = internalMutation({
-  args: { ...turnFields, activities: v.array(v.object(activityFields)) },
+  args: {
+    ...turnFields,
+    activities: v.array(v.object({ ...activityFields, plannedId: v.optional(v.id("plannedActivities")) })),
+  },
   returns: receipts,
   handler: async (ctx, { activities, ...turn }) => {
     const { current } = await running(ctx, turn);
     if (current.activityIds) return recover(ctx, current);
     if (!activities.length) throw new ConvexError("EMPTY_REPORT");
     const saved = [];
-    for (const [index, activity] of activities.map(normalizeActivity).entries()) {
-      saved.push(await saveCompleted(ctx, turn.recordId, `coach:${current._id}:${index}`, activity));
+    const batch = activities.map(({ plannedId, ...draft }) => ({ plannedId, activity: normalizeActivity(draft) }));
+    for (const [index, { activity, plannedId }] of batch.entries()) {
+      saved.push(await saveCompleted(ctx, turn.recordId, `coach:${current._id}:${index}`, activity, plannedId));
     }
     await ctx.db.patch("coachTurns", current._id, { activityIds: saved.map((item) => item.activityId) });
     return saved;
