@@ -7,6 +7,7 @@ import type { Id } from "../convex/_generated/dataModel";
 type RecordInfo = { recordId: Id<"records">; timeZone: string };
 
 const countLabels: Record<string, string> = {
+  coachingFacts: "Coaching profiles, reviews and reflections",
   records: "Coaching records",
   activities: "Completed activities",
   weeklyPlans: "Weekly plans",

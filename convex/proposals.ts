@@ -18,7 +18,7 @@ export type ProposalView = Pick<Proposal, "reason" | "change" | "state"> & {
 };
 export type ProposalReceipt = { proposalId: Proposal["_id"]; state: Infer<typeof closedState> };
 
-function findTurn(ctx: QueryCtx, { recordId, conversationId, turnId }: Turn) {
+export function findTurn(ctx: QueryCtx, { recordId, conversationId, turnId }: Turn) {
   return ctx.db.query("coachTurns").withIndex("by_turn", (q) =>
     q.eq("recordId", recordId).eq("conversationId", conversationId).eq("turnId", turnId),
   ).unique();
@@ -43,7 +43,9 @@ export async function advance(ctx: MutationCtx, turn: Turn) {
     q.eq("recordId", recordId).eq("conversationId", conversationId).eq("current", true),
   ).unique();
   if (previous) {
-    await ctx.db.patch("coachTurns", previous._id, { current: false });
+    await ctx.db.patch("coachTurns", previous._id, {
+      current: false, state: previous.state === "running" ? "failed" : previous.state,
+    });
     const proposal = previous.proposalId && await ctx.db.get("proposals", previous.proposalId);
     if (proposal?.state === "pending") {
       await ctx.db.patch("proposals", proposal._id, { state: "retired" });
@@ -165,7 +167,7 @@ async function prepare(ctx: MutationCtx, record: Doc<"records">, change: PlanCha
   } };
 }
 
-function view({ _id, reason, context, change, state }: Proposal): ProposalView {
+export function view({ _id, reason, context, change, state }: Proposal): ProposalView {
   return { id: _id, reason, context, change, state };
 }
 
@@ -173,6 +175,7 @@ export const offer = internalMutation({
   args: { ...turnFields, reason: v.string(), change: planChange },
   handler: async (ctx, { reason, change, ...turn }): Promise<ProposalView> => {
     const { record, current } = await requireCurrentTurn(ctx, turn);
+    if (current.state && current.state !== "running") throw new ConvexError("TURN_CLOSED");
     if (!reason.trim()) throw new ConvexError("REASON_REQUIRED");
     if (current.proposalId) {
       const previous = await ctx.db.get("proposals", current.proposalId);

@@ -10,6 +10,10 @@
 
 import type * as activities from "../activities.js";
 import type * as auth from "../auth.js";
+import type * as coach from "../coach.js";
+import type * as coachGuidance from "../coachGuidance.js";
+import type * as coachTurns from "../coachTurns.js";
+import type * as coachingFacts from "../coachingFacts.js";
 import type * as domain_calendar from "../domain/calendar.js";
 import type * as domain_outcomes from "../domain/outcomes.js";
 import type * as http from "../http.js";
@@ -28,6 +32,10 @@ import type {
 declare const fullApi: ApiFromModules<{
   activities: typeof activities;
   auth: typeof auth;
+  coach: typeof coach;
+  coachGuidance: typeof coachGuidance;
+  coachTurns: typeof coachTurns;
+  coachingFacts: typeof coachingFacts;
   "domain/calendar": typeof domain_calendar;
   "domain/outcomes": typeof domain_outcomes;
   http: typeof http;

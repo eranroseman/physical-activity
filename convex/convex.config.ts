@@ -7,6 +7,8 @@ import { v } from "convex/values";
 const app = defineApp({
   env: {
     AUTH_GOOGLE_CLIENT_ID: v.string(),
+    KILO_API_KEY: v.optional(v.string()),
+    COACH_MODEL: v.optional(v.string()),
     AUTH_GOOGLE_CLIENT_SECRET: v.string(),
     SITE_URL: v.optional(v.string()),
   },

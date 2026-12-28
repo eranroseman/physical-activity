@@ -4,6 +4,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "../convex/_generated/api";
 import { ActivityForm } from "./ActivityForm";
+import { Coach } from "./Coach";
 import { Consent } from "./Consent";
 import { Settings } from "./Settings";
 import { ThisWeek } from "./ThisWeek";
@@ -41,18 +42,32 @@ function CoachingRecord() {
   const record = useQuery(api.records.current, {});
   const start = useMutation(api.records.start);
   const save = useMutation(api.activities.log);
+  const [page, setPage] = useState("Coach");
 
   if (record === undefined) return <p role="status">Loading your coaching record…</p>;
 
   return (
     <>
-      {record === null ? <Consent start={(timeZone) => start({ timeZone })} /> : (
+      {record === null ? <Consent start={(timeZone) => {
+        setPage("Coach");
+        return start({ timeZone });
+      }} /> : (
         <>
-          <ThisWeek key={record.recordId} {...record} />
-          <ActivityForm key={`log-${record.recordId}`} {...record} save={save} />
+          <nav aria-label="Coaching record">
+            {["Coach", "This week", "Settings"].map((name) => (
+              <button key={name} type="button" aria-pressed={page === name} onClick={() => setPage(name)}>
+                {name}
+              </button>
+            ))}
+          </nav>
+          <div hidden={page !== "Coach"}><Coach recordId={record.recordId} /></div>
+          {page === "This week" && <ThisWeek key={record.recordId} {...record} />}
+          <div hidden={page !== "This week"}>
+            <ActivityForm key={record.recordId} {...record} save={save} />
+          </div>
         </>
       )}
-      <Settings record={record} />
+      {(!record || page === "Settings") && <Settings record={record} />}
     </>
   );
 }

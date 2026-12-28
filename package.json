@@ -6,15 +6,20 @@
     "dev": "vite",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "vite build"
+    "build": "vite build",
+    "guidance": "node scripts/build-coach-guidance.mjs",
+    "guidance:check": "node scripts/build-coach-guidance.mjs --check"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^4.0.145",
     "@convex-dev/auth": "^2.1.0",
     "@convex-dev/static-hosting": "^0.2.2",
     "@js-temporal/polyfill": "^0.5.1",
+    "ai": "^7.1.21",
     "convex": "^1.52.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",

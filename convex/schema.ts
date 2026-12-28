@@ -54,10 +54,22 @@ export const closedState = v.union(
   v.literal("applied"), v.literal("declined"), v.literal("stale"), v.literal("retired"),
 );
 
+export const answers = v.record(v.string(), v.union(v.string(), v.null()));
+export const turnState = v.union(v.literal("running"), v.literal("complete"), v.literal("failed"));
+
 export default defineSchema({
+  profiles: defineTable({ recordId: v.id("records"), answers }).index("by_record", ["recordId"]),
+  reviews: defineTable({
+    recordId: v.id("records"), week: v.string(), answers, complete: v.boolean(),
+  }).index("by_record_week", ["recordId", "week"]),
+  reflections: defineTable({
+    recordId: v.id("records"), date: v.string(), text: v.string(), activityId: v.optional(v.id("activities")),
+  }).index("by_record_date", ["recordId", "date"]),
   coachTurns: defineTable({
     ...turnFields,
     current: v.boolean(),
+    state: v.optional(turnState),
+    activityIds: v.optional(v.array(v.id("activities"))),
     proposalId: v.optional(v.id("proposals")),
   }).index("by_turn", ["recordId", "conversationId", "turnId"])
     .index("by_current", ["recordId", "conversationId", "current"]),
@@ -76,6 +88,7 @@ export default defineSchema({
     revision: v.number(),
     completedActivityCount: v.optional(v.number()),
     timeZone: v.string(),
+    coachingFactCount: v.optional(v.number()),
     proposalCount: v.optional(v.number()),
     weeklyPlanCount: v.optional(v.number()),
     plannedActivityCount: v.optional(v.number()),

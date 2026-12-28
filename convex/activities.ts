@@ -8,7 +8,7 @@ import { requireActiveRecord, type RecordId } from "./records";
 import { activityFields } from "./schema";
 
 const activityValidator = v.object(activityFields);
-const receiptValidator = v.object({
+export const receiptValidator = v.object({
   activityId: v.id("activities"),
   status: v.union(v.literal("saved"), v.literal("removed")),
 });
@@ -17,7 +17,7 @@ export type ActivityId = Id<"activities">;
 export type ActivityDraft = Infer<typeof activityValidator>;
 export type ActivityReceipt = Infer<typeof receiptValidator>;
 
-function normalizeActivity(activity: ActivityDraft): ActivityDraft {
+export function normalizeActivity(activity: ActivityDraft): ActivityDraft {
   const type = activity.type.trim();
   if (!type) throw new ConvexError("INVALID_ACTIVITY_TYPE");
   const { minutes } = activity;

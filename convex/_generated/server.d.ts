@@ -32,6 +32,8 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly AUTH_GOOGLE_CLIENT_ID: string;
   readonly AUTH_GOOGLE_CLIENT_SECRET: string;
+  readonly COACH_MODEL: string | undefined;
+  readonly KILO_API_KEY: string | undefined;
   readonly SITE_URL: string | undefined;
 };
 
