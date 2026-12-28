@@ -1,3 +1,4 @@
+import { recomputeDue } from "./reminderSchedule";
 import { ConvexError, convexToJson, v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -224,6 +225,7 @@ export const respond = mutation({
     const { apply, weeks } = await prepare(ctx, record, proposal.change);
     await apply();
     await bumpWeeks(ctx, recordId, weeks);
+    await recomputeDue(ctx, recordId, Date.now());
     return close("applied");
   },
 });

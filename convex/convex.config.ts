@@ -11,6 +11,8 @@ const app = defineApp({
     COACH_MODEL: v.optional(v.string()),
     AUTH_GOOGLE_CLIENT_SECRET: v.string(),
     SITE_URL: v.optional(v.string()),
+    RESEND_API_KEY: v.optional(v.string()),
+    REMINDER_FROM: v.optional(v.string()),
   },
 });
 

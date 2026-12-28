@@ -1,3 +1,4 @@
+import { recomputeDue } from "./reminderSchedule";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
@@ -81,6 +82,7 @@ export async function saveCompleted(
     revision: record.revision + 1,
     completedActivityCount: (record.completedActivityCount ?? 0) + 1,
   });
+  if (plannedId) await recomputeDue(ctx, recordId, Date.now());
   return { activityId, status: "saved" };
 }
 
@@ -146,6 +148,7 @@ export const correct = mutation({
     const version = expectedVersion + 1;
     await ctx.db.patch("activities", activityId, { ...normalized, version });
     await ctx.db.patch("records", recordId, { revision: current.record.revision + 1 });
+    await recomputeDue(ctx, recordId, Date.now());
     return { activityId, version };
   },
 });
@@ -167,6 +170,7 @@ export const remove = mutation({
       revision: record.revision + 1,
       completedActivityCount: (record.completedActivityCount ?? 0) - 1,
     });
+    await recomputeDue(ctx, recordId, Date.now());
     return { activityId, status: "removed" };
   },
 });

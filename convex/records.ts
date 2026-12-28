@@ -40,6 +40,21 @@ export const current = query({
   },
 });
 
+export function validateTimeZone(timeZone: string) {
+  let confirmedTimeZone: string;
+  try {
+    confirmedTimeZone = Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(
+      timeZone.trim(),
+    ).timeZoneId;
+  } catch {
+    throw new ConvexError("INVALID_TIME_ZONE");
+  }
+  if (confirmedTimeZone.startsWith("+") || confirmedTimeZone.startsWith("-")) {
+    throw new ConvexError("INVALID_TIME_ZONE");
+  }
+  return confirmedTimeZone;
+}
+
 export const start = mutation({
   args: { timeZone: v.string() },
   returns: v.id("records"),
@@ -48,23 +63,11 @@ export const start = mutation({
     const existing = await recordsByState(ctx, accountId, "active").unique();
     if (existing) return existing._id;
 
-    let confirmedTimeZone: string;
-    try {
-      confirmedTimeZone = Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(
-        timeZone.trim(),
-      ).timeZoneId;
-    } catch {
-      throw new ConvexError("INVALID_TIME_ZONE");
-    }
-    if (confirmedTimeZone.startsWith("+") || confirmedTimeZone.startsWith("-")) {
-      throw new ConvexError("INVALID_TIME_ZONE");
-    }
-
     return await ctx.db.insert("records", {
       accountId,
       state: "active",
       revision: 0,
-      timeZone: confirmedTimeZone,
+      timeZone: validateTimeZone(timeZone),
     });
   },
 });
@@ -75,6 +78,8 @@ function recordChildren(ctx: MutationCtx, recordId: RecordId) {
     ctx.db.query("activityReceipts").withIndex(
       "by_record_submission", (q) => q.eq("recordId", recordId),
     ),
+    ctx.db.query("reminderSlots").withIndex("by_record_slot", (q) => q.eq("recordId", recordId)),
+    ctx.db.query("reminderDeliveries").withIndex("by_record", (q) => q.eq("recordId", recordId)),
     ctx.db.query("profiles").withIndex("by_record", (q) => q.eq("recordId", recordId)),
     ctx.db.query("reviews").withIndex("by_record_week", (q) => q.eq("recordId", recordId)),
     ctx.db.query("reflections").withIndex("by_record_date", (q) => q.eq("recordId", recordId)),

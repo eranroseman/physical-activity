@@ -57,7 +57,29 @@ export const closedState = v.union(
 export const answers = v.record(v.string(), v.union(v.string(), v.null()));
 export const turnState = v.union(v.literal("running"), v.literal("complete"), v.literal("failed"));
 
+export const reminderFields = {
+  weekly: v.object({ enabled: v.boolean(), weekday: v.number(), time: v.string() }),
+  daily: v.object({ enabled: v.boolean(), fallbackTime: v.optional(v.string()) }),
+};
+export const mailRequest = v.object({
+  to: v.string(), appUrl: v.string(), body: v.string(), occurrenceKey: v.string(),
+});
+
 export default defineSchema({
+  reminderSlots: defineTable({
+    recordId: v.id("records"), occurrenceId: v.string(), date: v.string(),
+    plannedId: v.optional(v.id("plannedActivities")),
+    until: v.optional(v.string()), postponedEnd: v.optional(v.string()),
+    deliveryId: v.optional(v.id("reminderDeliveries")),
+  }).index("by_record_slot", ["recordId", "occurrenceId"])
+    .index("by_record_end", ["recordId", "postponedEnd"]),
+  reminderDeliveries: defineTable({
+    recordId: v.id("records"), slots: v.array(v.string()),
+    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("failed"), v.literal("uncertain")),
+    request: v.optional(mailRequest), providerId: v.optional(v.string()),
+    queued: v.optional(v.boolean()), deadline: v.number(), retryAt: v.optional(v.number()), attempts: v.number(),
+  }).index("by_record", ["recordId"]).index("by_retry", ["retryAt"])
+    .index("by_status", ["status"]),
   profiles: defineTable({ recordId: v.id("records"), answers }).index("by_record", ["recordId"]),
   reviews: defineTable({
     recordId: v.id("records"), week: v.string(), answers, complete: v.boolean(),
@@ -88,11 +110,14 @@ export default defineSchema({
     revision: v.number(),
     completedActivityCount: v.optional(v.number()),
     timeZone: v.string(),
+    reminders: v.optional(v.object(reminderFields)),
+    firstWeeklyWeek: v.optional(v.string()),
+    nextDue: v.optional(v.number()),
     coachingFactCount: v.optional(v.number()),
     proposalCount: v.optional(v.number()),
     weeklyPlanCount: v.optional(v.number()),
     plannedActivityCount: v.optional(v.number()),
-  }).index("by_account_state", ["accountId", "state"]),
+  }).index("by_account_state", ["accountId", "state"]).index("by_due", ["state", "nextDue"]),
   activities: defineTable({
     recordId: v.id("records"),
     version: v.number(),

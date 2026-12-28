@@ -266,3 +266,26 @@ test("a duplicate before the first write stays pending until the original turn f
   expect(await send()).toMatchObject({ receipts: reply.receipts, proposal: reply.proposal });
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+test("the coach postpones a specific invitation with the active turn", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T13:00Z"));
+  try {
+    const { alice, turn, send } = await setup();
+    await alice.mutation(api.reminders.update, {
+      recordId: turn.recordId, timeZone: "America/Chicago",
+      weekly: { enabled: true, weekday: 5, time: "08:00" }, daily: { enabled: false },
+    });
+    const occurrenceId = "weekly:2026-W51";
+    const until = "2026-12-18T10:00";
+    const fetch = script({ name: "eligibleReminders", args: {} },
+      { name: "postponeReminder", args: { occurrenceId, until } }, "Postponed.");
+    await send("Postpone my check-in reminder until 10 this morning.");
+    expect(JSON.parse(String(fetch.mock.calls[1][1].body)).messages.at(-1).content).toContain(occurrenceId);
+    const next = { ...turn, turnId: "next" };
+    await alice.mutation(internal.coachTurns.reserve, next);
+    expect(await alice.query(internal.reminders.eligible, next)).toMatchObject([{ occurrenceId, localTime: until }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

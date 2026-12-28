@@ -50,6 +50,9 @@ function operation<Input, Output>(inputSchema: z.ZodType<Input>, run: (input: In
 function coachTools(ctx: ActionCtx, turn: Turn, asOf: string) {
   const facts = internal.coachingFacts;
   return {
+    eligibleReminders: operation(z.object({}), () => ctx.runQuery(internal.reminders.eligible, turn)),
+    postponeReminder: operation(z.object({ occurrenceId: text, until: text }),
+      (input) => ctx.runMutation(internal.reminders.postpone, { ...input, ...turn })),
     readWeek: operation(week, (input) => ctx.runQuery(internal.coachTurns.week, { ...input, asOf, ...turn })),
     saveActivities: operation(z.object({ activities: z.array(z.object({
       plannedId: text.transform((id) => id as PlannedId).optional(),
@@ -92,7 +95,10 @@ Use offer once to propose an exact change or link with a reason. Only the browse
 A new message retires an unanswered offer. Recheck facts and clarify corrections before a fresh proposal.
 For a check-in, resume using readReview, ask what helped and what got in the way, one question at a time.
 Use saveReview for confirmed answers and explicit skips, complete only when finished.
-Do not claim to schedule reminders. Keep replies concise. Examples below are illustrative only.
+Email reminders are opt-in in Settings. Only for an explicit postponement request, use eligibleReminders
+and match the exact invitation. Ask if the target or replacement time is unclear. Use postponeReminder
+with its occurrenceId and the requested local YYYY-MM-DDTHH:mm. This changes no planned activity.
+Only confirm a postponement after success. Keep replies concise. Examples below are illustrative only.
 
 ${guidance}`;
 }

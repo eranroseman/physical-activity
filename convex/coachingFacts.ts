@@ -1,3 +1,4 @@
+import { recomputeDue } from "./reminderSchedule";
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -79,6 +80,7 @@ export const saveReview = internalMutation({
     const saved = await review(ctx, record._id, week);
     if (saved) await ctx.db.patch("reviews", saved._id, { complete, answers: { ...saved.answers, ...answers } });
     else await ctx.db.insert("reviews", { recordId: record._id, week, answers, complete });
+    await recomputeDue(ctx, record._id, Date.now());
     await changed(ctx, record, !saved);
     return "saved" as const;
   },
