@@ -1,20 +1,71 @@
-# Coach Jack
+# Physical activity coach for Codex and Claude Code
 
-Coach Jack is an invite-only web app for activity coaching. Talk with Coach Jack, log completed activities, review your weekly plan, and opt in to email reminders that arrive with the browser closed. Sign in with your invited Google account to access your private coaching record across devices.
+Log a walk, plan a week or talk through a setback. Seven skills share one
+private record on your computer. You can start with a
+[quick log](#log-a-walk) or [try a fictional week](examples/demo.md)
+without entering any personal information. The coach helps with activity
+and habits.
 
-## Local development
+The hosted web app lives in the [Coach Jack repository](https://github.com/eranroseman/coach-jack).
 
-Use a Node.js release supported by the locked Vite version. Install dependencies and run the web verification suite from the repository root.
+## Install locally
 
-```sh
-npm ci
-npm run verify
-```
+[Install the physical activity plugin](docs/how-to/install-the-plugin.md)
+and give your host [access to the record folder](docs/how-to/install-the-plugin.md#allow-access-once).
 
-Verification runs the deterministic web and Convex tests, checks generated coaching guidance, type-checks the app and smoke tests, and builds the frontend. The tests use fictional records, a mocked model gateway, and fake mail. They require no Convex account, Google session, Kilo key, or Resend key.
+## Log a walk
 
-For interactive development, run `npx convex dev` and `npm run dev` in separate terminals. The anonymous local Convex deployment needs no access token. See the [pilot runbook](docs/coach-jack-pilot.md) for local route setup and hosted Google sign-in.
+**Your configured AI provider processes what the app sends**, including
+your messages and any record details used in the conversation.
+See [where your data goes](docs/privacy.md).
 
-## Hosted pilot
+> $physical-activity:log Just log a 20-minute walk today.
 
-Use the [pilot runbook](docs/coach-jack-pilot.md) to configure the development deployment and capture fictional Google sessions before running `npm run e2e:pilot`. The runbook also covers model privacy, coaching review, reminders and the release sequence.
+In Claude Code, type `/` instead of `$` before the skill name. Before the
+first save, expect a short privacy explanation. If saving fails,
+[check folder access](docs/how-to/manage-your-record.md#fix-a-blocked-save).
+
+Look for the local date, activity and duration in the receipt. To check
+what was saved, open another folder and ask `$physical-activity:progress`
+what you logged today.
+
+## Host checks
+
+Tested means the offline tests and a live walk with the installed plugin
+passed on that system. You can also
+[verify the installation without a model call](CONTRIBUTING.md#verify-the-installation).
+
+| Host | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Codex | Tested | Untested | Untested |
+| Claude Code | Tested | Untested | Untested |
+
+On Linux, Codex CLI 0.175.0 saved one fictional 20-minute walk and read it
+from another folder without a permission failure. Claude Code 2.1.310 saved
+fictional walks from separate folders in Manual mode before and after a
+temporary plugin upgrade, using the same permission rules. [Live permission check](https://github.com/eranroseman/physical-activity/issues/7)
+
+Claude Code also selected the expected skill for eight plain requests and
+completed the installed `coach` handoff to `log` and `plan`. [Skill discovery](https://github.com/eranroseman/physical-activity/issues/5) · [Coach handoff](https://github.com/eranroseman/physical-activity/issues/8)
+
+## Find what you need
+
+**Use the coach**
+
+- [Work through a fictional week](examples/demo.md), from onboarding to replanning
+- [Plan a week and set reminders](docs/how-to/plan-and-set-reminders.md)
+- [See, correct, remove, import or delete your data](docs/how-to/manage-your-record.md)
+- [How progress is counted](docs/progress.md)
+- [Glossary](GLOSSARY.md) of coaching terms
+
+**Understand the design**
+
+- [Where your data goes](docs/privacy.md)
+- [Coaching approach](docs/coaching.md)
+- [Plugin design](docs/plugin.md)
+- [Research behind the plugin](docs/research/bloom-and-gptcoach.md)
+
+**Work on the plugin**
+
+- [Test a change](CONTRIBUTING.md)
+- [Evaluate coaching conversations](docs/evals.md)

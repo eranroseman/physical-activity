@@ -1,6 +1,6 @@
 # Manage your coaching record
 
-Ask the coach from any local folder after [one-time setup](../../README.md#allow-access-once).
+Ask the coach from any local folder after [one-time setup](install-the-plugin.md#allow-access-once).
 In Claude Code, type `/` instead of `$` before a skill name.
 
 ## See what the coach saved
@@ -96,7 +96,7 @@ a second entry.
 ## Fix a blocked save
 
 If another save is in progress, wait a moment and retry. For an access
-problem, check that your host can use the [record folder](../../README.md#allow-access-once).
+problem, check that your host can use the [record folder](install-the-plugin.md#allow-access-once).
 Use `PHYSICAL_ACTIVITY_HOME` if set, otherwise `~/.physical-activity`.
 If the coach reports a newer record format, update the plugin. If it
 reports damage, consider restoring a backup before agreeing to deletion.

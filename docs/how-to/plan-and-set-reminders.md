@@ -1,7 +1,7 @@
 # Plan a week and set reminders
 
 Use this guide to agree on a weekly plan and receive check-in or activity
-reminders. It assumes the plugin is [installed](../../README.md#install-locally).
+reminders. It assumes the plugin is [installed](install-the-plugin.md#install-locally).
 In Claude Code, type `/` instead of `$` before a skill name.
 To practice with fictional data first, try the [example week](../../examples/demo.md).
 
@@ -37,7 +37,7 @@ A saved preference alone schedules nothing. To receive notifications:
 3. Verify the checks in the scheduler. In Claude, select **Run now** once and
    allow the script, so later runs don't stall on a permission prompt.
 4. Leave the computer awake and the app running, with [write access to the
-   record](../../README.md#allow-access-once).
+   record](install-the-plugin.md#allow-access-once).
 
 Update or remove the checks when your plans or preferences change.
 

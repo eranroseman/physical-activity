@@ -1,6 +1,6 @@
 # Agent instructions
 
-**This repo is not a coaching workspace.** It holds the plugin's source. A person's coaching record lives in `~/.physical-activity/` on their own computer. Never read or change that folder while developing. Run the scripts with `PHYSICAL_ACTIVITY_HOME` set to a temporary folder. We tried to enforce this with a setting, which protects tests and evaluations but can't cover a script someone runs by hand.
+**This repo is not a coaching workspace.** It contains the source for the local physical activity plugin. A person's local plugin record lives in `~/.physical-activity/` on their own computer. Never read or change that folder while developing. Run the plugin scripts with `PHYSICAL_ACTIVITY_HOME` set to a temporary folder. We tried to enforce this with a setting, which protects tests and evaluations but can't cover a script someone runs by hand.
 
 ## Git
 

@@ -6,7 +6,7 @@ dancing in place of a planned walk.
 
 ## Try the conversation
 
-You need a [local installation](../README.md#install-locally). Your configured
+You need a [local installation](../docs/how-to/install-the-plugin.md#install-locally). Your configured
 provider receives the messages and record details used in the conversation,
 so use fictional data throughout. To see the numbers without a model, skip to
 the [scripted check](#check-the-numbers-without-a-model).
@@ -119,14 +119,14 @@ Confirm the new plan separately. Ask to see the completed review for
 `2026-W51` and the two planned activities for `2026-W52`. The original example
 stays unchanged.
 
-Close the demo shell before using the [local installation](../README.md#install-locally)
+Close the demo shell before using the [local installation](../docs/how-to/install-the-plugin.md#install-locally)
 for yourself. You can then
 [plan a week and set reminders](../docs/how-to/plan-and-set-reminders.md) or
 [manage your record](../docs/how-to/manage-your-record.md).
 
 ## Check the numbers without a model
 
-From the [repository root](../README.md#install-locally), run this command.
+From the [repository root](../docs/how-to/install-the-plugin.md#install-locally), run this command.
 
 ```sh
 python3 tests/smoke_install.py codex

@@ -10,12 +10,15 @@ dist/
 # Test caches
 .pytest_cache/
 
-# Node and web development
+# Node dependencies for local tools and the Promptfoo eval suite
 node_modules/
+
+# Local deployments and browser artifacts may contain data or credentials
 .convex/
 /playwright/.auth/
 /playwright-report/
 /test-results/
+.playwright-cli/
 
 # Generated eval run output
 /evals/results/
@@ -37,5 +40,3 @@ sources/
 *.swp
 .DS_Store
 Thumbs.db
-# Playwright CLI output (may contain credentials)
-.playwright-cli/
