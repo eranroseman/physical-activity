@@ -22,6 +22,32 @@ export type WeekSummary = {
   missingDurations: number;
 };
 
+export function weekVersion(ctx: QueryCtx, recordId: RecordId, week: IsoWeek) {
+  return ctx.db.query("weekVersions").withIndex("by_record_week", (q) =>
+    q.eq("recordId", recordId).eq("week", week),
+  ).unique();
+}
+
+export async function bumpWeeks(ctx: MutationCtx, recordId: RecordId, weeks: Iterable<IsoWeek>) {
+  for (const week of new Set(weeks)) {
+    const row = await weekVersion(ctx, recordId, week);
+    if (row) await ctx.db.patch("weekVersions", row._id, { version: row.version + 1 });
+    else await ctx.db.insert("weekVersions", { recordId, week, version: 1 });
+  }
+}
+
+export function plannedLink(ctx: QueryCtx, recordId: RecordId, plannedId: PlannedId) {
+  return ctx.db.query("activityLinks").withIndex("by_record_planned", (q) =>
+    q.eq("recordId", recordId).eq("plannedId", plannedId),
+  ).unique();
+}
+
+export function completedLink(ctx: QueryCtx, recordId: RecordId, activityId: ActivityId) {
+  return ctx.db.query("activityLinks").withIndex("by_record_activity", (q) =>
+    q.eq("recordId", recordId).eq("activityId", activityId),
+  ).unique();
+}
+
 function completedActivity(row: Doc<"activities">): CompletedActivity {
   const { _id, version, type, date, minutes, start, intensity, notes } = row;
   return { id: _id, version, type, date, minutes, start, intensity, notes };
@@ -48,9 +74,7 @@ export async function readWeek(
   ]);
   const activities = completedRows.map(completedActivity);
   const planned = await Promise.all(effectiveRows.filter(({ state }) => state !== "removed").map(async (row) => {
-    const link = await ctx.db.query("activityLinks").withIndex("by_record_planned", (q) =>
-      q.eq("recordId", recordId).eq("plannedId", row._id),
-    ).unique();
+    const link = await plannedLink(ctx, recordId, row._id);
     const completed = link && await ctx.db.get("activities", link.activityId);
     const facts = completed?.recordId === recordId ? completedActivity(completed) : null;
     const outcome = assessOutcome(

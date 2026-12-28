@@ -40,7 +40,6 @@ export async function seedWeek45(t: FixtureHarness, recordId: RecordId) {
     await db.insert("activityLinks", {
       recordId, plannedId: wednesdayId, activityId: walkId, decision: { basis: "attempt" },
     });
-    await db.insert("weekVersions", { recordId, week, version: 1 });
     await db.patch("records", recordId, {
       revision: record.revision + 1,
       weeklyPlanCount: (record.weeklyPlanCount ?? 0) + 1,

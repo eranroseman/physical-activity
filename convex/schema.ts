@@ -34,7 +34,41 @@ export const linkDecision = v.union(
   v.object({ basis: v.literal("substitution"), fingerprint: v.string() }),
 );
 
+const plannedId = v.id("plannedActivities");
+const planned = v.object(plannedFields);
+export const planChange = v.union(
+  v.object({ kind: v.literal("createWeek"), week: v.string(), activities: v.array(planned) }),
+  v.object({ kind: v.literal("addActivity"), week: v.string(), activity: planned }),
+  v.object({ kind: v.literal("reviseActivity"), plannedId, patch: planned.partial() }),
+  v.object({ kind: v.literal("skipActivity"), plannedId }),
+  v.object({ kind: v.literal("removePlannedActivity"), plannedId }),
+  v.object({
+    kind: v.literal("linkActivity"), plannedId, activityId: v.id("activities"),
+    basis: v.union(v.literal("attempt"), v.literal("fallback"), v.literal("substitution")),
+    condition: v.optional(v.string()),
+  }),
+);
+
+export const turnFields = { recordId: v.id("records"), conversationId: v.string(), turnId: v.string() };
+export const closedState = v.union(
+  v.literal("applied"), v.literal("declined"), v.literal("stale"), v.literal("retired"),
+);
+
 export default defineSchema({
+  coachTurns: defineTable({
+    ...turnFields,
+    current: v.boolean(),
+    proposalId: v.optional(v.id("proposals")),
+  }).index("by_turn", ["recordId", "conversationId", "turnId"])
+    .index("by_current", ["recordId", "conversationId", "current"]),
+  proposals: defineTable({
+    ...turnFields,
+    change: planChange,
+    reason: v.string(),
+    context: v.array(v.string()),
+    state: v.union(v.literal("pending"), closedState),
+    versions: v.array(v.object({ week: v.string(), version: v.number() })),
+  }).index("by_record", ["recordId"]),
   users: defineTable({ verifiedEmail: v.optional(v.string()) }),
   records: defineTable({
     accountId: v.id("users"),
@@ -42,6 +76,7 @@ export default defineSchema({
     revision: v.number(),
     completedActivityCount: v.optional(v.number()),
     timeZone: v.string(),
+    proposalCount: v.optional(v.number()),
     weeklyPlanCount: v.optional(v.number()),
     plannedActivityCount: v.optional(v.number()),
   }).index("by_account_state", ["accountId", "state"]),

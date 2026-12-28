@@ -14,6 +14,7 @@ import type * as domain_calendar from "../domain/calendar.js";
 import type * as domain_outcomes from "../domain/outcomes.js";
 import type * as http from "../http.js";
 import type * as pilot from "../pilot.js";
+import type * as proposals from "../proposals.js";
 import type * as records from "../records.js";
 import type * as weekFixtures from "../weekFixtures.js";
 import type * as weekly from "../weekly.js";
@@ -31,6 +32,7 @@ declare const fullApi: ApiFromModules<{
   "domain/outcomes": typeof domain_outcomes;
   http: typeof http;
   pilot: typeof pilot;
+  proposals: typeof proposals;
   records: typeof records;
   weekFixtures: typeof weekFixtures;
   weekly: typeof weekly;
