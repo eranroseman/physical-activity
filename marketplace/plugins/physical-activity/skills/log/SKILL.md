@@ -8,7 +8,7 @@ description: Use when the person reports a completed activity such as a 20-minut
 Follow [Run a command](../../references/commands.md#run-a-command). For an
 existing entry, go to [Correct an entry](#correct-an-entry),
 [Unlink an attempt](#unlink-an-attempt) or
-[Resolve an incompatible link](#resolve-an-incompatible-link). For a
+[Resolve an existing link](#resolve-an-existing-link). For a
 self-reflection alone, go to [Save a self-reflection](#save-a-self-reflection).
 
 1. **Prepare the record.** Follow
@@ -81,18 +81,24 @@ Log the actual minutes in every case. Leave unreported outcomes unknown.
 2. **Correct it.** Call `correct` with that ID, entry version and only the
    corrected fields. Done when you have confirmed the corrected details.
 3. **Check for an `incompatible` link.** If reported by `correct`,
-   [resolve it](#resolve-an-incompatible-link).
+   [resolve it](#resolve-an-existing-link).
 
 For a mistaken entry, follow [removal](../../references/commands.md#remove-one-entry).
 
-## Resolve an incompatible link
+## Resolve an existing link
 
-Read the completed entry paired in `correct` or `outcomes`. For an attempt,
-[unlink it](#unlink-an-attempt) with agreement. If the person wants to count
-that activity as a substitution, call the Skill tool with
-"physical-activity:plan" after the unlink succeeds. For an entry already
-marked `substitution: true`, call the Skill tool with "physical-activity:plan"
-to review the substitution.
+Use `read` on `completed` to find the saved activity and its `planned_id`.
+For a link reported as `incompatible`, use the pair from `correct` or
+`outcomes`. If the person wants to count the same linked attempt as a
+substitution, call the Skill tool with "physical-activity:plan" before changing
+the link. Pass the existing `planned_id` and completed `activity_id` and ask
+`plan` to preview and seek agreement to reclassify that attempt. This includes
+attempts with a fallback basis.
+
+If they want to remove an attempt link, follow
+[Unlink an attempt](#unlink-an-attempt). For an entry already marked
+`substitution: true`, call the Skill tool with "physical-activity:plan" to
+review the substitution.
 
 ## Unlink an attempt
 

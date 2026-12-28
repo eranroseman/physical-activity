@@ -49,18 +49,22 @@ Check `outcomes` for existing links and declined pairs before suggesting a
 substitution. Respect a refusal until the person explicitly reopens it. Use the
 saved activity ID from the handoff, or use `read` to identify the activity.
 
-Call `status` to capture the current `record_id`. For a different activity
-replacing an existing link, use
+Call `status` to capture the current `record_id`. To replace an existing link
+or reclassify a linked attempt, use
 [Plan change preview](../../references/commands.md#plan-change-preview).
-Show both activities and ask whether to replace the current link with the new
-one. With that exact agreement, call `decide` with `substitute`, both completed
-activity IDs, the preview version and `confirmed: true`. A conflict calls for
-a fresh preview and agreement.
+Use `read` on `completed` to identify the current link, including attempts in
+`outcomes.incompatible` and attempts with a fallback basis.
 
-If the person wants to reclassify the same linked attempt as a substitution,
-call the Skill tool with "physical-activity:log" to follow **Unlink an attempt**
-with their agreement. Then get fresh versions and use the ordinary substitution
-for that activity ID.
+- **Different activity.** Show the commitment and both activities from the
+  preview. Ask whether the new activity should replace the current link.
+- **Same linked attempt.** Use the existing completed ID for both
+  `expected_activity_id` and `activity_id`. Show the commitment and the actual
+  activity details from the preview. Ask, for example, “Shall I count Monday's
+  15-minute cycle as a substitute for Wednesday's planned walk?”
+
+With that exact agreement, call `decide` with `substitute`, the previewed
+commitment and activity IDs, `record_id`, `preview_version` and
+`confirmed: true`. A conflict calls for a fresh preview and agreement.
 
 For the other decisions below, use the recorded IDs and
 [affected-week versions](../../references/commands.md#versions-and-conflicts).

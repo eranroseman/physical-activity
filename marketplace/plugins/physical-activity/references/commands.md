@@ -220,10 +220,10 @@ the activities and fallback. Use `confirmed: true` after agreement.
 ## Plan change preview
 
 Call `preview_plan_change` before seeking agreement to revise an existing
-commitment or replace its current activity link. The reply has `record_id`,
-`planned_id`, effective `current` fields (with `original_week` and `week`),
-the exact `change`, affected `versions` and `preview_version`. A link
-replacement also returns `current_activity` and `replacement_activity`.
+commitment, replace its activity link or reclassify a linked attempt. The reply
+has `record_id`, `planned_id`, effective `current` fields (with `original_week`
+and `week`), the exact `change`, affected `versions` and `preview_version`.
+A link replacement also returns `current_activity` and `replacement_activity`.
 
 - **Revision.** Preview with `{"operation":"revise","planned_id":"p-123","changes":{"date":"2027-01-04"}}`.
   After agreement, call `revise` with
@@ -232,11 +232,18 @@ replacement also returns `current_activity` and `replacement_activity`.
   `{"operation":"replace","planned_id":"p-123","expected_activity_id":"a-123","activity_id":"a-456"}`.
   After agreement, call `decide` with
   `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-123","decision":"substitute","expected_activity_id":"a-123","activity_id":"a-456","preview_version":"v2","confirmed":true}`.
+- **Count the same linked attempt as a substitution.** Use the same completed
+  ID in both fields. The activity must still be linked as an attempt, including
+  an incompatible attempt or agreed fallback. Preview with
+  `{"operation":"replace","planned_id":"p-123","expected_activity_id":"a-123","activity_id":"a-123"}`.
+  Show the commitment and the actual activity details and ask whether the
+  activity should count as a substitution. After agreement, call `decide` with
+  `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-123","decision":"substitute","expected_activity_id":"a-123","activity_id":"a-123","preview_version":"v3","confirmed":true}`.
 
 Use the returned record ID and preview version. Send the exact previewed fields
 with the write. A preview-based write uses `preview_version` in place of the
 week-version map. A conflict calls for a fresh preview and agreement. A failed
-replacement preserves the original link and both completed activities.
+replacement preserves the original link and completed activities.
 
 ## Outcomes and decisions
 
@@ -268,9 +275,9 @@ A `needs_decision` receipt means the activity was logged separately because
 the commitment was skipped or already has an attempt or substitution. `unskip`
 takes the planned ID. `unlink` removes the link for the two supplied IDs and
 preserves the completed entry. `substitute`, `unskip` and `unlink` require
-`confirmed: true`. Use the replacement preview to switch to a different activity
-in one operation. To change an attempt into a substitution for the same activity,
-unlink the attempt first.
+`confirmed: true` after agreement to the exact decision. Use the replacement
+preview to switch to a different activity or change the linked attempt into a
+substitution in one operation.
 
 Check `outcomes` after corrections. Its `incompatible` map
 and the correction receipt identify attempts that no longer match and

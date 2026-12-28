@@ -154,10 +154,14 @@ def test_record_command_examples(call, raw_call):
 def test_plan_change_preview_examples(record_id, call, raw_call):
     commands = (PLUGIN / "references/commands.md").read_text(encoding="utf-8")
     section = commands.split("\n## Plan change preview\n")[1].split("\n## ")[0]
-    revision, revise, replacement, decide = [json.loads(example) for example in re.findall(r"`(\{.*?\})`", section)]
-    planned_id, = call("plan", week="2026-W53", activities=[{
+    revision, revise, replacement, decide, reclassify, substitute = [
+        json.loads(example) for example in re.findall(r"`(\{.*?\})`", section)
+    ]
+    walk_plan = {
         "type": "walk", "minutes": 30, "intensity": "moderate", "date": "2027-01-03", "schedule": "after lunch",
-    }], confirmed=True, versions={"2026-W53": call("week", week="2026-W53")["version"]})["ids"]
+    }
+    planned_id, = call("plan", week="2026-W53", activities=[walk_plan],
+                       confirmed=True, versions={"2026-W53": call("week", week="2026-W53")["version"]})["ids"]
     revision["planned_id"] = planned_id
     offered = raw_call("preview_plan_change", **revision)
     assert offered["record_id"] == record_id
@@ -175,6 +179,22 @@ def test_plan_change_preview_examples(record_id, call, raw_call):
                   preview_version=offered["preview_version"])
     assert raw_call("decide", **decide)["id"] == planned_id
     assert call("outcomes", week="2027-W01")["links"] == {planned_id: dance}
+
+    fallback = {"condition": "rain", "type": "indoor walk", "minutes": 10}
+    other, = call("plan", week="2027-W01", confirmed=True,
+                  activities=[walk_plan | {"date": "2027-01-06", "fallback": fallback}],
+                  versions={"2027-W01": call("week", week="2027-W01")["version"]})["ids"]
+    indoor = call("log", date="2027-01-06", type="indoor walk", minutes=5, planned_id=other, basis="rain")["id"]
+    for example in (reclassify, substitute):
+        assert example["activity_id"] == example["expected_activity_id"]
+        example.update(planned_id=other, expected_activity_id=indoor, activity_id=indoor)
+    offered = raw_call("preview_plan_change", **reclassify)
+    assert offered["current_activity"] == offered["replacement_activity"]
+    assert offered["current_activity"]["basis"] == "rain"
+    substitute.update(record_id=offered["record_id"], preview_version=offered["preview_version"])
+    assert raw_call("decide", **substitute)["id"] == other
+    outcomes = call("outcomes", week="2027-W01")
+    assert outcomes["links"][other] == indoor and outcomes["by_id"][other] == "fulfilled"
 
 
 def test_deletion_and_first_save_examples(raw_call, record_id):

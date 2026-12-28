@@ -88,10 +88,11 @@ def _replacement_preview(db: Connection, history: PlanningHistory, planned_id: s
                          expected_activity_id: str | None, activity_id: str | None, weeks: set[str]) -> dict:
     _check_activity_id("expected_activity_id", expected_activity_id)
     _check_activity_id("activity_id", activity_id)
-    if expected_activity_id == activity_id:
-        raise FieldError("activity_id")
-    if (history.linked_to(expected_activity_id) != planned_id or history.linked_to(activity_id) is not None
-            or history.current(planned_id)["skipped"]):
+    link = history.link(planned_id)
+    if not link or link["activity"]["id"] != expected_activity_id or history.current(planned_id)["skipped"]:
+        raise record.RecordError("conflict")
+    can_replace = "basis" in link if expected_activity_id == activity_id else history.linked_to(activity_id) is None
+    if not can_replace:
         raise record.RecordError("conflict")
     current = entries.load(db, expected_activity_id)
     replacement = entries.load(db, activity_id)
