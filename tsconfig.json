@@ -10,5 +10,5 @@
     "types": ["node", "vite/client"],
     "noEmit": true
   },
-  "include": ["convex", "web", "vite.config.ts", "vitest.config.ts"]
+  "include": ["convex", "web", "e2e", "playwright.config.ts", "vite.config.ts", "vitest.config.ts"]
 }

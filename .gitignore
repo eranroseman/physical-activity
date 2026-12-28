@@ -14,6 +14,8 @@ dist/
 node_modules/
 .convex/
 /playwright/.auth/
+/playwright-report/
+/test-results/
 
 # Generated eval run output
 /evals/results/

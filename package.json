@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "guidance": "node scripts/build-coach-guidance.mjs",
-    "guidance:check": "node scripts/build-coach-guidance.mjs --check"
+    "guidance:check": "node scripts/build-coach-guidance.mjs --check",
+    "verify": "npm test && npm run guidance:check && npm run typecheck && npm run build",
+    "e2e:pilot": "playwright test"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.145",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
