@@ -9,11 +9,12 @@ type LogActivity = (args: LogArgs) => Promise<FunctionReturnType<typeof api.acti
 
 type ActivityFormProps =
   | { recordId: LogArgs["recordId"]; timeZone: string; save: LogActivity }
-  | { initial: ActivityDraft; correct: (activity: ActivityDraft) => Promise<void>; cancel: () => void };
+  | { initial: ActivityDraft; correct: (activity: ActivityDraft) => Promise<void>; cancel: () => void; disabled?: boolean };
 
 export function ActivityForm(props: ActivityFormProps) {
   const headingId = useId();
   const initial = "initial" in props ? props.initial : undefined;
+  const disabled = "initial" in props && props.disabled;
   const [date] = useState(() => "timeZone" in props ? localDateAt(Date.now(), props.timeZone) : props.initial.date);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<"saved" | "removed" | "failed">();
@@ -21,7 +22,7 @@ export function ActivityForm(props: ActivityFormProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || disabled) return;
 
     const form = event.currentTarget;
     const fields = new FormData(form);
@@ -63,7 +64,7 @@ export function ActivityForm(props: ActivityFormProps) {
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{initial ? "Edit completed activity" : "Log completed activity"}</h2>
       <form onSubmit={submit}>
-        <fieldset disabled={pending}>
+        <fieldset disabled={pending || disabled}>
           <label>Activity type <input name="type" defaultValue={initial?.type} required /></label>
           <label>Date <input name="date" type="date" defaultValue={date} required /></label>
           <label>Minutes (optional) <input name="minutes" type="number" min="1" step="1" defaultValue={initial?.minutes ?? undefined} /></label>

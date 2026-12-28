@@ -97,21 +97,21 @@ export function ThisWeek({ recordId, timeZone }: { recordId: RecordId; timeZone:
   const correct = useMutation(api.activities.correct);
   const remove = useMutation(api.activities.remove);
   const [editing, setEditing] = useState<CompletedActivity>();
-  const [removing, setRemoving] = useState(false);
+  const [mutationPending, setMutationPending] = useState(false);
   const [notice, setNotice] = useState<"updated" | "removed" | "failed">();
 
   async function confirmRemoval(activity: CompletedActivity) {
-    if (!window.confirm(`Remove ${activity.type} on ${activity.date}?`)) return;
-    setRemoving(true);
+    if (mutationPending || !window.confirm(`Remove ${activity.type} on ${activity.date}?`)) return;
+    setMutationPending(true);
     setNotice(undefined);
     try {
       await remove({ recordId, activityId: activity.id, expectedVersion: activity.version });
-      if (editing?.id === activity.id) setEditing(undefined);
+      setEditing((current) => current?.id === activity.id ? undefined : current);
       setNotice("removed");
     } catch {
       setNotice("failed");
     } finally {
-      setRemoving(false);
+      setMutationPending(false);
     }
   }
 
@@ -121,22 +121,29 @@ export function ThisWeek({ recordId, timeZone }: { recordId: RecordId; timeZone:
       {summary === undefined ? <p role="status">Loading this week…</p> : (
         <WeekDetails summary={summary} actions={(activity) => (
           <div>
-            <button type="button" disabled={removing} onClick={() => {
+            <button type="button" disabled={mutationPending} onClick={() => {
               setNotice(undefined);
               setEditing(activity);
             }}>Edit</button>
-            <button type="button" disabled={removing} onClick={() => void confirmRemoval(activity)}>Remove</button>
+            <button type="button" disabled={mutationPending} onClick={() => void confirmRemoval(activity)}>Remove</button>
           </div>
         )} />
       )}
       {editing && <ActivityForm
         key={editing.id}
         initial={editing}
+        disabled={mutationPending}
         cancel={() => setEditing(undefined)}
         correct={async (activity) => {
-          await correct({ recordId, activityId: editing.id, expectedVersion: editing.version, activity });
-          setEditing(undefined);
-          setNotice("updated");
+          setMutationPending(true);
+          setNotice(undefined);
+          try {
+            await correct({ recordId, activityId: editing.id, expectedVersion: editing.version, activity });
+            setEditing(undefined);
+            setNotice("updated");
+          } finally {
+            setMutationPending(false);
+          }
         }}
       />}
       {notice === "updated" && <p role="status">Activity updated</p>}
