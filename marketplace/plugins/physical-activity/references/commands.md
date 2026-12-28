@@ -102,7 +102,7 @@ the entry's ID and version.
 
 | Removed entry | Effect on linked facts |
 | --- | --- |
-| Completed activity | Its commitment returns to `unknown`. Its import sources and declined pairings go too. The next preview checks those CSV rows again against the remaining activities. A self-reflection about it stays, without the link. |
+| Completed activity | Removing the completed activity also removes its import sources and declined pairings. If linked, the planned activity's outcome returns to `unknown`. The next preview checks those CSV rows again against the remaining activities. A self-reflection about the completed activity stays, without the link. |
 | Planned activity | Its changes, declined pairings and pending reminders go. A linked completed activity stays, as unplanned activity. |
 | Self-reflection | Nothing else changes. |
 | Weekly review | A completed review gets no further invitations. An incomplete review keeps its invitation status, including any postponement. The person can still ask to review that week. |
@@ -180,7 +180,7 @@ For calls using `versions`, call `week` for each affected ISO week and put its s
 | Change | Weeks in `versions` |
 | --- | --- |
 | Plan or add activities | The requested week |
-| Revise a commitment with a week-version map | Original, current and any new destination |
+| Revise a planned activity with a week-version map | Original, current and any new destination |
 | Decide, including undoing a decision | Original, current and the completed activity's week if involved |
 
 If two reads give different versions for the same week, or a save returns
@@ -190,9 +190,9 @@ show the person what is there now and ask for fresh agreement.
 ## Weekly plans
 
 Use `week` before proposing a plan or change. Weeks run Monday through Sunday.
-The result shows the `original` plan, commitments `added` later, agreed
-`changes`, currently `active` commitments including incoming moves, and
-`outgoing` moves. Additions count toward adherence like other commitments.
+The result shows the `original` weekly plan, planned activities `added` later,
+agreed `changes`, currently `active` activities including incoming moves, and
+`outgoing` moves. Additions count toward adherence like other planned activities.
 To extend a plan, call `plan` again with only the newly agreed activities
 and that week's current version. Successful plan, revision and decision
 receipts return updated `versions`.
@@ -220,8 +220,8 @@ the activities and fallback. Use `confirmed: true` after agreement.
 ## Plan change preview
 
 Call `preview_plan_change` before seeking agreement to revise an existing
-commitment, replace its activity link or reclassify a linked attempt. The reply
-has `record_id`, `planned_id`, effective `current` fields (with `original_week`
+planned activity, replace its activity link or reclassify a linked attempt.
+The reply has `record_id`, `planned_id`, effective `current` fields (with `original_week`
 and `week`), the exact `change`, affected `versions` and `preview_version`.
 A link replacement also returns `current_activity` and `replacement_activity`.
 
@@ -236,8 +236,8 @@ A link replacement also returns `current_activity` and `replacement_activity`.
   ID in both fields. The activity must still be linked as an attempt, including
   an incompatible attempt or agreed fallback. Preview with
   `{"operation":"replace","planned_id":"p-123","expected_activity_id":"a-123","activity_id":"a-123"}`.
-  Show the commitment and the actual activity details and ask whether the
-  activity should count as a substitution. After agreement, call `decide` with
+  Show the planned activity and the details of the completed activity. Ask
+  whether it should count as a substitution. After agreement, call `decide` with
   `{"record_id":"0123456789abcdef0123456789abcdef","planned_id":"p-123","decision":"substitute","expected_activity_id":"a-123","activity_id":"a-123","preview_version":"v3","confirmed":true}`.
 
 Use the returned record ID and preview version. Send the exact previewed fields
@@ -252,18 +252,18 @@ An existing completed activity can be linked with `decide` using `link` and both
 IDs. The default basis is `attempt`. A fallback basis is the exact agreed
 condition, such as `rain`.
 
-`outcomes` measures each link against the latest agreed plan. Each commitment
-can credit one completed activity, and each activity can credit one commitment.
+`outcomes` measures each link against the latest agreed plan. Each link pairs
+one planned activity with one completed activity. Each activity can have one link.
 
 | Outcome | When it applies |
 | --- | --- |
-| `fulfilled` | A matching attempt reaches the planned minutes at the planned intensity or with intensity unreported. An agreed fallback reaches its own minutes with its matching type and condition as `basis`. An approved substitution also fulfills the commitment. |
+| `fulfilled` | A matching attempt reaches the planned minutes at the planned intensity or with intensity unreported. An agreed fallback reaches its own minutes with its matching type and condition as `basis`. An approved substitution also fulfills the planned activity. |
 | `partial` | An attempt with reported minutes falls short of the required duration, reports a different intensity for the planned activity, or uses a different fallback type without the agreed condition as `basis`. |
-| `skipped` | The person explicitly reported skipping that commitment. |
-| `unknown` | The commitment has no link or skip, the linked attempt has unreported minutes, or the link is incompatible. An untimed attempt still appears in `links`. |
+| `skipped` | The person explicitly reported skipping that planned activity. |
+| `unknown` | The planned activity has no link or skip, the linked attempt has unreported minutes, or the link is incompatible. An untimed attempt still appears in `links`. |
 
 Type and intensity match regardless of capitalization. For each `unknown`
-commitment, `reason_by_id` gives `no_link` for no credited activity,
+outcome, `reason_by_id` gives `no_link` for no credited activity,
 `untimed_attempt` for an attempt with unreported minutes, or `incompatible_link`
 for a link that needs clarification. Compatible untimed attempts still appear in
 `links`. Incompatible links appear in `incompatible`.
@@ -272,7 +272,7 @@ for a link that needs clarification. Compatible untimed attempts still appear in
 decisions and an exact [preview version](#plan-change-preview) for replacement.
 
 A `needs_decision` receipt means the activity was logged separately because
-the commitment was skipped or already has an attempt or substitution. `unskip`
+the planned activity was skipped or already has an attempt or substitution. `unskip`
 takes the planned ID. `unlink` removes the link for the two supplied IDs and
 preserves the completed entry. `substitute`, `unskip` and `unlink` require
 `confirmed: true` after agreement to the exact decision. Use the replacement
@@ -285,7 +285,7 @@ substitutions whose approved details changed. Use `read` on `completed` to
 identify the link. An attempt has `basis`. An entry with `substitution: true`
 can be approved again with a fresh `substitute` for the same pair.
 
-`outcomes.declined` lists the declined activity and commitment pairs.
+`outcomes.declined` lists the declined pairs of completed and planned activities.
 
 | Operation | Request | Example result |
 | --- | --- | --- |
@@ -329,7 +329,7 @@ With one 30-minute walk planned and 20 minutes completed, it returns this.
 Each entry in `weeks` combines the [plan](#weekly-plans) and
 [outcomes](#outcomes-and-decisions) for that portion of the requested range.
 Counts use the latest agreed dates. For a partial week, `undated` lists
-commitments without a day and `counts` omits them. Full weeks count them.
+planned activities without a day and `counts` omits them. Full weeks count them.
 
 `activities`, `active_days`, `known_minutes` and `missing_durations` cover
 completed activities by actual date, including unplanned activity. An item

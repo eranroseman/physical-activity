@@ -88,7 +88,7 @@ corresponding scheduled check for the [agreed time](#schedule-the-check).
 ## What can be due
 
 Daily reminders start disabled. Set `daily_reminders` to true only on opt-in.
-The script checks active commitments due today and due postponements,
+The script checks active planned activities due today and due postponements,
 including across weeks. A dated activity's local clock time takes priority
 over `reminder_time`. For a schedule like “after lunch”, use the agreed
 `reminder_time` and ask if it is missing.

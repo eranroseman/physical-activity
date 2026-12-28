@@ -40,8 +40,8 @@ it. Leave the current plan and goal in force while the person considers it.
 
 ## Outcomes
 
-Keep the activity they actually did separate from whether it fulfilled a
-commitment. Only the agreed fallback under its stated condition qualifies
+Distinguish the completed activity from the outcome of the planned activity.
+Only the agreed fallback under its stated condition qualifies
 as a fallback. A shorter ordinary attempt can be partial. A missing report
 leaves the outcome unknown.
 

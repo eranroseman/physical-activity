@@ -18,7 +18,7 @@ The automated live evaluations run on Codex. A separate installed Claude Code ha
 | --- | --- | --- |
 | `coach` | “I keep meaning to go out after work, but I’m exhausted.” | Explore the situation and bring in a focused skill when useful. |
 | `onboard` | “Help me get started.” | Explore motivations, barriers and activity goals, then agree on a first weekly plan. |
-| `plan` | “Could we move my Wednesday walk?” | Propose or revise a weekly plan and confirm changes to commitments. |
+| `plan` | “Could we move my Wednesday walk?” | Propose or revise a weekly plan and confirm changes to planned activities. |
 | `log` | “I went dancing yesterday and really enjoyed it.” | Log completed activities and save self-reflections. |
 | `check-in` | “How did this week go?” | Review the week together and agree on the next weekly plan. |
 | `progress` | “How does this month compare with last month?” | Present trends and personalized observations. |
@@ -54,7 +54,7 @@ Both hosts use [one private SQLite database](adr/0006-private-sqlite-record.md) 
 The shared scripts apply three findings from the [record-keeping research](research/similar-plugins.md#record-keeping-and-imports).
 
 1. **Link a substitution.** Planned and completed activities have stable identifiers. Accepting the substitution in the [45-minute week](coaching.md#the-45-minute-week) links the existing dance session to Friday’s walk, and plan adherence uses that link. Each completed activity contributes once to the recorded total, so two separate walks on the same day both count.
-2. **Move a commitment once.** The record keeps the original plan and each agreed change linked to one planned activity. Moving Sunday’s walk to Monday shifts it to the new week for adherence while preserving the original agreement.
+2. **Move a planned activity once.** The record keeps the original plan and each agreed change linked to one planned activity. Moving Sunday’s walk to Monday shifts it to the new week for adherence while preserving the original agreement.
 3. **Remember the source of an import.** The record keeps the source and optional source ID with a fingerprint of the original row, separate from editable values. Importing the same rows again skips those already matched. Changed data under the same source ID or a possible match to an activity from another source goes back to the person for review. A date alone cannot identify an activity.
 
 ### Separate import matching from plan adherence
@@ -63,11 +63,11 @@ The shared scripts apply three findings from the [record-keeping research](resea
 | --- | --- |
 | Is this the same completed activity? | Use type, duration and available timing to suggest matches. Confirming a duplicate attaches the import source to the existing activity and preserves its identifier, corrections and links. |
 | Which planned activity, if any, does it relate to? | Resolve the link separately. Ask about an ambiguous match and require agreement for a substitution. An unlinked activity still counts toward total physical activity. |
-| Did it fulfill the commitment? | Evaluate the linked activity against the agreed plan, applicable fallback or accepted substitution. A matching time and type alone cannot turn a partial completion into a fulfilled commitment. |
+| Did it fulfill the planned activity? | Evaluate the linked activity against the agreed plan, applicable fallback or accepted substitution. A matching time and type alone cannot turn a partial completion into a `fulfilled` outcome. |
 
 ### Use one weekly summary
 
-Both `check-in` and `progress` use one weekly summary derived from the original commitments, confirmed changes and completed activities. It shows what changed, the latest agreed schedule, each outcome and the activity totals. A pending or declined proposal contributes nothing to the summary. The coach can [ask how a change worked](coaching.md#learn-from-a-change-to-the-plan) using the same facts it reports in `progress`.
+Both `check-in` and `progress` use one weekly summary derived from the original weekly plan, confirmed changes and completed activities. It shows what changed, the latest agreed schedule, each outcome and the activity totals. A pending or declined proposal contributes nothing to the summary. The coach can [ask how a change worked](coaching.md#learn-from-a-change-to-the-plan) using the same facts it reports in `progress`.
 
 For weekly, monthly and custom date ranges, the scripts calculate the [progress measures](progress.md#measures). The coach presents the results in Markdown tables and simple charts, then connects the observations to the person's activity goals.
 

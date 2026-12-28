@@ -27,7 +27,8 @@ Start when the person requests or accepts a review. Follow
    the saved review's `answers`.
 3. **Settle open decisions.** For an explicit skip or substitution decision,
    including “keep it separate”, call the Skill tool with
-   "physical-activity:plan" with any saved activity ID and known commitment.
+   "physical-activity:plan" with any saved activity ID and any known
+   planned activity.
    For an `incompatible` link, read the paired
    completed entry. Call the Skill tool with "physical-activity:log" to resolve
    an attempt. For an entry marked `substitution: true`, call it with
@@ -49,4 +50,4 @@ Start when the person requests or accepts a review. Follow
    the review open.
 8. **Look ahead.** Ask what they'd like to keep or change next week. To plan
    it, call the Skill tool with "physical-activity:plan". Finishing a review
-   leaves existing commitments and goals intact.
+   leaves existing planned activities and goals intact.

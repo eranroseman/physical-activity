@@ -38,15 +38,16 @@ self-reflection alone, go to [Save a self-reflection](#save-a-self-reflection).
 
 If another skill asked you to save and return a receipt, give it the saved ID
 and let it continue. Otherwise, when the person also wants to count a different
-activity for a commitment, call the Skill tool with "physical-activity:plan".
-Give it the saved activity ID, the commitment ID if known, and the requested
-decision. Continue at its substitutions procedure with the saved entry.
+activity for a planned activity, call the Skill tool with
+"physical-activity:plan". Give it the saved activity ID, the planned activity
+ID if known, and the requested decision. Continue at its substitutions
+procedure with the saved entry.
 
 If a receipt is lost, check with `read` before retrying.
 
 ## Link an attempt without delaying the save
 
-When a plan may apply, use `week` to identify the active commitment and
+When a plan may apply, use `week` to identify the active planned activity and
 `outcomes` to check existing links. See
 [how attempts are credited](../../references/commands.md#outcomes-and-decisions).
 
@@ -64,8 +65,8 @@ When a plan may apply, use `week` to identify the active commitment and
   with the new receipt and the current link intact. For a separate request to
   undo an earlier attempt, confirm and [unlink it](#unlink-an-attempt). For a
   request to undo a skip or substitution, call the Skill tool with
-  "physical-activity:plan". To credit an attempt once the commitment is open,
-  use `decide` with `link`, both IDs and fresh versions. Include the agreed
+  "physical-activity:plan". Once the planned activity is open, credit an attempt
+  using `decide` with `link`, both IDs and fresh versions. Include the agreed
   fallback condition as `basis` if it applied.
 - **Different activity.** Save it separately, then use the handoff after the
   receipt when the person wants a substitution.

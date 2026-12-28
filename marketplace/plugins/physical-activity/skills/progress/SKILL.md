@@ -36,13 +36,13 @@ leave history closed.
   recorded.” Actual activity during a gap is unknown.
 - **Plan adherence** comes from each week's `counts` and `by_id`. See
   [how attempts are credited](../../references/commands.md#outcomes-and-decisions).
-  Show the original commitments, activities added later, confirmed changes
+  Show the original weekly plan, activities added later, confirmed changes
   and latest agreed schedule. Distinguish fulfilled, partial, skipped and unknown.
   Count a move only in its destination week and show the reschedule at its
-  origin. List `undated` commitments separately in a partial week. Use
+  origin. List `undated` planned activities separately in a partial week. Use
   `reason_by_id` for unknown outcomes. `untimed_attempt` records an attempt
   with unknown duration. `incompatible_link` needs clarification. `no_link`
-  means there is no activity credited to that commitment.
+  means there is no activity credited to that planned activity.
   Respect declined pairs across conversations.
 - **Consistency** describes patterns in active days, duration and adherence.
   For four or twelve weeks, show `active_weeks` and `returns` after gaps

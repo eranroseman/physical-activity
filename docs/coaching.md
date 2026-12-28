@@ -36,7 +36,7 @@ The correction ends the pending proposal to move the walk to Saturday. “Yes”
 
 ## Plan changes and progress
 
-The coach logs explicitly reported activities automatically and makes saved preferences and self-reflections visible to the person. The coach can propose changes at any time. Changes to agreed commitments and long-term activity goals take effect after the person confirms them.
+The coach logs explicitly reported activities automatically and makes saved preferences and self-reflections visible to the person. The coach can propose changes at any time. Changes to planned activities and long-term activity goals take effect after the person confirms them.
 
 A gap in the record leaves an outcome unknown until the person clarifies it, because silence is no evidence of a skipped walk. [How progress is counted](progress.md) defines each outcome and measure.
 
@@ -48,7 +48,7 @@ Consider three planned 30-minute walks. On Monday the person takes the agreed 10
 
 | Measure | What the coach can say |
 | --- | --- |
-| Plan adherence | One commitment is fulfilled, one is partially completed and one is unknown. Accepting dancing as a substitution for Friday changes the result to two fulfilled and one partial. |
+| Plan adherence | Of the three planned walks, one is fulfilled, one is partially completed and one has an unknown outcome. Accepting dancing as a substitution for Friday changes the result to two fulfilled and one partial. |
 | Total physical activity | The two walks and the dance session total 45 minutes either way. |
 | Consistency | One week says little. Over four or twelve weeks, the coach can point to weeks with recorded activity and returns after interruptions. |
 

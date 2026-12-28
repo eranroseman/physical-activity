@@ -16,10 +16,10 @@ For an explicit skip, substitution or link replacement, continue at
    [First save](../../references/commands.md#first-save) and keep the returned
    ID with the proposal.
 2. **Read what is agreed.** Use `read` for relevant goals, preferences and
-   constraints. For commitments, use `week` for the local ISO week and start
-   from `active`, including incoming moves.
+   constraints. For planned activities, use `week` for the local ISO week and
+   start from `active`, including incoming moves.
 3. **Show one proposal.** Follow [One decision at a time](../../references/planning.md#one-decision-at-a-time).
-   Include FITT, schedule and fallback. For an existing commitment, follow
+   Include FITT, schedule and fallback. To change a planned activity, follow
    [Plan change preview](../../references/commands.md#plan-change-preview) before
    presenting the change. Keep the ID and version from that preview with the exact proposal.
 4. **Ask one question that “yes” fully answers,** naming the exact change, for
@@ -27,12 +27,12 @@ For an explicit skip, substitution or link replacement, continue at
    “yes” before writing. Drop the proposal on refusal or correction. Done when
    the person has clearly agreed to the specific change.
 5. **Save the agreed change** with `confirmed: true`.
-   - **New commitments.** Call `plan` with one entry per occurrence. To extend
-     a plan, call it again with only the newly agreed activities and the
+   - **New planned activities.** Call `plan` with one entry per occurrence.
+     To extend a plan, call it again with only the newly agreed activities and the
      current week version and `record_id`. Show them as added later. Count
      incoming moves in the proposal and keep their existing entries. For
      flexible days use `date: null`.
-   - **Existing commitment.** Call `revise` with the exact change, record ID
+   - **Existing planned activity.** Call `revise` with the exact change, record ID
      and `preview_version` from the proposal. Check both weeks with
      `week` to see the outgoing move and the same ID active in the new week.
    - **Activity goal.** Agree separately. Call `update` on `goals` using the
@@ -55,16 +55,16 @@ or reclassify a linked attempt, use
 Use `read` on `completed` to identify the current link, including attempts in
 `outcomes.incompatible` and attempts with a fallback basis.
 
-- **Different activity.** Show the commitment and both activities from the
-  preview. Ask whether the new activity should replace the current link.
+- **Different activity.** Show the planned activity and both completed
+  activities from the preview. Ask whether the new activity should replace the current link.
 - **Same linked attempt.** Use the existing completed ID for both
-  `expected_activity_id` and `activity_id`. Show the commitment and the actual
-  activity details from the preview. Ask, for example, “Shall I count Monday's
-  15-minute cycle as a substitute for Wednesday's planned walk?”
+  `expected_activity_id` and `activity_id`. Show the planned activity and the
+  details of the completed activity from the preview. Ask, for example,
+  “Shall I count Monday's 15-minute cycle as a substitute for Wednesday's planned walk?”
 
-With that exact agreement, call `decide` with `substitute`, the previewed
-commitment and activity IDs, `record_id`, `preview_version` and
-`confirmed: true`. A conflict calls for a fresh preview and agreement.
+With that exact agreement, call `decide` with `substitute`, the previewed IDs
+for the planned and completed activities, `record_id`, `preview_version`
+and `confirmed: true`. A conflict calls for a fresh preview and agreement.
 
 For the other decisions below, use the recorded IDs and
 [affected-week versions](../../references/commands.md#versions-and-conflicts).
@@ -72,9 +72,9 @@ For the other decisions below, use the recorded IDs and
 | The person says | `decide` with |
 | --- | --- |
 | “Keep it separate” | `decline` and both IDs |
-| Count this activity for that commitment | `substitute`, both IDs and `confirmed: true` |
+| Count this activity for that planned activity | `substitute`, both IDs and `confirmed: true` |
 | Remove that substitution | `unlink`, both IDs and `confirmed: true` |
-| They skipped that commitment | `skip` |
+| They skipped that planned activity | `skip` |
 | Undo that skip | `unskip` and `confirmed: true` |
 
 To undo a mistaken refusal, [remove the declined pair](../../references/commands.md#remove-one-entry).

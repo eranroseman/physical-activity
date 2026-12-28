@@ -63,7 +63,7 @@ separately.
 > 30-minute walks after lunch on Monday, Wednesday and Friday. If it rains,
 > a 10-minute indoor walk will count.
 
-Check the [three commitments](week/plan.json), then confirm that exact plan.
+Check the [three planned activities](week/plan.json), then confirm that exact plan.
 Ask to see the plan for `2026-W51`.
 
 ### Log what happened
@@ -73,7 +73,7 @@ Ask to see the plan for `2026-W51`.
 > minutes in good weather. I danced for 25 minutes on Saturday the 19th.
 
 Monday's agreed [fallback](../GLOSSARY.md#goals-and-planning) fulfills the
-commitment. Wednesday's walk is a
+planned walk. Wednesday's walk is a
 [partial completion](../GLOSSARY.md#activity-and-progress). Saturday's
 dance already counts toward total physical activity.
 
@@ -116,7 +116,7 @@ without entries tells you only that no activity was recorded.
 > December 23. No fallback this time.
 
 Confirm the new plan separately. Ask to see the completed review for
-`2026-W51` and the two commitments for `2026-W52`. The original example
+`2026-W51` and the two planned activities for `2026-W52`. The original example
 stays unchanged.
 
 Close the demo shell before using the [local installation](../README.md#install-locally)

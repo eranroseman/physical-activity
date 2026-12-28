@@ -20,15 +20,16 @@ local help.
 
 The person can speak naturally. Open the focused skill that fits before
 acting on the request, and follow it in this conversation.
-If a request reports a new activity and asks to count it toward a commitment,
-start with `log` and follow its substitution handoff for the saved activity ID.
+If a request reports a new activity and asks to count it toward a
+planned activity, start with `log` and follow its substitution handoff for
+the saved activity ID.
 
 - **Newly reported activity, an activity correction or a self-reflection.** Call the
   Skill tool with "physical-activity:log" immediately, including for a short
   attempt or an outing without a duration.
 - **Getting started or resuming the interview.** Call the Skill tool with
   "physical-activity:onboard".
-- **An activity goal, weekly plan, change to a commitment, skip or substitution.**
+- **An activity goal, weekly plan, change to a planned activity, skip or substitution.**
   Call the Skill tool with "physical-activity:plan".
 - **Reflecting on how the week went.** Call the Skill tool with
   "physical-activity:check-in".
@@ -59,7 +60,8 @@ opening the record. Before saving new information, follow
   [show what's saved](../../references/commands.md#show-whats-saved).
 - **Correct.** Use `read` for the requested section. Use `update` to change
   or clear profile or preference answers and `correct` for reflections or
-  review answers. Leave goal and commitment changes to the agreement process.
+  review answers. Use the agreement process to change goals or planned
+  activities.
 - **Remove one entry.** Follow [removal](../../references/commands.md#remove-one-entry).
 - **Delete everything or start again.** Follow
   [the deletion procedure](../../references/deletion.md#delete-the-record).

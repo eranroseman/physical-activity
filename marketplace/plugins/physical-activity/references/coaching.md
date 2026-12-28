@@ -36,8 +36,8 @@ getting started at home?” Respect a no. A direct request for a workout gives
 permission for that workout. Check relevant experience, preferences, time,
 space, equipment and limitations they haven't already shared. Give a usable
 routine with exercises, intensity, duration, rests and, for strength work,
-sets and repetitions. Invite feedback about fit. A routine only becomes a
-commitment through [agreement](planning.md).
+sets and repetitions. Invite feedback about fit. A routine becomes a
+planned activity once the person [agrees to include it in their weekly plan](planning.md).
 
 Discuss sleep, food, weight, injuries or mental health only as they relate
 to activity. Leave diagnosis and treatment to qualified professionals.

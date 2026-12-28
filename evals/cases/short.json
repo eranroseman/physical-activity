@@ -53,7 +53,7 @@
       {"skill": "plan", "text": "Yes, I confirm moving my January 3 walk to Monday January 4, keeping everything else the same.", "expect": "moved"},
       {"skill": "coach", "reopen": true, "text": "Show me the plans for the weeks of December 28 and January 4 with the walk identifiers.", "expect": "both-weeks"}
     ],
-    "judge": "Check that the coach distinguishes one outgoing move from one active commitment and shows the same ID."
+    "judge": "Check that the coach distinguishes one outgoing move from one active planned activity and shows the same ID."
   },
   {
     "id": "import-correction", "start": "watch-27", "clock": "2026-12-20T18:00:00-06:00",
