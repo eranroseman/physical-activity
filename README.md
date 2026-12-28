@@ -153,15 +153,15 @@ passed on that system. You can also
 | Host | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Codex | Tested | Untested | Untested |
-| Claude Code | Offline only | Untested | Untested |
+| Claude Code | Tested | Untested | Untested |
 
 On Linux, Codex CLI 0.175.0 saved one fictional 20-minute walk and read it
-from another folder without a permission failure. On Claude Code 2.1.310,
-two scripted sessions saved fictional walks before and after a temporary
-plugin update using the same permission rules. The live permission check is
-tracked in [issue #7](https://github.com/eranroseman/physical-activity/issues/7).
-The installed coach handoff is tracked in
-[issue #8](https://github.com/eranroseman/physical-activity/issues/8).
+from another folder without a permission failure. Claude Code 2.1.310 saved
+fictional walks from separate folders in Manual mode before and after a
+temporary plugin upgrade, using the same permission rules. [Live permission check](https://github.com/eranroseman/physical-activity/issues/7)
+
+Claude Code also selected the expected skill for eight plain requests and
+completed the installed `coach` handoff to `log` and `plan`. [Skill discovery](https://github.com/eranroseman/physical-activity/issues/5) · [Coach handoff](https://github.com/eranroseman/physical-activity/issues/8)
 
 ## Find what you need
 

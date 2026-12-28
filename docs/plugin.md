@@ -10,7 +10,7 @@ The installed plugin uses its host (Codex or Claude Code) and the [shared Python
 
 Codex and Claude Code install the same package. Each host reads its own catalog: `marketplace/.agents/plugins/marketplace.json` for Codex and `.claude-plugin/marketplace.json` at the repository root for Claude Code. The Claude Code catalog lives at the root so that people can also install the plugin directly from GitHub. The package has one `plugin.json`, which holds the version.
 
-The [live evaluations](../evals/README.md) run on Codex only, so conversations in Claude Code have no evaluation evidence yet.
+The automated live evaluations run on Codex. A separate installed Claude Code handoff verified that `coach` saved one fictional activity through `log` and reused its ID in `plan`. [Live evaluation instructions](../evals/README.md) · [Claude Code handoff evidence](https://github.com/eranroseman/physical-activity/issues/8)
 
 ## Skills
 
