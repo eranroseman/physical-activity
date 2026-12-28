@@ -31,7 +31,7 @@ test("a confirmed substitution reuses the dance without double counting", async 
   const proposal = await offer(link);
   expect(proposal).toMatchObject({ state: "pending", change: link });
   expect((await summary()).knownMinutes).toBe(45);
-  const { id, version, ...dance } = (await summary()).activities.find((item) => item.id === danceId)!;
+  const { id, version, entryLabel, ...dance } = (await summary()).activities.find((item) => item.id === danceId)!;
   const args = { recordId, activityId: id, expectedVersion: version };
   await alice.mutation(api.activities.correct, { ...args, activity: { ...dance, notes: "Note" } });
   await expect(respond(proposal)).resolves.toMatchObject({ state: "applied" });
@@ -207,4 +207,35 @@ test("turns are scoped to each record and conversation, including retries", asyn
   await t.mutation(internal.pilot.setInvite, { email: "alice@example.test", enabled: false });
   await expect(alice.mutation(api.proposals.respond, { recordId, proposalId: different.id, decision: "accept" }))
     .rejects.toThrow("INVITATION_REQUIRED");
+});
+
+test("identical outings have distinct stable entry numbers in the week and replacement review", async () => {
+  const { alice, recordId, offer, respond, summary, link, advance } = await setup();
+  await respond(await offer(link));
+  await advance("replace");
+  const { activityId } = await alice.mutation(api.activities.log, {
+    recordId, submissionId: "another", activity: { type: "Dance", date: "2026-12-19", minutes: 25 },
+  });
+  const dances = (await summary()).activities.filter((row) => row.type === "Dance");
+  expect(dances).toHaveLength(2);
+  const original = dances.find((row) => row.id === link.activityId)!;
+  const next = dances.find((row) => row.id === activityId)!;
+  expect(original.entryLabel).toMatch(/^Entry #\d+$/);
+  expect(next.entryLabel).toMatch(/^Entry #\d+$/);
+  expect(next.entryLabel).not.toBe(original.entryLabel);
+  const replacement = await offer({ ...link, activityId }, "replace");
+  expect(replacement.context?.[1]).toContain("Currently linked to " + original.entryLabel);
+  expect(replacement.context?.[2]).toContain("Completed · " + next.entryLabel);
+  await respond(replacement);
+  const after = await summary();
+  expect(after.planned.find((row) => row.id === link.plannedId)?.outcome.activityId).toBe(activityId);
+  expect(after.activities.filter((row) => row.type === "Dance")).toEqual(dances);
+});
+
+test("earlier logs without a number use the same permanent reference in both views", async () => {
+  const { t, danceId, summary, offer, link } = await setup();
+  await t.run(({ db }) => db.patch("activities", danceId, { entryNumber: undefined }));
+  const row = (await summary()).activities.find((entry) => entry.id === danceId)!;
+  expect(row.entryLabel).toBe("Entry #" + danceId);
+  expect((await offer(link)).context?.at(-1)).toContain(row.entryLabel);
 });

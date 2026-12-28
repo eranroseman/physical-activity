@@ -9,7 +9,10 @@ function section(file, start, end) {
 }
 
 const guidance = [
-  section("coaching", "## Onboarding", "## Between conversations"),
+  section("coaching", "## Onboarding", "The [short cases]"),
+  section("coaching", "The coach discusses sleep", "If a CSV"),
+  section("coaching", "### Show what is known", "The [evaluation]"),
+  section("coaching", "### Learn from a change", "## Between conversations"),
   section("coaching", "### Log first", "## Design decisions"),
   section("progress", "## Outcomes", "## Defaults"),
 ].join("\n\n");

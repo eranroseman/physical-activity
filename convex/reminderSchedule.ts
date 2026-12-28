@@ -51,7 +51,9 @@ export async function schedule(
     if (saved?.until) {
       const [day, time] = saved.until.split("T");
       const replacement = Temporal.PlainDate.from(day);
-      due = instant(replacement, time, timeZone);
+      const postponedDue = instant(replacement, time, timeZone);
+      // Postponing a daily reminder can only delay the current plan's invitation.
+      due = identity.plannedId ? Math.max(due, postponedDue) : postponedDue;
       if (identity.plannedId) {
         end = instant(replacement.add({ days: 1 }), "00:00", timeZone);
       } else {

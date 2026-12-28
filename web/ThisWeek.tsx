@@ -1,35 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { api } from "../convex/_generated/api";
-import { localDateAt, weekOf } from "../convex/domain/calendar";
+import { weekBounds, weekOf } from "../convex/domain/calendar";
 import type { Outcome } from "../convex/domain/outcomes";
 import type { RecordId } from "../convex/records";
 import type { CompletedActivity, WeekSummary } from "../convex/weekly";
 import { ActivityForm } from "./ActivityForm";
-
-function useLocalToday(timeZone: string) {
-  const [today, setToday] = useState(() => localDateAt(Date.now(), timeZone));
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    function refresh() {
-      clearTimeout(timer);
-      const now = Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO(timeZone);
-      setToday(now.toPlainDate().toString());
-      const midnight = now.add({ days: 1 }).startOfDay();
-      timer = setTimeout(refresh, midnight.epochMilliseconds - now.epochMilliseconds);
-    }
-    refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [timeZone]);
-  return today;
-}
+import { useLocalToday } from "./useLocalToday";
 
 const statusText: Record<Outcome["status"], string> = {
   fulfilled: "Fulfilled", partial: "Partial", skipped: "Skipped", unknown: "Unknown",
@@ -49,7 +27,7 @@ export function WeekDetails({ summary, actions }: {
   const { start, end, open, activities, planned, rescheduled, counts, activeDays, knownMinutes, missingDurations } = summary;
   return (
     <>
-      <p>{start} to {end}{open && " · So far"}</p>
+      <p aria-live="polite">{start} to {end}{open && " · So far"}</p>
       <h3>Plan</h3>
       {planned.length > 0 && (
         <>
@@ -77,7 +55,7 @@ export function WeekDetails({ summary, actions }: {
           <ul>
             {activities.map((activity) => (
               <li key={activity.id}>
-                {activity.date} · {activity.type} · {activity.minutes === null ? "Duration unreported" : `${activity.minutes} min`}
+                {activity.entryLabel} · {activity.date} · {activity.type} · {activity.minutes === null ? "Duration unreported" : `${activity.minutes} min`}
                 {activity.start && <span> · {activity.start}</span>}
                 {activity.intensity && <span> · {activity.intensity}</span>}
                 {activity.notes && <div>{activity.notes}</div>}
@@ -93,15 +71,25 @@ export function WeekDetails({ summary, actions }: {
 
 export function ThisWeek({ recordId, timeZone }: { recordId: RecordId; timeZone: string }) {
   const today = useLocalToday(timeZone);
-  const summary = useQuery(api.weekly.get, { week: weekOf(today), asOf: today });
+  const [selected, setSelected] = useState<string>();
+  const currentWeek = weekOf(today);
+  const week = selected ?? currentWeek;
+  const { start, end } = weekBounds(week);
+  const summary = useQuery(api.weekly.get, { week, asOf: today });
   const correct = useMutation(api.activities.correct);
   const remove = useMutation(api.activities.remove);
   const [editing, setEditing] = useState<CompletedActivity>();
   const [mutationPending, setMutationPending] = useState(false);
   const [notice, setNotice] = useState<"updated" | "removed" | "failed">();
 
+  function navigate(offset: -1 | 0 | 1) {
+    const target = weekOf(Temporal.PlainDate.from(start).add({ weeks: offset }).toString());
+    setSelected(offset === 0 || target === currentWeek ? undefined : target);
+    setNotice(undefined);
+  }
+
   async function confirmRemoval(activity: CompletedActivity) {
-    if (mutationPending || !window.confirm(`Remove ${activity.type} on ${activity.date}?`)) return;
+    if (mutationPending || !window.confirm(`Remove ${activity.entryLabel} · ${activity.type} on ${activity.date}?`)) return;
     setMutationPending(true);
     setNotice(undefined);
     try {
@@ -117,20 +105,26 @@ export function ThisWeek({ recordId, timeZone }: { recordId: RecordId; timeZone:
 
   return (
     <section aria-labelledby="this-week-heading">
-      <h2 id="this-week-heading">This week</h2>
-      {summary === undefined ? <p role="status">Loading this week…</p> : (
+      <h2 id="this-week-heading">{week === currentWeek ? "This week" : "Week of " + start}</h2>
+      <nav aria-label="Browse weeks">
+        <button type="button" disabled={mutationPending || start === "0000-01-03"} onClick={() => navigate(-1)}>Previous week</button>
+        <button type="button" disabled={mutationPending || !selected} onClick={() => navigate(0)}>Current week</button>
+        <button type="button" disabled={mutationPending || end === "9999-12-31"} onClick={() => navigate(1)}>Next week</button>
+      </nav>
+      {summary === undefined ? <p role="status">Loading week…</p> : (
         <WeekDetails summary={summary} actions={(activity) => (
           <div>
             <button type="button" disabled={mutationPending} onClick={() => {
               setNotice(undefined);
               setEditing(activity);
-            }}>Edit</button>
+            }}>{editing?.id === activity.id && editing.version !== activity.version
+              ? "Reopen latest version" : "Edit"}</button>
             <button type="button" disabled={mutationPending} onClick={() => void confirmRemoval(activity)}>Remove</button>
           </div>
         )} />
       )}
       {editing && <ActivityForm
-        key={editing.id}
+        key={`${editing.id}:${editing.version}`}
         initial={editing}
         disabled={mutationPending}
         cancel={() => setEditing(undefined)}

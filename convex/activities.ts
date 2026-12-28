@@ -63,7 +63,9 @@ export async function saveCompleted(
     return { activityId: receipt.activityId, status: "saved" };
   }
 
-  const activityId = await ctx.db.insert("activities", { recordId, version: 1, ...normalized });
+  // The creation revision is unique within this record, even after corrections and removals.
+  const entryNumber = record.revision + 1;
+  const activityId = await ctx.db.insert("activities", { recordId, entryNumber, version: 1, ...normalized });
   const weeks = [weekOf(normalized.date)];
   if (plannedId) {
     const planned = await ctx.db.get("plannedActivities", plannedId);

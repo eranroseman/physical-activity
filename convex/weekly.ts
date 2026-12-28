@@ -6,7 +6,7 @@ import { validateLocalDate, weekBounds, type IsoWeek, type LocalDate } from "./d
 import { assessOutcome, type Outcome, type PlannedDraft, type PlannedId } from "./domain/outcomes";
 import { requireActiveRecord, type RecordId } from "./records";
 
-export type CompletedActivity = ActivityDraft & { id: ActivityId; version: number };
+export type CompletedActivity = ActivityDraft & { id: ActivityId; entryLabel: string; version: number };
 export type WeekSummary = {
   week: IsoWeek;
   start: LocalDate;
@@ -48,9 +48,13 @@ export function completedLink(ctx: QueryCtx, recordId: RecordId, activityId: Act
   ).unique();
 }
 
+export function entryLabel(row: Doc<"activities">) {
+  return `Entry #${row.entryNumber ?? row._id}`;
+}
+
 function completedActivity(row: Doc<"activities">): CompletedActivity {
   const { _id, version, type, date, minutes, start, intensity, notes } = row;
-  return { id: _id, version, type, date, minutes, start, intensity, notes };
+  return { id: _id, entryLabel: entryLabel(row), version, type, date, minutes, start, intensity, notes };
 }
 
 export async function readWeek(

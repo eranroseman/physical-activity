@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "../convex/_generated/api";
-import { localDateAt } from "../convex/domain/calendar";
+import { ConvexError } from "convex/values";
+import { useLocalToday } from "./useLocalToday";
 import type { ActivityDraft } from "../convex/activities";
 
 type LogArgs = FunctionArgs<typeof api.activities.log>;
@@ -15,9 +16,10 @@ export function ActivityForm(props: ActivityFormProps) {
   const headingId = useId();
   const initial = "initial" in props ? props.initial : undefined;
   const disabled = "initial" in props && props.disabled;
-  const [date] = useState(() => "timeZone" in props ? localDateAt(Date.now(), props.timeZone) : props.initial.date);
+  const today = useLocalToday("timeZone" in props ? props.timeZone : undefined);
+  const [chosenDate, setChosenDate] = useState(initial?.date);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<"saved" | "removed" | "failed">();
+  const [notice, setNotice] = useState<"saved" | "removed" | "failed" | "stale">();
   const retry = useRef<{ submissionId: string; payload: string } | undefined>(undefined);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +47,8 @@ export function ActivityForm(props: ActivityFormProps) {
         return;
       }
 
+      // A retry after midnight must still refer to the original submission.
+      setChosenDate(activity.date);
       const payload = JSON.stringify(activity);
       if (retry.current?.payload !== payload) {
         retry.current = { payload, submissionId: crypto.randomUUID() };
@@ -52,9 +56,10 @@ export function ActivityForm(props: ActivityFormProps) {
       const receipt = await props.save({ recordId: props.recordId, submissionId: retry.current.submissionId, activity });
       retry.current = undefined;
       form.reset();
+      setChosenDate(undefined);
       setNotice(receipt.status);
-    } catch {
-      setNotice("failed");
+    } catch (error) {
+      setNotice(error instanceof ConvexError && error.data === "STALE_ACTIVITY" ? "stale" : "failed");
     } finally {
       setPending(false);
     }
@@ -66,7 +71,8 @@ export function ActivityForm(props: ActivityFormProps) {
       <form onSubmit={submit}>
         <fieldset disabled={pending || disabled}>
           <label>Activity type <input name="type" defaultValue={initial?.type} required /></label>
-          <label>Date <input name="date" type="date" defaultValue={date} required /></label>
+          <label>Date <input name="date" type="date" value={chosenDate ?? today} required
+            onInput={(event) => setChosenDate(event.currentTarget.value)} /></label>
           <label>Minutes (optional) <input name="minutes" type="number" min="1" step="1" defaultValue={initial?.minutes ?? undefined} /></label>
           {initial && (
             <>
@@ -81,6 +87,9 @@ export function ActivityForm(props: ActivityFormProps) {
       </form>
       {notice === "saved" && <p role="status">Activity saved</p>}
       {notice === "removed" && <p role="status">This activity was already removed.</p>}
+      {notice === "stale" && (
+        <p role="alert">This activity changed or was removed. Reopen the latest version from the list to review it before saving.</p>
+      )}
       {notice === "failed" && <p role="alert">The activity save couldn’t be confirmed. Please try again.</p>}
     </section>
   );

@@ -121,6 +121,7 @@ export default defineSchema({
   activities: defineTable({
     recordId: v.id("records"),
     version: v.number(),
+    entryNumber: v.optional(v.number()),
     ...activityFields,
   }).index("by_record_date", ["recordId", "date"]),
   activityReceipts: defineTable({

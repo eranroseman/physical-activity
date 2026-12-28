@@ -6,7 +6,7 @@ import { weekBounds, weekOf } from "./domain/calendar";
 import { assessOutcome, substitutionFingerprint, validatePlannedDraft } from "./domain/outcomes";
 import { requireActiveRecord, type RecordId } from "./records";
 import { closedState, planChange, turnFields } from "./schema";
-import { bumpWeeks, completedLink, plannedLink, weekVersion } from "./weekly";
+import { bumpWeeks, completedLink, entryLabel, plannedLink, weekVersion } from "./weekly";
 
 export type PlanChange = Infer<typeof planChange>;
 const turnValidator = v.object(turnFields);
@@ -66,7 +66,7 @@ async function requireCompleted(ctx: QueryCtx, recordId: RecordId, id: Id<"activ
 
 function describe(activity: Doc<"activities">) {
   const { type, date, start, intensity, minutes } = activity;
-  return [date, start, type, intensity, minutes === null ? "duration unknown" : minutes + " min"]
+  return [entryLabel(activity), date, start, type, intensity, minutes === null ? "duration unknown" : minutes + " min"]
     .filter(Boolean).join(" · ");
 }
 

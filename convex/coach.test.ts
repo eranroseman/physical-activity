@@ -289,3 +289,28 @@ test("the coach postpones a specific invitation with the active turn", async () 
     vi.useRealTimers();
   }
 });
+
+test("the follow-up weekly tool result keeps private notes in the browser record", async () => {
+  const { alice, turn, send } = await setup();
+  const notes = "private-lilac-478";
+  await alice.mutation(api.activities.log, {
+    recordId: turn.recordId, submissionId: "walk", activity: { ...walk, minutes: 9, notes },
+  });
+  const fetch = script(summary, "9 minutes.");
+  await send("How many minutes this week?");
+  const body = String(fetch.mock.calls[1][1].body);
+  expect(body.includes(notes)).toBe(false);
+  const result = JSON.parse(JSON.parse(body).messages.at(-1).content);
+  expect(result.knownMinutes).toBe(9);
+  expect(result.activities[0]).not.toHaveProperty("version");
+  expect((await alice.query(api.weekly.get, { ...summary.args, asOf: walk.date })).activities[0].notes).toBe(notes);
+});
+
+test("the production prompt excludes CSV and evaluation instructions", async () => {
+  const { send } = await setup();
+  const fetch = script("Hello");
+  await send("Hello");
+  const prompt = JSON.parse(String(fetch.mock.calls[0][1].body)).messages[0].content;
+  expect(prompt).toContain("Onboarding");
+  expect(prompt.match(/CSV|evaluation|expected responses/i)?.[0]).toBeUndefined();
+});

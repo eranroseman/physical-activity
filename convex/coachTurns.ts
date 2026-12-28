@@ -80,7 +80,13 @@ export const week = internalQuery({
   args: { ...turnFields, week: v.string(), asOf: v.string() },
   handler: async (ctx, { week, asOf, ...turn }) => {
     await running(ctx, turn);
-    return readWeek(ctx, turn.recordId, week, asOf);
+    const { activities, rescheduled, ...summary } = await readWeek(ctx, turn.recordId, week, asOf);
+    return {
+      ...summary,
+      rescheduled: rescheduled.length,
+      activities: activities.map(({ id, entryLabel, date, type, minutes, intensity }) =>
+        ({ id, entryLabel, date, type, minutes, intensity })),
+    };
   },
 });
 

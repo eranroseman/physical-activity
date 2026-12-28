@@ -69,7 +69,7 @@ test("the weekly projection tracks substitutions through edits and removal", asy
   const { fridayId, danceId } = await seedWeek45(t, recordId);
   const summary = () => alice.query(api.weekly.get, { week, asOf });
   const initial = await summary();
-  const { id, version, ...activity } = initial.activities.find((item) => item.id === danceId)!;
+  const { id, version, entryLabel, ...activity } = initial.activities.find((item) => item.id === danceId)!;
   await t.run(({ db }) => db.insert("activityLinks", {
     recordId, plannedId: fridayId, activityId: danceId,
     decision: { basis: "substitution", fingerprint: substitutionFingerprint({ id, ...activity }) },

@@ -163,15 +163,21 @@ test("explicit times override fallback and edits cannot rearm accepted occasions
     });
     await alice.mutation(api.proposals.respond, { recordId: turn.recordId, proposalId: id, decision: "accept" });
   }
-  await revise("09:00");
+  const [slot] = await alice.query(internal.reminders.eligible, turn);
+  await alice.mutation(internal.reminders.postpone, {
+    ...turn, occurrenceId: slot.occurrenceId, until: "2026-12-18T09:00",
+  });
+  await revise("11:00");
   await tick();
   expect(mail).not.toHaveBeenCalled();
   await tick("2026-12-18T15:00Z");
+  expect(mail).not.toHaveBeenCalled();
+  await tick("2026-12-18T17:00Z");
   expect(mail).toHaveBeenCalledTimes(1);
   turn.turnId = "next";
   await alice.mutation(internal.coachTurns.reserve, turn);
-  await revise("10:00");
-  await tick("2026-12-18T16:00Z");
+  await revise("12:00");
+  await tick("2026-12-18T18:00Z");
   expect(mail).toHaveBeenCalledTimes(1);
 });
 
