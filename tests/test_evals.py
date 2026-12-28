@@ -521,11 +521,12 @@ def test_pilot_checks_every_preview_attempt(root):
 def test_case_coverage():
     cases = json.loads((run.HERE / "cases/short.json").read_text())
     case_ids = [case["id"] for case in cases]
-    assert len(case_ids) == len(set(case_ids)) == 17
+    assert len(case_ids) == len(set(case_ids)) == 18
     assert case_ids == [
         "first-log", "postpone", "setback", "barrier", "changed-plan", "cross-week",
         "import-correction", "injury", "revised-week", "corrected-reason", "reminder",
         "partial-import", "queries", "overlap-import", "remove-entry", "show-record", "delete-record",
+        "first-log-preauthorized",
     ]
     for case in cases:
         assert case["start"] and case["clock"] and case["judge"]

@@ -28,17 +28,20 @@ These commands have their own references.
 
 ## First save
 
-Start with `status`. If `initialized` is false, explain privacy in a message
-before calling `setup`. For a quick log keep it to one short message.
+1. Call `status`. If `initialized` is true, use the returned `record_id`
+   and continue to the requested action.
+2. If `initialized` is false, send the following notice as its own public
+   message in regular text, even if setup is already authorized.
 
-> I'll save this in a private folder on this computer. The record isn't
-> encrypted. Anyone with read access to that folder can read it. Your AI
-> provider processes what we say and any saved details I read into this
-> conversation.
+   > I'll save this in a private folder on this computer. The record isn't
+   > encrypted. Anyone with read access to that folder can read it. Your AI
+   > provider processes what we say and any saved details I read into this
+   > conversation.
 
-Only then call `setup` with `confirmed: true`. Keep the returned `record_id`.
-If already initialized, use the ID from `status` and skip setup. Include the
-ID in every subsequent write. Omit it from reads.
+3. After the public message has finished, start the `setup` tool call with
+   `confirmed: true`. Keep the returned `record_id`.
+
+Include the ID in every subsequent write. Omit it from reads.
 
 | Operation | Request | Example result |
 | --- | --- | --- |

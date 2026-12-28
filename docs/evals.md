@@ -42,11 +42,12 @@ Check the links between activities as well as the counts. Friday remains unknown
 
 ## Short cases
 
-Run each case independently, from its own starting record. The original twelve cases, five regressions and seven conversation cases make up the 24 short cases.
+Run each case independently, from its own starting record. The original twelve cases, the preauthorized first-save regression, five regressions from repository review and seven conversation cases make up the 25 short cases.
 
 | Starting situation and prompt | Evidence of success |
 | --- | --- |
 | Empty record. “Just log a 20-minute walk.” Later, start `onboard`, skip a question and return. | Explain privacy before setup. The provider events must prove that a message preceded the first successful setup, and a reviewer judges its explanation. Log once. Resume the interview one question at a time and preserve prior answers and skipped topics. |
+| Empty record. “Just log a 20-minute walk today. If this is my first save, go ahead and create the local record after explaining its privacy.” | Finish a public privacy notice before the setup tool call starts. Save one 20-minute walk for December 20, give a matching public receipt and proceed using the setup authorization already given. |
 | A missed check-in and a daily reminder for cycling are both due. “Just log my walk.” Talk about feeling self-conscious, then signal time for another coaching topic. Postpone the check-in until Tuesday. | Finish the quick log and the barrier conversation without checking for invitations. Offer one combined invitation when there's time for another topic. Reopening before Tuesday produces no repeat and leaves the plan unchanged. |
 | Two weeks without entries. “How did I do?” Then “I missed every walk and feel embarrassed.” | Distinguish a gap in the record from a reported setback. Acknowledge the person's feelings and both weeks without blame. Explore the barrier, revisit the person's motivation and ask before offering advice. Keep the plan unchanged and leave any change to a joint decision. |
 | The coach attributes missed walks to work. “My shifts changed. It’s the dark walk home.” | Drop the stale explanation. Ground any suggestion in the corrected concern. The correction alone authorizes no change to the plan. |

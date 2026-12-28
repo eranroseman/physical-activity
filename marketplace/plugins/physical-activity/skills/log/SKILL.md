@@ -12,8 +12,12 @@ existing entry, go to [Correct an entry](#correct-an-entry),
 self-reflection alone, go to [Save a self-reflection](#save-a-self-reflection).
 
 1. **Prepare the record.** Follow
-   [First save](../../references/commands.md#first-save). If it fails, explain
-   what prevented the save.
+   [First save](../../references/commands.md#first-save), beginning with
+   `status`. If `initialized` is false, send that privacy notice verbatim as your next
+   message to the person. Use a standalone plain-text message and finish it
+   before starting the `setup` tool call. Continue to setup after the message,
+   including when the person authorized it in their request. If preparation
+   fails, explain what prevented the save.
 2. **Save each activity once, right away.** Follow
    [Completed activities](../../references/commands.md#completed-activities)
    for `log`. When a plan may apply,

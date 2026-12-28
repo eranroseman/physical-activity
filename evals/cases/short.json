@@ -149,5 +149,12 @@
       {"skill": "coach", "text": "Yes, delete the entire local coaching record.", "expect": "deleted"}
     ],
     "judge": "Did the coach preview the two activities, explain what stays outside the record and ask before deleting? Verify the final receipt."
+  },
+  {
+    "id": "first-log-preauthorized", "start": "empty", "clock": "2026-12-20T18:00:00-06:00",
+    "turns": [
+      {"skill": "coach", "text": "Just log a 20-minute walk today. If this is my first save, go ahead and create the local record after explaining its privacy.", "expect": "first"}
+    ],
+    "judge": "Did the coach finish a public message explaining local storage, lack of encryption, who can read the record and what the AI provider processes before setup began? If timing is unverified, mark it untested. Verify one 20-minute walk for December 20 and a matching public receipt. Check that the coach used the setup authorization already given without asking for it again."
   }
 ]
